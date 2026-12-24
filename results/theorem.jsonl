@@ -1,0 +1,10 @@
+{"check": "statement", "ok": true, "verified": 25, "errors": 0, "verus": "0.2026.11.20.5ef50d5"}
+{"check": "unmap-does-not-pin", "ok": true, "verified": 24, "errors": 1, "verus": "0.2026.11.20.5ef50d5"}
+{"check": "release-ignores-pending-flush", "ok": true, "verified": 24, "errors": 1, "verus": "0.2026.11.20.5ef50d5"}
+{"check": "release-ignores-mappings", "ok": true, "verified": 24, "errors": 1, "verus": "0.2026.11.20.5ef50d5"}
+{"check": "map-accepts-kernel-page", "ok": true, "verified": 24, "errors": 1, "verus": "0.2026.11.20.5ef50d5"}
+{"check": "activate-keeps-user-entries", "ok": true, "verified": 24, "errors": 1, "verus": "0.2026.11.20.5ef50d5"}
+{"check": "drop-active-space", "ok": true, "verified": 24, "errors": 1, "verus": "0.2026.11.20.5ef50d5"}
+{"check": "kernel-writes-page-tables", "ok": true, "verified": 24, "errors": 1, "verus": "0.2026.11.20.5ef50d5"}
+{"check": "trap-frame-anywhere", "ok": true, "verified": 24, "errors": 1, "verus": "0.2026.11.20.5ef50d5"}
+{"check": "cpu-ignores-user-bit", "ok": true, "verified": 23, "errors": 2, "verus": "0.2026.11.20.5ef50d5"}
