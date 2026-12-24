@@ -19,4 +19,18 @@ for f in with_nomem:0 without_nomem:1 atomic_with_nomem:1; do
   # shellcheck disable=SC2016
   check "${f%%:*}, stores of 1 before sti" "${f#*:}" "$(sed '/sti/q' <<<"$body" | grep -c 'movl[[:space:]]*\$1,')"
 done
+rc -Copt-level=3 --emit asm "$R/asm/boot_jump.rs" -o "$T/jump.s"
+for f in const_entry:0 entry_in_rsi:1 fixed:0; do
+  body=$(sed -n "/^${f%%:*}:/,/cfi_endproc/p" "$T/jump.s")
+  grep -q jmp <<<"$body" || { echo "no body for ${f%%:*}"; exit 2; }
+  # 1 if the jump target is read from rsi after rsi was overwritten
+  check "${f%%:*}, entry point overwritten" "${f#*:}" \
+    "$(sed -n '/,[[:space:]]*%rsi/,$p' <<<"$body" | grep -c '%rsi,[[:space:]]*%rax')"
+done
+rc -Copt-level=3 --emit asm "$R/asm/readonly.rs" -o "$T/readonly.s"
+for f in with_readonly:0 without_readonly:2 volatile_with_readonly:2; do
+  body=$(sed -n "/^${f%%:*}:/,/retq/p" "$T/readonly.s")
+  grep -q '(%rdi)' <<<"$body" || { echo "no body for ${f%%:*}"; exit 2; }
+  check "${f%%:*}, reads of buf kept" "${f#*:}" "$(grep -c '(%rsi)' <<<"$body")"
+done
 exit $bad

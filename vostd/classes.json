@@ -1,0 +1,2242 @@
+[
+ {
+  "cause": "missing-precondition",
+  "kind": "assume",
+  "file": "ostd/libs/linux-bzimage/builder/src/mapping.rs",
+  "line": 133,
+  "name": "from",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "missing-precondition",
+  "kind": "assume",
+  "file": "ostd/libs/linux-bzimage/builder/src/mapping.rs",
+  "line": 147,
+  "name": "from",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "external-library",
+  "kind": "external_body",
+  "file": "ostd/libs/linux-bzimage/setup/src/console.rs",
+  "line": 38,
+  "name": "print_fmt",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "ostd/libs/ostd-pod/src/lib.rs",
+  "line": 26,
+  "name": "new_zeroed",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "ostd/libs/ostd-pod/src/lib.rs",
+  "line": 33,
+  "name": "new_uninit",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "ostd/libs/ostd-pod/src/lib.rs",
+  "line": 58,
+  "name": "as_bytes",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "ostd/libs/ostd-pod/src/lib.rs",
+  "line": 71,
+  "name": "as_bytes_mut",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "ghost-restatement",
+  "kind": "axiom",
+  "file": "ostd/specs/mm/embedding/cursor.rs",
+  "line": 90,
+  "name": "vm_space_cursor_embedded",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "ghost-restatement",
+  "kind": "axiom",
+  "file": "ostd/specs/mm/embedding/cursor.rs",
+  "line": 132,
+  "name": "vm_space_cursor_mut_embedded",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "ghost-restatement",
+  "kind": "axiom",
+  "file": "ostd/specs/mm/embedding/cursor.rs",
+  "line": 198,
+  "name": "cursor_query_embedded",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "ghost-restatement",
+  "kind": "axiom",
+  "file": "ostd/specs/mm/embedding/cursor.rs",
+  "line": 301,
+  "name": "cursor_mut_map_embedded",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "ghost-restatement",
+  "kind": "axiom",
+  "file": "ostd/specs/mm/embedding/cursor.rs",
+  "line": 374,
+  "name": "cursor_mut_unmap_embedded",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "ghost-restatement",
+  "kind": "axiom",
+  "file": "ostd/specs/mm/embedding/frame.rs",
+  "line": 53,
+  "name": "frame_from_unused_embedded",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "ghost-restatement",
+  "kind": "axiom",
+  "file": "ostd/specs/mm/embedding/frame.rs",
+  "line": 77,
+  "name": "frame_from_in_use_embedded",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "ghost-restatement",
+  "kind": "axiom",
+  "file": "ostd/specs/mm/embedding/frame.rs",
+  "line": 104,
+  "name": "frame_drop_embedded",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "ghost-restatement",
+  "kind": "axiom",
+  "file": "ostd/specs/mm/embedding/list_store.rs",
+  "line": 467,
+  "name": "axiom_insert_before_at_embedded",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "ghost-restatement",
+  "kind": "axiom",
+  "file": "ostd/specs/mm/embedding/list_store.rs",
+  "line": 520,
+  "name": "axiom_take_at_embedded",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "ghost-restatement",
+  "kind": "axiom",
+  "file": "ostd/specs/mm/embedding/list_store.rs",
+  "line": 571,
+  "name": "axiom_list_drop_embedded",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "ghost-restatement",
+  "kind": "axiom",
+  "file": "ostd/specs/mm/embedding/segment.rs",
+  "line": 70,
+  "name": "segment_from_unused_embedded",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "ghost-restatement",
+  "kind": "axiom",
+  "file": "ostd/specs/mm/embedding/segment.rs",
+  "line": 411,
+  "name": "segment_clone_embedded",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "ghost-restatement",
+  "kind": "axiom",
+  "file": "ostd/specs/mm/embedding/unique.rs",
+  "line": 82,
+  "name": "unique_from_unused_embedded",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "ghost-restatement",
+  "kind": "axiom",
+  "file": "ostd/specs/mm/embedding/unique.rs",
+  "line": 124,
+  "name": "unique_drop_embedded",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "ghost-restatement",
+  "kind": "axiom",
+  "file": "ostd/specs/mm/embedding/unique.rs",
+  "line": 165,
+  "name": "from_unique_embedded",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "ghost-restatement",
+  "kind": "axiom",
+  "file": "ostd/specs/mm/embedding/unique.rs",
+  "line": 201,
+  "name": "try_from_shared_embedded",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "ghost-restatement",
+  "kind": "axiom",
+  "file": "ostd/specs/mm/embedding/vm_space.rs",
+  "line": 40,
+  "name": "vm_space_new_embedded",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "ostd/specs/mm/frame/linked_list/linked_list_owners.rs",
+  "line": 114,
+  "name": "from_borrowed",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": true
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "ostd/specs/mm/frame/linked_list/linked_list_owners.rs",
+  "line": 119,
+  "name": "from_borrowed_mut",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": true
+ },
+ {
+  "cause": "unfinished",
+  "kind": "external_body",
+  "file": "ostd/specs/mm/frame/linked_list/linked_list_owners.rs",
+  "line": 968,
+  "name": "tracked_destroy_empty",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "axiom",
+  "file": "ostd/specs/mm/io.rs",
+  "line": 24,
+  "name": "axiom_kernel_mem_view",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "ostd/specs/mm/page_table/node/mod.rs",
+  "line": 149,
+  "name": "from_borrowed",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": true
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "ostd/specs/mm/page_table/node/mod.rs",
+  "line": 154,
+  "name": "from_borrowed_mut",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": true
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "ostd/specs/mm/virt_mem.rs",
+  "line": 224,
+  "name": "tracked_borrow_at",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "ostd/specs/mm/virt_mem.rs",
+  "line": 238,
+  "name": "tracked_split",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "ostd/specs/mm/virt_mem.rs",
+  "line": 437,
+  "name": "read",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": true
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "ostd/specs/mm/virt_mem.rs",
+  "line": 461,
+  "name": "write",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": true
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "ostd/specs/mm/virt_mem.rs",
+  "line": 485,
+  "name": "read_volatile",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "ostd/specs/mm/virt_mem.rs",
+  "line": 532,
+  "name": "write_volatile",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/arch/arm/cpu/context.rs",
+  "line": 239,
+  "name": "exception_syndrome",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/arch/arm/cpu/context.rs",
+  "line": 250,
+  "name": "fault_address",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/arch/arm/mm/mod.rs",
+  "line": 161,
+  "name": "tlb_flush_all_excluding_global",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/arch/arm/mm/mod.rs",
+  "line": 257,
+  "name": "current_page_table_paddr",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/arch/loongarch/mm/mod.rs",
+  "line": 154,
+  "name": "tlb_flush_all_excluding_global",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/arch/loongarch/mm/mod.rs",
+  "line": 190,
+  "name": "current_page_table_paddr",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/arch/riscv/mm/mod.rs",
+  "line": 144,
+  "name": "tlb_flush_all_excluding_global",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/arch/riscv/mm/mod.rs",
+  "line": 214,
+  "name": "current_page_table_paddr",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/arch/x86/cpu/extension.rs",
+  "line": 44,
+  "name": "has_extensions",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/arch/x86/kernel/acpi/dmar.rs",
+  "line": 91,
+  "name": "new",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/arch/x86/kernel/apic/xapic.rs",
+  "line": 45,
+  "name": "new",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/arch/x86/mm/mod.rs",
+  "line": 162,
+  "name": "tlb_flush_addr",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": true
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/arch/x86/mm/mod.rs",
+  "line": 169,
+  "name": "tlb_flush_addr_range",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": true
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/arch/x86/mm/mod.rs",
+  "line": 178,
+  "name": "tlb_flush_all_excluding_global",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": true
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/arch/x86/mm/mod.rs",
+  "line": 185,
+  "name": "tlb_flush_all_including_global",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/arch/x86/mm/mod.rs",
+  "line": 245,
+  "name": "activate_page_table",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": true
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/arch/x86/mm/mod.rs",
+  "line": 265,
+  "name": "current_page_table_paddr",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": true
+ },
+ {
+  "cause": "missing-precondition",
+  "kind": "assume",
+  "file": "ostd/src/boot/memory_region.rs",
+  "line": 261,
+  "name": "module",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "global-state",
+  "kind": "external_body",
+  "file": "ostd/src/cpu/id.rs",
+  "line": 95,
+  "name": "num_cpus",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "global-state",
+  "kind": "axiom",
+  "file": "ostd/src/cpu/id.rs",
+  "line": 344,
+  "name": "axiom_cpu_count_bounds",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "global-state",
+  "kind": "external_body",
+  "file": "ostd/src/io/io_mem/allocator.rs",
+  "line": 369,
+  "name": "init",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/io/io_mem/mod.rs",
+  "line": 164,
+  "name": "acquire_with_cache_policy",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/io/io_mem/mod.rs",
+  "line": 243,
+  "name": "new",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/io/io_mem/mod.rs",
+  "line": 396,
+  "name": "read",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/io/io_mem/mod.rs",
+  "line": 415,
+  "name": "write",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/io/io_mem/mod.rs",
+  "line": 452,
+  "name": "read_once",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/io/io_mem/mod.rs",
+  "line": 457,
+  "name": "write_once",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "global-state",
+  "kind": "external_body",
+  "file": "ostd/src/io/io_port/allocator.rs",
+  "line": 346,
+  "name": "init",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "test-only",
+  "kind": "assume",
+  "file": "ostd/src/io/io_port/allocator.rs",
+  "line": 418,
+  "name": "conflict_region",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "test-only",
+  "kind": "assume",
+  "file": "ostd/src/io/io_port/allocator.rs",
+  "line": 437,
+  "name": "conflict_region",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "test-only",
+  "kind": "assume",
+  "file": "ostd/src/io/io_port/allocator.rs",
+  "line": 447,
+  "name": "overlapping_region",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "test-only",
+  "kind": "assume",
+  "file": "ostd/src/io/io_port/allocator.rs",
+  "line": 450,
+  "name": "overlapping_region",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "test-only",
+  "kind": "assume",
+  "file": "ostd/src/io/io_port/allocator.rs",
+  "line": 475,
+  "name": "overlapping_region",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "test-only",
+  "kind": "assume",
+  "file": "ostd/src/io/io_port/allocator.rs",
+  "line": 479,
+  "name": "overlapping_region",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "test-only",
+  "kind": "assume",
+  "file": "ostd/src/io/io_port/allocator.rs",
+  "line": 491,
+  "name": "last_region",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "test-only",
+  "kind": "assume",
+  "file": "ostd/src/io/io_port/allocator.rs",
+  "line": 503,
+  "name": "last_region",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "test-only",
+  "kind": "assume",
+  "file": "ostd/src/io/io_port/allocator.rs",
+  "line": 512,
+  "name": "last_region",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "global-state",
+  "kind": "external_body",
+  "file": "ostd/src/io/io_port/mod.rs",
+  "line": 126,
+  "name": "initialized_allocator",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/irq/guard.rs",
+  "line": 63,
+  "name": "new",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "external-library",
+  "kind": "external_body",
+  "file": "ostd/src/log/logger.rs",
+  "line": 39,
+  "name": "__write_log_record",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/mm/dma/dma_coherent.rs",
+  "line": 342,
+  "name": "read_inner",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/mm/dma/dma_coherent.rs",
+  "line": 803,
+  "name": "read_once",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/mm/dma/dma_coherent.rs",
+  "line": 808,
+  "name": "write_once",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/mm/dma/dma_stream.rs",
+  "line": 162,
+  "name": "sync",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/mm/dma/dma_stream.rs",
+  "line": 174,
+  "name": "daddr",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "missing-precondition",
+  "kind": "assume",
+  "file": "ostd/src/mm/dma/dma_stream.rs",
+  "line": 433,
+  "name": "map",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/mm/dma/dma_stream.rs",
+  "line": 704,
+  "name": "read_inner",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/mm/dma/mod.rs",
+  "line": 140,
+  "name": "dma_type",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": true
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/mm/fault/ex_table.rs",
+  "line": 121,
+  "name": "read_table",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "global-state",
+  "kind": "external_body",
+  "file": "ostd/src/mm/frame/allocator.rs",
+  "line": 84,
+  "name": "alloc_frame_with",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": true
+ },
+ {
+  "cause": "global-state",
+  "kind": "external_body",
+  "file": "ostd/src/mm/frame/linked_list.rs",
+  "line": 705,
+  "name": "lazy_get_id",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": true
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "ostd/src/mm/frame/meta.rs",
+  "line": 354,
+  "name": "addr_of",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": true
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "ostd/src/mm/frame/meta.rs",
+  "line": 858,
+  "name": "drop_meta_in_place",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": true
+ },
+ {
+  "cause": "global-state",
+  "kind": "external_body",
+  "file": "ostd/src/mm/frame/mod.rs",
+  "line": 93,
+  "name": "max_paddr",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": true
+ },
+ {
+  "cause": "concurrency",
+  "kind": "external_body",
+  "file": "ostd/src/mm/frame/mod.rs",
+  "line": 104,
+  "name": "acquire_fence",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "verus-limitation",
+  "kind": "assume",
+  "file": "ostd/src/mm/frame/mod.rs",
+  "line": 164,
+  "name": "eq",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "verus-limitation",
+  "kind": "assume",
+  "file": "ostd/src/mm/frame/mod.rs",
+  "line": 165,
+  "name": "eq",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "ostd/src/mm/frame/mod.rs",
+  "line": 851,
+  "name": "into_dyn",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "verus-limitation",
+  "kind": "assume",
+  "file": "ostd/src/mm/frame/segment.rs",
+  "line": 926,
+  "name": "from",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "verus-limitation",
+  "kind": "assume",
+  "file": "ostd/src/mm/frame/segment.rs",
+  "line": 957,
+  "name": "next",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "test-only",
+  "kind": "assume",
+  "file": "ostd/src/mm/frame/test.rs",
+  "line": 42,
+  "name": null,
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "ostd/src/mm/frame/unique.rs",
+  "line": 145,
+  "name": "transmute",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": true
+ },
+ {
+  "cause": "unfinished",
+  "kind": "external_body",
+  "file": "ostd/src/mm/frame/unique.rs",
+  "line": 680,
+  "name": "from",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "unfinished",
+  "kind": "external_body",
+  "file": "ostd/src/mm/frame/unique.rs",
+  "line": 692,
+  "name": "try_from",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/mm/io.rs",
+  "line": 71,
+  "name": "memcpy_fallible",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/mm/io.rs",
+  "line": 92,
+  "name": "memset_fallible",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "missing-precondition",
+  "kind": "assume",
+  "file": "ostd/src/mm/io.rs",
+  "line": 2050,
+  "name": "from",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "missing-precondition",
+  "kind": "assume",
+  "file": "ostd/src/mm/io.rs",
+  "line": 2108,
+  "name": "from",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "global-state",
+  "kind": "external_body",
+  "file": "ostd/src/mm/kspace/kvirt_area.rs",
+  "line": 133,
+  "name": "alloc",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": true
+ },
+ {
+  "cause": "unfinished",
+  "kind": "external_body",
+  "file": "ostd/src/mm/kspace/kvirt_area.rs",
+  "line": 198,
+  "name": "collect_largest_pages",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "global-state",
+  "kind": "external_body",
+  "file": "ostd/src/mm/kspace/kvirt_area.rs",
+  "line": 217,
+  "name": "get_kernel_page_table",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "global-state",
+  "kind": "axiom",
+  "file": "ostd/src/mm/kspace/kvirt_area.rs",
+  "line": 248,
+  "name": "axiom_kvirt_alloc_range_bounds",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "unfinished",
+  "kind": "external_body",
+  "file": "ostd/src/mm/kspace/mod.rs",
+  "line": 319,
+  "name": "item_from_raw",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "unfinished",
+  "kind": "external_body",
+  "file": "ostd/src/mm/kspace/mod.rs",
+  "line": 566,
+  "name": "clone",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": true
+ },
+ {
+  "cause": "unfinished",
+  "kind": "external_body",
+  "file": "ostd/src/mm/page_table/boot_pt.rs",
+  "line": 265,
+  "name": "alloc_child",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": true
+ },
+ {
+  "cause": "unfinished",
+  "kind": "external_body",
+  "file": "ostd/src/mm/page_table/boot_pt.rs",
+  "line": 300,
+  "name": "dfs_walk_on_leave",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": true
+ },
+ {
+  "cause": "concurrency",
+  "kind": "assume",
+  "file": "ostd/src/mm/page_table/cursor/locking.rs",
+  "line": 252,
+  "name": "lock_range",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "concurrency",
+  "kind": "assume",
+  "file": "ostd/src/mm/page_table/cursor/locking.rs",
+  "line": 255,
+  "name": "lock_range",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "concurrency",
+  "kind": "external_body",
+  "file": "ostd/src/mm/page_table/cursor/locking.rs",
+  "line": 267,
+  "name": "unlock_range",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": true
+ },
+ {
+  "cause": "concurrency",
+  "kind": "external_body",
+  "file": "ostd/src/mm/page_table/cursor/locking.rs",
+  "line": 398,
+  "name": "try_traverse_and_lock_subtree_root",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "concurrency",
+  "kind": "external_body",
+  "file": "ostd/src/mm/page_table/cursor/locking.rs",
+  "line": 593,
+  "name": "dfs_acquire_lock",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "concurrency",
+  "kind": "external_body",
+  "file": "ostd/src/mm/page_table/cursor/locking.rs",
+  "line": 632,
+  "name": "dfs_release_lock",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "concurrency",
+  "kind": "external_body",
+  "file": "ostd/src/mm/page_table/cursor/locking.rs",
+  "line": 726,
+  "name": "dfs_mark_stray_and_unlock",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": true
+ },
+ {
+  "cause": "unfinished",
+  "kind": "external_body",
+  "file": "ostd/src/mm/page_table/cursor/mod.rs",
+  "line": 117,
+  "name": "next",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": true
+ },
+ {
+  "cause": "unfinished",
+  "kind": "external_body",
+  "file": "ostd/src/mm/page_table/mod.rs",
+  "line": 509,
+  "name": "largest_pages",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "unfinished",
+  "kind": "external_body",
+  "file": "ostd/src/mm/page_table/mod.rs",
+  "line": 801,
+  "name": "new_kernel_page_table",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": true
+ },
+ {
+  "cause": "unfinished",
+  "kind": "external_body",
+  "file": "ostd/src/mm/page_table/mod.rs",
+  "line": 1061,
+  "name": "empty",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": true
+ },
+ {
+  "cause": "unfinished",
+  "kind": "external_body",
+  "file": "ostd/src/mm/page_table/mod.rs",
+  "line": 1067,
+  "name": "empty_with_owner",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": true
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/mm/page_table/mod.rs",
+  "line": 1118,
+  "name": "first_activate_unchecked",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": true
+ },
+ {
+  "cause": "unfinished",
+  "kind": "external_body",
+  "file": "ostd/src/mm/page_table/mod.rs",
+  "line": 1133,
+  "name": "root_paddr",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": true
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "ostd/src/mm/page_table/mod.rs",
+  "line": 1482,
+  "name": "as_usize",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": true
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "ostd/src/mm/page_table/mod.rs",
+  "line": 1496,
+  "name": "from_usize",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": true
+ },
+ {
+  "cause": "concurrency",
+  "kind": "external_body",
+  "file": "ostd/src/mm/page_table/mod.rs",
+  "line": 1563,
+  "name": "load_pte",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": true
+ },
+ {
+  "cause": "concurrency",
+  "kind": "external_body",
+  "file": "ostd/src/mm/page_table/mod.rs",
+  "line": 1592,
+  "name": "store_pte",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": true
+ },
+ {
+  "cause": "missing-precondition",
+  "kind": "assume",
+  "file": "ostd/src/mm/page_table/node/entry.rs",
+  "line": 1273,
+  "name": "protect_child",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "unfinished",
+  "kind": "external_body",
+  "file": "ostd/src/mm/page_table/node/mod.rs",
+  "line": 140,
+  "name": "on_drop",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "unfinished",
+  "kind": "external_body",
+  "file": "ostd/src/mm/page_table/node/mod.rs",
+  "line": 257,
+  "name": "alloc",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "concurrency",
+  "kind": "external_body",
+  "file": "ostd/src/mm/page_table/node/mod.rs",
+  "line": 354,
+  "name": "lock",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": true
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/mm/tlb.rs",
+  "line": 131,
+  "name": "dispatch_tlb_flush",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": true
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/mm/tlb.rs",
+  "line": 202,
+  "name": "sync_tlb_flush",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": true
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/mm/tlb.rs",
+  "line": 281,
+  "name": "perform_on_current",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": true
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/mm/tlb.rs",
+  "line": 333,
+  "name": "do_remote_flush",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": true
+ },
+ {
+  "cause": "unfinished",
+  "kind": "external_body",
+  "file": "ostd/src/mm/tlb.rs",
+  "line": 417,
+  "name": "new",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "hardware",
+  "kind": "external_body",
+  "file": "ostd/src/mm/vm_space.rs",
+  "line": 328,
+  "name": "activate",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": true
+ },
+ {
+  "cause": "known-bug",
+  "kind": "assume",
+  "file": "ostd/src/mm/vm_space.rs",
+  "line": 952,
+  "name": "unmap",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "unfinished",
+  "kind": "external_body",
+  "file": "ostd/src/mm/vm_space.rs",
+  "line": 1636,
+  "name": "item_into_raw",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "unfinished",
+  "kind": "external_body",
+  "file": "ostd/src/mm/vm_space.rs",
+  "line": 1672,
+  "name": "item_from_raw",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "ostd/src/sync/rcu/non_null/either.rs",
+  "line": 31,
+  "name": "ALIGN_BITS",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "axiom",
+  "file": "ostd/src/sync/rcu/non_null/either.rs",
+  "line": 233,
+  "name": "lemma_align_bits_properties",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "ostd/src/sync/rcu/non_null/mod.rs",
+  "line": 225,
+  "name": "ALIGN_BITS",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "axiom",
+  "file": "ostd/src/sync/rcu/non_null/mod.rs",
+  "line": 281,
+  "name": "lemma_align_bits_properties",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "ostd/src/sync/rcu/non_null/mod.rs",
+  "line": 365,
+  "name": "deref_target",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "ostd/src/sync/rcu/non_null/mod.rs",
+  "line": 386,
+  "name": "ALIGN_BITS",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "axiom",
+  "file": "ostd/src/sync/rcu/non_null/mod.rs",
+  "line": 427,
+  "name": "lemma_align_bits_properties",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "numeric-bound",
+  "kind": "assume",
+  "file": "ostd/src/sync/rwarc.rs",
+  "line": 136,
+  "name": "clone",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "numeric-bound",
+  "kind": "assume",
+  "file": "ostd/src/sync/rwarc.rs",
+  "line": 165,
+  "name": "drop",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "numeric-bound",
+  "kind": "assume",
+  "file": "ostd/src/sync/rwlock.rs",
+  "line": 479,
+  "name": "try_read",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "numeric-bound",
+  "kind": "assume",
+  "file": "ostd/src/sync/rwlock.rs",
+  "line": 783,
+  "name": "drop",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "numeric-bound",
+  "kind": "assume",
+  "file": "ostd/src/sync/rwmutex.rs",
+  "line": 387,
+  "name": "try_read",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "numeric-bound",
+  "kind": "assume",
+  "file": "ostd/src/sync/rwmutex.rs",
+  "line": 650,
+  "name": "drop",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "verus-limitation",
+  "kind": "admit",
+  "file": "ostd/src/sync/wait.rs",
+  "line": 136,
+  "name": "wait_until",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "numeric-bound",
+  "kind": "assume",
+  "file": "ostd/src/sync/wait.rs",
+  "line": 227,
+  "name": "wake_all",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "numeric-bound",
+  "kind": "assume",
+  "file": "ostd/src/sync/wait.rs",
+  "line": 259,
+  "name": "enqueue",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "verus-limitation",
+  "kind": "admit",
+  "file": "ostd/src/sync/wait.rs",
+  "line": 381,
+  "name": "wait_until_or_cancelled",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "verus-limitation",
+  "kind": "admit",
+  "file": "ostd/src/sync/wait.rs",
+  "line": 383,
+  "name": "wait_until_or_cancelled",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "verus-limitation",
+  "kind": "admit",
+  "file": "ostd/src/sync/wait.rs",
+  "line": 389,
+  "name": "wait_until_or_cancelled",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "concurrency",
+  "kind": "external_body",
+  "file": "ostd/src/sync/wait.rs",
+  "line": 442,
+  "name": "wake_up",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": true
+ },
+ {
+  "cause": "concurrency",
+  "kind": "external_body",
+  "file": "ostd/src/sync/wait.rs",
+  "line": 454,
+  "name": "do_wait",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": true
+ },
+ {
+  "cause": "unfinished",
+  "kind": "external_body",
+  "file": "ostd/src/task/kernel_stack.rs",
+  "line": 40,
+  "name": "configured_stack_size_in_pages",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "concurrency",
+  "kind": "external_body",
+  "file": "ostd/src/task/preempt/guard.rs",
+  "line": 125,
+  "name": "transfer_to",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "concurrency",
+  "kind": "external_body",
+  "file": "ostd/src/task/preempt/guard.rs",
+  "line": 139,
+  "name": "disable_preempt",
+  "ghost": false,
+  "has_postcondition": false,
+  "body_absent": true
+ },
+ {
+  "cause": "test-only",
+  "kind": "assume",
+  "file": "ostd/src/util/id_set.rs",
+  "line": 1090,
+  "name": "cardinality",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "test-only",
+  "kind": "assume",
+  "file": "ostd/src/util/id_set.rs",
+  "line": 1096,
+  "name": "lemma_id_laws",
+  "ghost": true,
+  "has_postcondition": false,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "axiom",
+  "file": "verified_libs/vstd_extra/src/array_ptr.rs",
+  "line": 57,
+  "name": "axiom_mem_contents_unwrap_init_correctness",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "axiom",
+  "file": "verified_libs/vstd_extra/src/array_ptr.rs",
+  "line": 69,
+  "name": "axiom_mem_contents_unwrap_uninit_correctness",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "axiom",
+  "file": "verified_libs/vstd_extra/src/array_ptr.rs",
+  "line": 80,
+  "name": "axiom_mem_contents_wrap_correctness",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "verified_libs/vstd_extra/src/array_ptr.rs",
+  "line": 93,
+  "name": "into_ptr",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "verified_libs/vstd_extra/src/array_ptr.rs",
+  "line": 102,
+  "name": "into_array",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "verified_libs/vstd_extra/src/array_ptr.rs",
+  "line": 159,
+  "name": "leak_contents",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "verified_libs/vstd_extra/src/array_ptr.rs",
+  "line": 170,
+  "name": "is_disjoint",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "verified_libs/vstd_extra/src/array_ptr.rs",
+  "line": 186,
+  "name": "is_disjoint_ptr",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "verified_libs/vstd_extra/src/array_ptr.rs",
+  "line": 199,
+  "name": "is_nonnull",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "verified_libs/vstd_extra/src/array_ptr.rs",
+  "line": 212,
+  "name": "ptr_mut_fill",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "verified_libs/vstd_extra/src/array_ptr.rs",
+  "line": 237,
+  "name": "ptr_mut_write_at",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "verified_libs/vstd_extra/src/array_ptr.rs",
+  "line": 264,
+  "name": "ptr_mut_read_at",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "verified_libs/vstd_extra/src/array_ptr.rs",
+  "line": 287,
+  "name": "ptr_mut_read_all",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "verified_libs/vstd_extra/src/array_ptr.rs",
+  "line": 307,
+  "name": "ptr_ref_at",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "verified_libs/vstd_extra/src/array_ptr.rs",
+  "line": 326,
+  "name": "ptr_ref",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "verified_libs/vstd_extra/src/array_ptr.rs",
+  "line": 497,
+  "name": "into_array",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "verified_libs/vstd_extra/src/array_ptr.rs",
+  "line": 509,
+  "name": "into_ptr",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "verified_libs/vstd_extra/src/array_ptr.rs",
+  "line": 868,
+  "name": "tracked_overwrite",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "concurrency",
+  "kind": "external_body",
+  "file": "verified_libs/vstd_extra/src/atomic_irc11.rs",
+  "line": 202,
+  "name": "new",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "concurrency",
+  "kind": "external_body",
+  "file": "verified_libs/vstd_extra/src/atomic_irc11.rs",
+  "line": 223,
+  "name": "load",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "concurrency",
+  "kind": "external_body",
+  "file": "verified_libs/vstd_extra/src/atomic_irc11.rs",
+  "line": 261,
+  "name": "store",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "concurrency",
+  "kind": "external_body",
+  "file": "verified_libs/vstd_extra/src/atomic_irc11.rs",
+  "line": 308,
+  "name": "compare_exchange",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "concurrency",
+  "kind": "external_body",
+  "file": "verified_libs/vstd_extra/src/atomic_irc11.rs",
+  "line": 378,
+  "name": "swap_release",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "verus-limitation",
+  "kind": "axiom",
+  "file": "verified_libs/vstd_extra/src/auxiliary.rs",
+  "line": 10,
+  "name": "axiom_permission_u64_ext_eq",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "external-library",
+  "kind": "axiom",
+  "file": "verified_libs/vstd_extra/src/external/bitvec.rs",
+  "line": 111,
+  "name": "axiom_bitvec_len_bound",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "external-library",
+  "kind": "axiom",
+  "file": "verified_libs/vstd_extra/src/external/bitvec.rs",
+  "line": 143,
+  "name": "axiom_bitvec_index_req",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "external-library",
+  "kind": "axiom",
+  "file": "verified_libs/vstd_extra/src/external/io_port.rs",
+  "line": 26,
+  "name": "axiom_io_port_access_spec",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "external-library",
+  "kind": "axiom",
+  "file": "verified_libs/vstd_extra/src/external/io_port.rs",
+  "line": 36,
+  "name": "axiom_u8_obeys_io_port_access_spec",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "external-library",
+  "kind": "axiom",
+  "file": "verified_libs/vstd_extra/src/external/io_port.rs",
+  "line": 42,
+  "name": "axiom_u16_obeys_io_port_access_spec",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "external-library",
+  "kind": "axiom",
+  "file": "verified_libs/vstd_extra/src/external/io_port.rs",
+  "line": 48,
+  "name": "axiom_u32_obeys_io_port_access_spec",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "external-library",
+  "kind": "axiom",
+  "file": "verified_libs/vstd_extra/src/external/iter.rs",
+  "line": 43,
+  "name": "axiom_iterator_min_postcondition",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "external-library",
+  "kind": "axiom",
+  "file": "verified_libs/vstd_extra/src/external/iter.rs",
+  "line": 89,
+  "name": "axiom_iterator_max_postcondition",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "external-library",
+  "kind": "axiom",
+  "file": "verified_libs/vstd_extra/src/external/iter.rs",
+  "line": 139,
+  "name": "axiom_step_by_byte_pairs",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "external-library",
+  "kind": "axiom",
+  "file": "verified_libs/vstd_extra/src/external/loongarch.rs",
+  "line": 100,
+  "name": "axiom_line_based_interrupt_bitor_req",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "axiom",
+  "file": "verified_libs/vstd_extra/src/external/nonnull.rs",
+  "line": 96,
+  "name": "axiom_nonnull_from_ptr_mut_spec_eq",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "axiom",
+  "file": "verified_libs/vstd_extra/src/external/nonnull.rs",
+  "line": 105,
+  "name": "axiom_view_ptr_mut_eq",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "axiom",
+  "file": "verified_libs/vstd_extra/src/external/nonnull.rs",
+  "line": 112,
+  "name": "axiom_cast_spec_eq",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "axiom",
+  "file": "verified_libs/vstd_extra/src/external/nonnull.rs",
+  "line": 158,
+  "name": "lemma_with_addr_properties",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "verified_libs/vstd_extra/src/external/ptr.rs",
+  "line": 140,
+  "name": "read_volatile_wrapper",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "verified_libs/vstd_extra/src/external/ptr.rs",
+  "line": 170,
+  "name": "write_volatile_wrapper",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "verified_libs/vstd_extra/src/external/ptr.rs",
+  "line": 196,
+  "name": "ptr_mut_add",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "external-library",
+  "kind": "axiom",
+  "file": "verified_libs/vstd_extra/src/external/range.rs",
+  "line": 13,
+  "name": "axiom_range_obeys_concrete_eq",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "external-library",
+  "kind": "axiom",
+  "file": "verified_libs/vstd_extra/src/external/smallvec.rs",
+  "line": 83,
+  "name": "axiom_smallvec_array_size_of_array",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "external-library",
+  "kind": "axiom",
+  "file": "verified_libs/vstd_extra/src/external/smallvec.rs",
+  "line": 112,
+  "name": "axiom_smallvec_index_req",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "external-library",
+  "kind": "axiom",
+  "file": "verified_libs/vstd_extra/src/external/smallvec.rs",
+  "line": 297,
+  "name": "axiom_smallvec_from_iter_ensures",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "verified_libs/vstd_extra/src/external/smart_ptr.rs",
+  "line": 214,
+  "name": "box_into_raw",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "verified_libs/vstd_extra/src/external/smart_ptr.rs",
+  "line": 241,
+  "name": "box_from_raw",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "verified_libs/vstd_extra/src/external/smart_ptr.rs",
+  "line": 274,
+  "name": "arc_into_raw",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "pointer-layout",
+  "kind": "external_body",
+  "file": "verified_libs/vstd_extra/src/external/smart_ptr.rs",
+  "line": 289,
+  "name": "arc_from_raw",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "external-library",
+  "kind": "axiom",
+  "file": "verified_libs/vstd_extra/src/external/uefi.rs",
+  "line": 157,
+  "name": "axiom_loaded_image_protocol_options",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "external-library",
+  "kind": "external_body",
+  "file": "verified_libs/vstd_extra/src/external/uefi.rs",
+  "line": 215,
+  "name": "image_handle",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "external-library",
+  "kind": "external_body",
+  "file": "verified_libs/vstd_extra/src/external/uefi.rs",
+  "line": 231,
+  "name": "open_protocol_exclusive",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "external-library",
+  "kind": "external_body",
+  "file": "verified_libs/vstd_extra/src/external/uefi.rs",
+  "line": 250,
+  "name": "allocate_loader_pages",
+  "ghost": false,
+  "has_postcondition": true,
+  "body_absent": false
+ },
+ {
+  "cause": "external-library",
+  "kind": "axiom",
+  "file": "verified_libs/vstd_extra/src/external/x86.rs",
+  "line": 208,
+  "name": "axiom_cr0_flags_bitor_req",
+  "ghost": true,
+  "has_postcondition": true,
+  "body_absent": false
+ }
+]

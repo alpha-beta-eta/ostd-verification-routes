@@ -22,6 +22,11 @@
    `write_pte` 的原貌在两种模式下都无法捕获。
 5. **纯计算的叶子函数可以验证。** `paddr_to_vaddr` 去掉 `debug_assert!` 后，
    已端到端证明。
+6. **vostd 还有 224 条未证明的假设。** 最多的两类是指针与内存布局（57 条）和
+   硬件行为（40 条）。前者适合用 Anneal 补，后者需要机器码层的证明，见
+   [vostd 的未证明假设](#vostd-的未证明假设)。
+7. **OSTD 的 85 处 `asm!` 中，4 处有问题，9 处建议加固。** 都没有在真机上复现，
+   见 [OSTD 的 asm! 逐处审查](#ostd-的-asm-逐处审查)。
 
 建议：OSTD 的主体验证不要押在 Anneal 上。可以用它验证地址换算、位图、索引计算
 这类叶子函数，前提是把它们抽成没有外部依赖的小 crate。
@@ -33,7 +38,9 @@
 | Anneal | google/anneal `67c96c46a` |
 | Rust | nightly-2026-05-31（Anneal 固定） |
 | Lean | 4.35.0（Anneal 固定） |
-| Asterinas | `12374d133` |
+| Asterinas（探针与证明） | `12374d133` |
+| Asterinas（`asm!` 审查） | `2a18de486` |
+| vostd（假设盘点） | `bc8c9561f` |
 
 Asterinas 自己用的是 nightly-2026-11-16，比 Anneal 固定的版本新。探针都是用
 Anneal 的版本编译的。
@@ -48,8 +55,9 @@ Anneal 的版本编译的。
 | D. 覆盖面 | 未建模的 core 函数、类型、trait 对象、外部依赖、目标平台 | 能，工作量问题 |
 | E. 证明成本 | 语义很细，大数值常量会让内核检查超出内存 | 能缓解 |
 
-A 类的规模：`ostd/src` 有 49,543 行 Rust 和 3,156 行 `.S`，约 109 处 `asm!`；
-含 `unsafe` 的行有 1,405 行，其中 695 行在 `arch`，402 行在 `mm`。
+A 类的规模：`ostd/src` 有 49,543 行 Rust 和 3,156 行 `.S`；
+含 `unsafe` 的行有 1,405 行，其中 695 行在 `arch`，402 行在 `mm`。整个 `ostd/`
+目录有 85 处 `asm!` 和 38 处 `global_asm!`（`2a18de486`）。
 
 C 类有两点要区分：
 
@@ -101,22 +109,28 @@ Jung 的文章中有几点与内核直接相关：
 | `sti; hlt` 前后各写一次普通变量，带 `nomem` | 第一次写入被删除 |
 | 同上，不带 `nomem` | 两次写入都保留 |
 | 同上，带 `nomem`，改用 `Relaxed` 原子写 | 两次写入都保留；只是一次观察，不是保证 |
+| bzImage 的入口跳转，入口地址是常量（OSTD 的现状） | 正确 |
+| 同上，入口地址恰好在 `rsi` 里 | 跳到了启动参数的地址 |
+| 同上，改用 `in("rsi")` | 正确 |
+| 读一次内存，读 MMIO，再读一次内存，MMIO 读取带 `readonly` | 两次内存读取都被删除 |
+| 同上，不带 `readonly` | 两次都保留 |
+| 同上，带 `readonly`，内存读取用 volatile | 两次都保留 |
 
 第一个实验的程序含有未定义行为，所以两种结果都不算编译器出错。它说明的是，在
 `-O0` 下观察到的行为不能代表优化后的行为。Anneal 固定在 `-O0` 捕获，而内核
 通常按优化级别编译。
 
-### OSTD 中值得复核的一处
+### `sti; hlt` 的 `nomem`
 
 `ostd/src/arch/x86/irq/ops.rs` 的 `enable_local_and_halt` 执行 `sti; hlt`，选项
 里有 `nomem`。OSTD 依赖的 `x86_64` 0.15.5 在 `interrupts::enable()` 里特意不加
 `nomem`，注释说否则编译器可以随意把读写移过这段汇编。不过，同一个库的
 `enable_and_hlt()` 也带 `nomem`。
 
-**没有确认这是 bug。** 该函数有三处调用。`kernel/tsc.rs` 和 `timer/apic.rs`
-等待中断结果时用的是原子变量或 `Once`，循环里还有不带 `nomem` 的 `cli`。第三处
-是 `task/preempt/mod.rs` 的 `halt_cpu`，风险取决于调用者在停机前写了什么普通
-数据，这里没有继续追查。
+**没有发现会出错的调用路径，所以只建议加固。** 该函数有三处调用。
+`kernel/tsc.rs` 和 `timer/apic.rs` 等待中断结果时用的是原子变量或 `Once`，循环里
+还有不带 `nomem` 的 `cli`。第三处是 `task/preempt/mod.rs` 的 `halt_cpu`，它的三个
+调用者都是 `kernel/core/src/init.rs` 里的空闲循环，没有发现问题。
 
 ### 对验证方案的影响
 
@@ -126,6 +140,53 @@ Jung 的文章中有几点与内核直接相关：
   的假设。
 - 在机器码层验证可以绕开这个问题，因为检查的是优化后的实际结果。代价是证明更
   难，而且更换编译器后可能要重做。
+
+## OSTD 的 asm! 逐处审查
+
+对象是上游 Asterinas，不是 vostd 中修改过的 `ostd`。对每处 `asm!`，检查选项是否
+属实、寄存器声明是否完整、能否对应一段合理的 Rust 代码。逐处结论见
+[`asm/ostd_audit.json`](asm/ostd_audit.json)。
+
+| 结论 | 处数 |
+| --- | --- |
+| 有问题 | 4 |
+| 建议加固 | 9 |
+| 待查 Arm 手册 | 3 |
+| 没发现问题 | 69 |
+
+### 有问题的 4 处
+
+**bzImage 跳进内核的代码，2 处。** 位置是
+`ostd/libs/linux-bzimage/setup/src/x86/` 下的 `amd64_efi/mod.rs:19` 和
+`legacy_i386/mod.rs:48`。代码先写 `rsi`，再读入口地址，但没有声明 `rsi` 会被
+改写。编译器若把入口地址分配到 `rsi`，就会跳到启动参数的地址。上面的实验触发了
+这种情况。按现在的写法，入口地址是常量，被分配到 `rax`，所以目前没有出错。改成
+`in("rsi") boot_params_ptr` 加 `jmp {0}` 即可。i386 那处写法相同（用 `esi`），但
+没有编译验证。
+
+**ARM 的 DMA 缓存同步，2 处。** 位置是 `ostd/src/arch/arm/mm/mod.rs:160` 和
+`:162`，属于同一个循环：
+
+- 循环后没有 `dsb`，返回时缓存操作不一定完成。Linux 的 `dcache_clean_poc` 和
+  `dcache_inval_poc` 在循环后都有 `dsb sy`。virtio 和 NVMe 驱动虽有
+  `fence(SeqCst)`，但它不等于 `dsb`。
+- 范围没有对齐到缓存行时，`dc ivac` 会把同一行里相邻的未写回数据一起丢弃。
+  Linux 对首尾不完整的行改用 `dc civac`。
+
+这两点只影响 DMA 与缓存不一致的硬件。它们是读代码得出的，没有运行验证。
+
+### 建议加固的 9 处
+
+| 位置（`ostd/src/arch/`） | 处数 | 理由 |
+| --- | --- | --- |
+| `x86/io/io_mem.rs` 的 `read_once` | 4 | `readonly` 允许编译器跨过 MMIO 读取沿用旧的内存值。OSTD 的常规内存拷贝是 volatile 的，没有找到实际出错的路径。Linux 的 `readl` 带 `"memory"` |
+| `loongarch/mm/mod.rs` 的 `tlb_flush_addr` | 1 | `invtlb 0` 清空整个 TLB，传入的地址不起作用；刷新 N 页就全清 N 次。结果正确但慢，操作码 6 才按地址匹配 |
+| `riscv/mm/mod.rs` 的 `sync_dma_range` | 2 | 循环后没有 fence，顺序全靠驱动保证 |
+| `x86/irq/ops.rs` 的 `sti; hlt` | 1 | 见上文 |
+| `x86/cpu/context/mod.rs` 的 `fninit` | 1 | 没有声明改动 x87 寄存器；内核不用浮点，实际无害 |
+
+待查的 3 处都在 ARM 上，可能缺少屏障：读中断号（`gicv3.rs:326`）、读计时器
+（`mod.rs:86`）、设置异常向量（`trap.rs:59`）。
 
 ## 捕获实验
 
@@ -181,6 +242,37 @@ vostd 用 Verus 直接在源码层验证 OSTD，覆盖面远大于这里的实�
 检查的是 rustc 实际产生的 MIR，证明由 Lean 内核检查，不必信任 SMT 求解器。两者
 都没有解决 A 类问题，仍需要硬件模型或公理。
 
+### vostd 的未证明假设
+
+盘点了 `external_body` 函数、`assume`、`admit` 和 `axiom`，共 224 条。原因是逐条
+阅读后人工判定的，结果见 [`vostd/classes.json`](vostd/classes.json)。
+
+| 原因 | 条数 | 靠什么补 |
+| --- | --- | --- |
+| 指针、内存布局、类型转换 | 57 | 最适合 Anneal |
+| 硬件行为（TLB、页表切换、MMIO、中断） | 40 | 机器码层证明加硬件模型 |
+| 外部库 | 21 | 审查规格，或验证库本身 |
+| 并发（页表锁、原子读写、唤醒） | 20 | 并发证明；Anneal 目前难以胜任 |
+| 还没做完 | 20 | 继续在 Verus 里证明 |
+| 用公理重述已有函数的规格 | 18 | 在 Verus 里推出 |
+| 仅测试代码 | 12 | 不影响结论 |
+| 全局状态与初始化 | 11 | 补启动阶段的不变量 |
+| Verus 自身限制 | 9 | 等 Verus 改进 |
+| 计数不会溢出 | 8 | 加检查，或证明上界 |
+| 缺少前置条件 | 7 | 补到函数规格里 |
+| 已知 bug（`unmap` 溢出，asterinas#3159） | 1 | 修代码 |
+
+- **43 个函数在 vostd 里没有实现**，函数体只有 `unimplemented!()` 或者干脆没有，
+  包括 x86 的 TLB 刷新、页表激活和页表项读写。
+- **60 个 `external_body` 函数没有写后置条件。** 这通常不会引入错误的假设，但也
+  说明它们的效果没有建模。
+- **页表项读写按独占访问建模。** 真实硬件会同时遍历页表，还可能改写访问位和脏位。
+- **`lock_range` 直接假设了整个游标不变量**，页表操作的证明都依赖它，值得优先补上。
+
+另有 165 条 `assume_specification`、68 个 `uninterp` 声明和 78 条外部类型或 trait
+的规格，只计了数，没有分类。这里判断的是为什么没有证明，没有判断每条规格是否
+正确。
+
 ## 没有验证的内容
 
 - 除 `paddr_to_vaddr` 外，没有证明任何探针的性质，包括自旋锁的互斥性。
@@ -190,7 +282,9 @@ vostd 用 Verus 直接在源码层验证 OSTD，覆盖面远大于这里的实�
 - 探针用了替身，例如把 `abort` 写成死循环，把锁的 guard 写成空操作。
 - 其他 `feature` 探针只含一个简单函数，不能说明该 feature 的实际用法受支持。
 - 只测了 x86-64。
-- 没有逐处审查 OSTD 约 109 处 `asm!` 的选项和 story。
+- 没有审查 OSTD 的 38 处 `global_asm!` 和它们引入的 `.S` 文件。
+- `asm!` 审查是人工阅读，“没发现问题”不等于证明正确；只有列出的实验经过编译，
+  没有在真机上运行。
 
 ## 复现
 
@@ -205,11 +299,20 @@ tools/controls.sh
 tools/run_asm.sh
 ```
 
+重新盘点 vostd 的假设（先检出 `bc8c9561f`；换版本后分类表需要更新，脚本会指出
+没有归类的条目）：
+
+```bash
+python3 tools/list_vostd_assumptions.py /path/to/vostd vostd/assumptions.json
+python3 tools/classify_vostd_assumptions.py vostd/assumptions.json vostd/classes.json
+```
+
 `controls.sh` 会同时启动四个验证，在 32 线程、23 GB 内存的环境中约需 80 秒。
 
 ## 许可证
 
-`asm/` 中的代码是为本调研编写的，其中 `shared_ref.rs` 改编自上文 Jung 的文章。
+`asm/` 中的代码主要是为本调研编写的，其中 `shared_ref.rs` 改编自上文 Jung 的文章。
 `probes/` 和 `proofs/` 中的 Rust 代码摘自或改写自
-[Asterinas](https://github.com/asterinas/asterinas)，按 MPL-2.0 授权，全文见
-[`LICENSE-MPL`](LICENSE-MPL)。
+[Asterinas](https://github.com/asterinas/asterinas)，`asm/` 中的部分汇编也摘自
+Asterinas，`vostd/assumptions.json` 摘录了 vostd 的代码。这些内容按 MPL-2.0
+授权，全文见 [`LICENSE-MPL`](LICENSE-MPL)。

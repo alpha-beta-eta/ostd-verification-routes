@@ -1,0 +1,600 @@
+{
+ "asterinas": "2a18de486",
+ "sites": [
+  {
+   "id": 2,
+   "file": "ostd/libs/linux-bzimage/setup/src/x86/amd64_efi/mod.rs",
+   "line": 19,
+   "verdict": "defect",
+   "note": "writes rsi/esi before reading {0}; wrong jump if the compiler puts {0} there"
+  },
+  {
+   "id": 4,
+   "file": "ostd/libs/linux-bzimage/setup/src/x86/legacy_i386/mod.rs",
+   "line": 48,
+   "verdict": "defect",
+   "note": "writes rsi/esi before reading {0}; wrong jump if the compiler puts {0} there"
+  },
+  {
+   "id": 5,
+   "file": "ostd/libs/linux-bzimage/setup/src/x86/legacy_i386/mod.rs",
+   "line": 65,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 9,
+   "file": "ostd/src/arch/arm/cpu/context.rs",
+   "line": 142,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 10,
+   "file": "ostd/src/arch/arm/cpu/context.rs",
+   "line": 147,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 12,
+   "file": "ostd/src/arch/arm/cpu/local.rs",
+   "line": 11,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 13,
+   "file": "ostd/src/arch/arm/irq/chip/gicv3.rs",
+   "line": 187,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 14,
+   "file": "ostd/src/arch/arm/irq/chip/gicv3.rs",
+   "line": 294,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 15,
+   "file": "ostd/src/arch/arm/irq/chip/gicv3.rs",
+   "line": 326,
+   "verdict": "unresolved",
+   "note": "possible missing barrier (dsb/isb); needs the Arm architecture manual"
+  },
+  {
+   "id": 16,
+   "file": "ostd/src/arch/arm/irq/chip/gicv3.rs",
+   "line": 339,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 17,
+   "file": "ostd/src/arch/arm/irq/chip/gicv3.rs",
+   "line": 359,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 18,
+   "file": "ostd/src/arch/arm/irq/ops.rs",
+   "line": 11,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 19,
+   "file": "ostd/src/arch/arm/irq/ops.rs",
+   "line": 31,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 20,
+   "file": "ostd/src/arch/arm/irq/ops.rs",
+   "line": 38,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 21,
+   "file": "ostd/src/arch/arm/irq/ops.rs",
+   "line": 46,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 22,
+   "file": "ostd/src/arch/arm/irq/ops.rs",
+   "line": 56,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 23,
+   "file": "ostd/src/arch/arm/mm/mod.rs",
+   "line": 79,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 24,
+   "file": "ostd/src/arch/arm/mm/mod.rs",
+   "line": 92,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 25,
+   "file": "ostd/src/arch/arm/mm/mod.rs",
+   "line": 94,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 26,
+   "file": "ostd/src/arch/arm/mm/mod.rs",
+   "line": 96,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 27,
+   "file": "ostd/src/arch/arm/mm/mod.rs",
+   "line": 110,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 28,
+   "file": "ostd/src/arch/arm/mm/mod.rs",
+   "line": 116,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 29,
+   "file": "ostd/src/arch/arm/mm/mod.rs",
+   "line": 139,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 30,
+   "file": "ostd/src/arch/arm/mm/mod.rs",
+   "line": 160,
+   "verdict": "defect",
+   "note": "no dsb after the dc loop (drivers only issue fence(SeqCst)); dc ivac on partially covered lines drops neighbouring data"
+  },
+  {
+   "id": 31,
+   "file": "ostd/src/arch/arm/mm/mod.rs",
+   "line": 162,
+   "verdict": "defect",
+   "note": "no dsb after the dc loop (drivers only issue fence(SeqCst)); dc ivac on partially covered lines drops neighbouring data"
+  },
+  {
+   "id": 32,
+   "file": "ostd/src/arch/arm/mm/mod.rs",
+   "line": 180,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 33,
+   "file": "ostd/src/arch/arm/mm/mod.rs",
+   "line": 196,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 38,
+   "file": "ostd/src/arch/arm/mod.rs",
+   "line": 76,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 39,
+   "file": "ostd/src/arch/arm/mod.rs",
+   "line": 86,
+   "verdict": "unresolved",
+   "note": "possible missing barrier (dsb/isb); needs the Arm architecture manual"
+  },
+  {
+   "id": 40,
+   "file": "ostd/src/arch/arm/mod.rs",
+   "line": 107,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 41,
+   "file": "ostd/src/arch/arm/mod.rs",
+   "line": 121,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 42,
+   "file": "ostd/src/arch/arm/power.rs",
+   "line": 68,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 44,
+   "file": "ostd/src/arch/arm/timer/mod.rs",
+   "line": 106,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 45,
+   "file": "ostd/src/arch/arm/timer/mod.rs",
+   "line": 137,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 47,
+   "file": "ostd/src/arch/arm/trap/trap.rs",
+   "line": 59,
+   "verdict": "unresolved",
+   "note": "possible missing barrier (dsb/isb); needs the Arm architecture manual"
+  },
+  {
+   "id": 49,
+   "file": "ostd/src/arch/loongarch/cpu/context.rs",
+   "line": 244,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 50,
+   "file": "ostd/src/arch/loongarch/cpu/context.rs",
+   "line": 254,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 52,
+   "file": "ostd/src/arch/loongarch/cpu/local.rs",
+   "line": 9,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 53,
+   "file": "ostd/src/arch/loongarch/mm/mod.rs",
+   "line": 96,
+   "verdict": "harden",
+   "note": "invtlb op 0 clears the whole TLB; the address operand has no effect (op 6 matches the address)"
+  },
+  {
+   "id": 54,
+   "file": "ostd/src/arch/loongarch/mm/mod.rs",
+   "line": 111,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 55,
+   "file": "ostd/src/arch/loongarch/mm/mod.rs",
+   "line": 116,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 61,
+   "file": "ostd/src/arch/riscv/cpu/local.rs",
+   "line": 9,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 62,
+   "file": "ostd/src/arch/riscv/mm/mod.rs",
+   "line": 152,
+   "verdict": "harden",
+   "note": "no fence after the cbo loop; ordering is left to whatever fence the driver issues"
+  },
+  {
+   "id": 63,
+   "file": "ostd/src/arch/riscv/mm/mod.rs",
+   "line": 154,
+   "verdict": "harden",
+   "note": "no fence after the cbo loop; ordering is left to whatever fence the driver issues"
+  },
+  {
+   "id": 68,
+   "file": "ostd/src/arch/riscv/mod.rs",
+   "line": 143,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 70,
+   "file": "ostd/src/arch/riscv/timer/mod.rs",
+   "line": 121,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 72,
+   "file": "ostd/src/arch/riscv/trap/trap.rs",
+   "line": 60,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 73,
+   "file": "ostd/src/arch/riscv/trap/trap.rs",
+   "line": 62,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 74,
+   "file": "ostd/src/arch/riscv/vm/csr.rs",
+   "line": 33,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 75,
+   "file": "ostd/src/arch/riscv/vm/csr.rs",
+   "line": 49,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 76,
+   "file": "ostd/src/arch/riscv/vm/csr.rs",
+   "line": 66,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 82,
+   "file": "ostd/src/arch/x86/cpu/context/mod.rs",
+   "line": 820,
+   "verdict": "harden",
+   "note": "fninit changes x87 state without declaring st(0)-st(7); harmless in a soft-float kernel"
+  },
+  {
+   "id": 83,
+   "file": "ostd/src/arch/x86/cpu/local.rs",
+   "line": 32,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 84,
+   "file": "ostd/src/arch/x86/cpu/local.rs",
+   "line": 46,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 85,
+   "file": "ostd/src/arch/x86/cpu/local.rs",
+   "line": 60,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 86,
+   "file": "ostd/src/arch/x86/cpu/local.rs",
+   "line": 74,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 87,
+   "file": "ostd/src/arch/x86/cpu/local.rs",
+   "line": 88,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 88,
+   "file": "ostd/src/arch/x86/cpu/local.rs",
+   "line": 103,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 89,
+   "file": "ostd/src/arch/x86/cpu/local.rs",
+   "line": 118,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 90,
+   "file": "ostd/src/arch/x86/cpu/local.rs",
+   "line": 152,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 91,
+   "file": "ostd/src/arch/x86/cpu/local.rs",
+   "line": 167,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 92,
+   "file": "ostd/src/arch/x86/cpu/local.rs",
+   "line": 194,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 93,
+   "file": "ostd/src/arch/x86/cpu/local.rs",
+   "line": 211,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 94,
+   "file": "ostd/src/arch/x86/io/io_mem.rs",
+   "line": 44,
+   "verdict": "harden",
+   "note": "readonly lets ordinary memory reads be reused across an MMIO read"
+  },
+  {
+   "id": 95,
+   "file": "ostd/src/arch/x86/io/io_mem.rs",
+   "line": 47,
+   "verdict": "harden",
+   "note": "readonly lets ordinary memory reads be reused across an MMIO read"
+  },
+  {
+   "id": 96,
+   "file": "ostd/src/arch/x86/io/io_mem.rs",
+   "line": 50,
+   "verdict": "harden",
+   "note": "readonly lets ordinary memory reads be reused across an MMIO read"
+  },
+  {
+   "id": 97,
+   "file": "ostd/src/arch/x86/io/io_mem.rs",
+   "line": 53,
+   "verdict": "harden",
+   "note": "readonly lets ordinary memory reads be reused across an MMIO read"
+  },
+  {
+   "id": 98,
+   "file": "ostd/src/arch/x86/io/io_mem.rs",
+   "line": 92,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 99,
+   "file": "ostd/src/arch/x86/io/io_mem.rs",
+   "line": 95,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 100,
+   "file": "ostd/src/arch/x86/io/io_mem.rs",
+   "line": 98,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 101,
+   "file": "ostd/src/arch/x86/io/io_mem.rs",
+   "line": 101,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 102,
+   "file": "ostd/src/arch/x86/io/io_mem.rs",
+   "line": 114,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 103,
+   "file": "ostd/src/arch/x86/io/io_mem.rs",
+   "line": 131,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 104,
+   "file": "ostd/src/arch/x86/irq/ops.rs",
+   "line": 36,
+   "verdict": "harden",
+   "note": "nomem lets ordinary stores move across the point where interrupts run"
+  },
+  {
+   "id": 111,
+   "file": "ostd/src/arch/x86/trap/syscall.rs",
+   "line": 220,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 114,
+   "file": "ostd/src/arch/x86/vm/vmx/instructions.rs",
+   "line": 23,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 115,
+   "file": "ostd/src/arch/x86/vm/vmx/instructions.rs",
+   "line": 49,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 116,
+   "file": "ostd/src/arch/x86/vm/vmx/instructions.rs",
+   "line": 76,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 117,
+   "file": "ostd/src/arch/x86/vm/vmx/instructions.rs",
+   "line": 97,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 118,
+   "file": "ostd/src/arch/x86/vm/vmx/instructions.rs",
+   "line": 122,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 119,
+   "file": "ostd/src/arch/x86/vm/vmx/instructions.rs",
+   "line": 146,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 120,
+   "file": "ostd/src/arch/x86/vm/vmx/instructions.rs",
+   "line": 176,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 121,
+   "file": "ostd/src/arch/x86/vm/vmx/instructions.rs",
+   "line": 211,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 122,
+   "file": "ostd/src/arch/x86/vm/x86.rs",
+   "line": 5,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "id": 123,
+   "file": "ostd/src/arch/x86/vm/x86.rs",
+   "line": 11,
+   "verdict": "ok",
+   "note": ""
+  }
+ ]
+}
