@@ -1,0 +1,271 @@
+{
+ "asterinas": "2a18de486",
+ "sites": [
+  {
+   "file": "ostd/libs/linux-bzimage/setup/src/x86/amd64_efi/mod.rs",
+   "line": 13,
+   "source": "setup.S",
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "file": "ostd/libs/linux-bzimage/setup/src/x86/legacy_i386/mod.rs",
+   "line": 10,
+   "source": "setup.S",
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "file": "ostd/libs/linux-bzimage/setup/src/x86/mod.rs",
+   "line": 25,
+   "source": "header.S",
+   "verdict": "harden",
+   "note": "header.S jump offset is one larger than the header end defined by the boot protocol"
+  },
+  {
+   "file": "ostd/libs/linux-bzimage/setup/src/x86/mod.rs",
+   "line": 42,
+   "source": null,
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "file": "ostd/src/arch/arm/boot/mod.rs",
+   "line": 20,
+   "source": "bsp_boot.S",
+   "verdict": "defect",
+   "note": "bsp_boot.S writes SCTLR_EL1 with SPAN=0, so on CPUs with FEAT_PAN every exception sets PAN and kernel accesses to user memory fault; EIS/EOS are also left 0; BSS is never cleared"
+  },
+  {
+   "file": "ostd/src/arch/arm/cpu/context.rs",
+   "line": 431,
+   "source": "fpu.S",
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "file": "ostd/src/arch/arm/mm/util.rs",
+   "line": 3,
+   "source": "memcpy_fallible.S",
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "file": "ostd/src/arch/arm/mm/util.rs",
+   "line": 4,
+   "source": "memset_fallible.S",
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "file": "ostd/src/arch/arm/mm/util.rs",
+   "line": 6,
+   "source": "atomic_load_fallible.S",
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "file": "ostd/src/arch/arm/mm/util.rs",
+   "line": 7,
+   "source": "atomic_cmpxchg_fallible.S",
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "file": "ostd/src/arch/arm/task/mod.rs",
+   "line": 7,
+   "source": "switch.S",
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "file": "ostd/src/arch/arm/trap/trap.rs",
+   "line": 42,
+   "source": "trap.S",
+   "verdict": "harden",
+   "note": "trap.S restores the saved tpidr_el1 (CPU-local base) after a kernel trap; wrong once tasks can migrate (single CPU today)"
+  },
+  {
+   "file": "ostd/src/arch/loongarch/boot/mod.rs",
+   "line": 22,
+   "source": "bsp_boot.S",
+   "verdict": "harden",
+   "note": "bsp_boot.S never clears BSS and relies on the loader"
+  },
+  {
+   "file": "ostd/src/arch/loongarch/cpu/context.rs",
+   "line": 490,
+   "source": "fpu.S",
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "file": "ostd/src/arch/loongarch/task/mod.rs",
+   "line": 7,
+   "source": "switch.S",
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "file": "ostd/src/arch/loongarch/trap/trap.rs",
+   "line": 7,
+   "source": "trap.S",
+   "verdict": "defect",
+   "note": "trap.S lowers sp by 35*8=280 bytes and calls trap_handler with a stack that is not 16-byte aligned; it also restores the saved r21"
+  },
+  {
+   "file": "ostd/src/arch/riscv/boot/mod.rs",
+   "line": 21,
+   "source": "bsp_boot.S",
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "file": "ostd/src/arch/riscv/boot/smp.rs",
+   "line": 16,
+   "source": "ap_boot.S",
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "file": "ostd/src/arch/riscv/cpu/context.rs",
+   "line": 454,
+   "source": "fpu.S",
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "file": "ostd/src/arch/riscv/mm/util.rs",
+   "line": 5,
+   "source": "memcpy_fallible.S",
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "file": "ostd/src/arch/riscv/mm/util.rs",
+   "line": 6,
+   "source": "memset_fallible.S",
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "file": "ostd/src/arch/riscv/mm/util.rs",
+   "line": 8,
+   "source": "atomic_load_fallible.S",
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "file": "ostd/src/arch/riscv/mm/util.rs",
+   "line": 9,
+   "source": "atomic_cmpxchg_fallible.S",
+   "verdict": "defect",
+   "note": "returns the sign-extended lr.w result, so an old value of 0xffffffff is reported as a page fault although the store happened"
+  },
+  {
+   "file": "ostd/src/arch/riscv/task/mod.rs",
+   "line": 7,
+   "source": "switch.S",
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "file": "ostd/src/arch/riscv/trap/trap.rs",
+   "line": 37,
+   "source": "trap.S",
+   "verdict": "defect",
+   "note": "trap.S restores the saved gp (CPU-local base) after a kernel trap; stale if the handler slept and resumed on another hart"
+  },
+  {
+   "file": "ostd/src/arch/x86/boot/mod.rs",
+   "line": 41,
+   "source": "bsp_boot.S",
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "file": "ostd/src/arch/x86/boot/mod.rs",
+   "line": 47,
+   "source": "ap_boot.S",
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "file": "ostd/src/arch/x86/boot/multiboot/mod.rs",
+   "line": 17,
+   "source": "header.S",
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "file": "ostd/src/arch/x86/boot/multiboot2/mod.rs",
+   "line": 16,
+   "source": "header.S",
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "file": "ostd/src/arch/x86/boot/pvh/mod.rs",
+   "line": 30,
+   "source": "note.S",
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "file": "ostd/src/arch/x86/mm/util.rs",
+   "line": 3,
+   "source": "memcpy_fallible.S",
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "file": "ostd/src/arch/x86/mm/util.rs",
+   "line": 4,
+   "source": "memset_fallible.S",
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "file": "ostd/src/arch/x86/mm/util.rs",
+   "line": 6,
+   "source": "atomic_load_fallible.S",
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "file": "ostd/src/arch/x86/mm/util.rs",
+   "line": 7,
+   "source": "atomic_cmpxchg_fallible.S",
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "file": "ostd/src/arch/x86/task/mod.rs",
+   "line": 7,
+   "source": "switch.S",
+   "verdict": "ok",
+   "note": ""
+  },
+  {
+   "file": "ostd/src/arch/x86/trap/idt.rs",
+   "line": 16,
+   "source": "trap.S",
+   "verdict": "harden",
+   "note": "vectors 21 and 29 also push an error code but are not in the list; no exception uses an IST stack"
+  },
+  {
+   "file": "ostd/src/arch/x86/trap/syscall.rs",
+   "line": 276,
+   "source": "syscall.S",
+   "verdict": "harden",
+   "note": "an NMI or #MC between syscall entry and the stack switch runs on the user-controlled rsp because there is no IST"
+  },
+  {
+   "file": "ostd/src/arch/x86/vm/vmx/context_switch.rs",
+   "line": 34,
+   "source": "context_switch.S",
+   "verdict": "ok",
+   "note": ""
+  }
+ ]
+}
