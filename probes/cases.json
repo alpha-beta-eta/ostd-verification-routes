@@ -43,5 +43,11 @@
  {"id": "feature-ptr_metadata", "file": "f_ptr_metadata.rs", "level": "feature", "expect": "captured", "args": ["--select", "f", "--allow-unstable-feature", "ptr_metadata"]},
  {"id": "feature-alloc_error_handler", "file": "f_alloc_error_handler.rs", "level": "feature", "expect": "captured", "args": ["--select", "f", "--allow-unstable-feature", "alloc_error_handler"]},
  {"id": "feature-iter_advance_by", "file": "f_iter_advance_by.rs", "level": "feature", "expect": "captured", "args": ["--select", "f", "--allow-unstable-feature", "iter_advance_by"]},
- {"id": "feature-macro_metavar_expr", "file": "f_macro_metavar_expr.rs", "level": "feature", "expect": "captured", "args": ["--select", "f", "--allow-unstable-feature", "macro_metavar_expr"]}
+ {"id": "feature-macro_metavar_expr", "file": "f_macro_metavar_expr.rs", "level": "feature", "expect": "captured", "args": ["--select", "f", "--allow-unstable-feature", "macro_metavar_expr"]},
+ {"id": "drop-guard_only", "file": "p9_drop.rs", "level": "minimal", "expect": "captured", "args": ["--select", "guard_only"]},
+ {"id": "drop-guard_across_call", "file": "p9_drop.rs", "level": "minimal", "expect": "captured", "args": ["--select", "guard_across_call"]},
+ {"id": "panic-index", "file": "p9_drop.rs", "level": "minimal", "expect": "captured", "args": ["--select", "index"]},
+ {"id": "panic-unwrap", "file": "p9_drop.rs", "level": "minimal", "expect": "captured", "args": ["--select", "unwrap"]},
+ {"id": "panic-overflow_check", "file": "p9_drop.rs", "level": "minimal", "expect": "captured", "args": ["--select", "add", "--overflow-checks"]},
+ {"id": "panic-debug_assert", "file": "p9_drop.rs", "level": "minimal", "expect": "captured", "args": ["--select", "debug_asserted"]}
 ]

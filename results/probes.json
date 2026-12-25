@@ -1,6 +1,17 @@
 [
  {
   "id": "page_size",
+  "panic": "abort",
+  "level": "verbatim",
+  "status": "unsupported",
+  "reasons": [
+   "bb1 terminator: unsupported core call `core::num::<impl usize>::ilog2`"
+  ],
+  "as_expected": true
+ },
+ {
+  "id": "page_size",
+  "panic": "unwind",
   "level": "verbatim",
   "status": "unsupported",
   "reasons": [
@@ -10,6 +21,15 @@
  },
  {
   "id": "nr_subpage_per_huge",
+  "panic": "abort",
+  "level": "verbatim",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "nr_subpage_per_huge",
+  "panic": "unwind",
   "level": "verbatim",
   "status": "captured",
   "reasons": [],
@@ -17,6 +37,15 @@
  },
  {
   "id": "page_size-ilog2-folded",
+  "panic": "abort",
+  "level": "simplified",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "page_size-ilog2-folded",
+  "panic": "unwind",
   "level": "simplified",
   "status": "captured",
   "reasons": [],
@@ -24,6 +53,17 @@
  },
  {
   "id": "id_alloc-struct",
+  "panic": "abort",
+  "level": "simplified",
+  "status": "unsupported",
+  "reasons": [
+   "local _1 of type Ref { mutability: Mut, pointee: Struct(StructTy { layout: StructLayout { id: 17720676, size: 24, align_log2: 3, field_offsets: [0, 16] }, fields: [Ref { mutability: Mut, pointee: Slice { elem: Int(IntTy { width: I8, signed: false }) } }, Int(IntTy { width: Isize, signed: false })], synthetic: None, instance_def: None }) } is outside the Profile v2 type fragment"
+  ],
+  "as_expected": true
+ },
+ {
+  "id": "id_alloc-struct",
+  "panic": "unwind",
   "level": "simplified",
   "status": "unsupported",
   "reasons": [
@@ -33,6 +73,15 @@
  },
  {
   "id": "id_alloc-flat",
+  "panic": "abort",
+  "level": "simplified",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "id_alloc-flat",
+  "panic": "unwind",
   "level": "simplified",
   "status": "captured",
   "reasons": [],
@@ -40,6 +89,15 @@
  },
  {
   "id": "paddr_to_vaddr",
+  "panic": "abort",
+  "level": "verbatim",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "paddr_to_vaddr",
+  "panic": "unwind",
   "level": "verbatim",
   "status": "captured",
   "reasons": [],
@@ -47,6 +105,17 @@
  },
  {
   "id": "paddr_to_vaddr-bare-metal",
+  "panic": "abort",
+  "level": "verbatim",
+  "status": "unsupported",
+  "reasons": [
+   "the initial adapter supports only x86_64-unknown-linux-gnu"
+  ],
+  "as_expected": true
+ },
+ {
+  "id": "paddr_to_vaddr-bare-metal",
+  "panic": "unwind",
   "level": "verbatim",
   "status": "unsupported",
   "reasons": [
@@ -56,6 +125,17 @@
  },
  {
   "id": "vmreader_read-intrinsic",
+  "panic": "abort",
+  "level": "verbatim",
+  "status": "unsupported",
+  "reasons": [
+   "#![feature(core_intrinsics)] cannot be allowed during capture: compiler-internal and capture-divergent features stay refused even under --allow-unstable-feature"
+  ],
+  "as_expected": true
+ },
+ {
+  "id": "vmreader_read-intrinsic",
+  "panic": "unwind",
   "level": "verbatim",
   "status": "unsupported",
   "reasons": [
@@ -65,6 +145,17 @@
  },
  {
   "id": "vmreader_read-ptr_copy",
+  "panic": "abort",
+  "level": "adapted",
+  "status": "unsupported",
+  "reasons": [
+   "local _1 of type Ref { mutability: Mut, pointee: Struct(StructTy { layout: StructLayout { id: 770693944, size: 16, align_log2: 3, field_offsets: [0, 8, 16] }, fields: [RawPtr { mutability: Shared, pointee: Int(IntTy { width: I8, signed: false }) }, RawPtr { mutability: Shared, pointee: Int(IntTy { width: I8, signed: false }) }, Unit], synthetic: Some(\"anneal:struct-inst:v1:rust-path-v1::VmReader<'_, Infallible>\"), instance_def: Some(3474112562) }) } is outside the Profile v2 type fragment"
+  ],
+  "as_expected": true
+ },
+ {
+  "id": "vmreader_read-ptr_copy",
+  "panic": "unwind",
   "level": "adapted",
   "status": "unsupported",
   "reasons": [
@@ -74,6 +165,17 @@
  },
  {
   "id": "vmreader-remain-by-ref",
+  "panic": "abort",
+  "level": "simplified",
+  "status": "unsupported",
+  "reasons": [
+   "local _1 of type Ref { mutability: Shared, pointee: Struct(StructTy { layout: StructLayout { id: 1733790694, size: 16, align_log2: 3, field_offsets: [0, 8] }, fields: [RawPtr { mutability: Shared, pointee: Int(IntTy { width: I8, signed: false }) }, RawPtr { mutability: Shared, pointee: Int(IntTy { width: I8, signed: false }) }], synthetic: None, instance_def: None }) } is outside the Profile v2 type fragment"
+  ],
+  "as_expected": true
+ },
+ {
+  "id": "vmreader-remain-by-ref",
+  "panic": "unwind",
   "level": "simplified",
   "status": "unsupported",
   "reasons": [
@@ -83,6 +185,17 @@
  },
  {
   "id": "vmreader-remain-by-value",
+  "panic": "abort",
+  "level": "simplified",
+  "status": "unsupported",
+  "reasons": [
+   "bb0 terminator: unsupported core/alloc call `core::ptr::const_ptr::<impl *const T>::addr`"
+  ],
+  "as_expected": true
+ },
+ {
+  "id": "vmreader-remain-by-value",
+  "panic": "unwind",
   "level": "simplified",
   "status": "unsupported",
   "reasons": [
@@ -92,6 +205,15 @@
  },
  {
   "id": "ptr-wrapping_add",
+  "panic": "abort",
+  "level": "simplified",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "ptr-wrapping_add",
+  "panic": "unwind",
   "level": "simplified",
   "status": "captured",
   "reasons": [],
@@ -99,6 +221,17 @@
  },
  {
   "id": "ptr-read_volatile",
+  "panic": "abort",
+  "level": "simplified",
+  "status": "unsupported",
+  "reasons": [
+   "bb0 terminator: unsupported core/alloc call `core::ptr::const_ptr::<impl *const T>::read_volatile`"
+  ],
+  "as_expected": true
+ },
+ {
+  "id": "ptr-read_volatile",
+  "panic": "unwind",
   "level": "simplified",
   "status": "unsupported",
   "reasons": [
@@ -108,6 +241,15 @@
  },
  {
   "id": "ptr-copy",
+  "panic": "abort",
+  "level": "simplified",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "ptr-copy",
+  "panic": "unwind",
   "level": "simplified",
   "status": "captured",
   "reasons": [],
@@ -115,6 +257,15 @@
  },
  {
   "id": "vmreader_read-flat",
+  "panic": "abort",
+  "level": "simplified",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "vmreader_read-flat",
+  "panic": "unwind",
   "level": "simplified",
   "status": "captured",
   "reasons": [],
@@ -122,6 +273,17 @@
  },
  {
   "id": "inc_ref_count",
+  "panic": "abort",
+  "level": "adapted",
+  "status": "unsupported",
+  "reasons": [
+   "dyn trait `AnyFrameMeta` with supertrait `core::marker::Sync` is unsupported"
+  ],
+  "as_expected": true
+ },
+ {
+  "id": "inc_ref_count",
+  "panic": "unwind",
   "level": "adapted",
   "status": "unsupported",
   "reasons": [
@@ -131,6 +293,15 @@
  },
  {
   "id": "inc_ref_count-no-vtable",
+  "panic": "abort",
+  "level": "simplified",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "inc_ref_count-no-vtable",
+  "panic": "unwind",
   "level": "simplified",
   "status": "captured",
   "reasons": [],
@@ -138,6 +309,15 @@
  },
  {
   "id": "inc_ref_count-count-only",
+  "panic": "abort",
+  "level": "simplified",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "inc_ref_count-count-only",
+  "panic": "unwind",
   "level": "simplified",
   "status": "captured",
   "reasons": [],
@@ -145,6 +325,17 @@
  },
  {
   "id": "inc_ref_count-sequential",
+  "panic": "abort",
+  "level": "simplified",
+  "status": "unsupported",
+  "reasons": [
+   "interior-mutable or unsafe-field structs are unsupported: SlotCount"
+  ],
+  "as_expected": true
+ },
+ {
+  "id": "inc_ref_count-sequential",
+  "panic": "unwind",
   "level": "simplified",
   "status": "unsupported",
   "reasons": [
@@ -154,6 +345,17 @@
  },
  {
   "id": "spin-try_lock",
+  "panic": "abort",
+  "level": "adapted",
+  "status": "unsupported",
+  "reasons": [
+   "local _0 of type Option { elem: Struct(StructTy { layout: StructLayout { id: 3632288322, size: 8, align_log2: 3, field_offsets: [8, 0] }, fields: [Struct(StructTy { layout: StructLayout { id: 2737870859, size: 0, align_log2: 0, field_offsets: [0] }, fields: [Unit], synthetic: None, instance_def: None }), Ref { mutability: Shared, pointee: Struct(StructTy { layout: StructLayout { id: 1774575484, size: 16, align_log2: 3, field_offsets: [0, 0] }, fields: [Unit, Struct(StructTy { layout: StructLayout { id: 1482489403, size: 16, align_log2: 3, field_offsets: [0, 8] }, fields: [Atomic { inner: Bool }, UnsafeCell { inner: Int(IntTy { width: I64, signed: false }) }], synthetic: Some(\"anneal:struct-inst:v1:rust-path-v1::SpinLockInner<u64>\"), instance_def: Some(1091166087) })], synthetic: Some(\"anneal:struct-inst:v1:rust-path-v1::SpinLock<u64>\"), instance_def: Some(3009299184) }) }], synthetic: Some(\"anneal:struct-inst:v1:rust-path-v1::SpinLockGuard<'_, u64, Noop>\"), instance_def: Some(437854666) }) } is outside the Profile v2 type fragment"
+  ],
+  "as_expected": true
+ },
+ {
+  "id": "spin-try_lock",
+  "panic": "unwind",
   "level": "adapted",
   "status": "unsupported",
   "reasons": [
@@ -163,6 +365,15 @@
  },
  {
   "id": "spin-try_acquire_lock",
+  "panic": "abort",
+  "level": "adapted",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "spin-try_acquire_lock",
+  "panic": "unwind",
   "level": "adapted",
   "status": "captured",
   "reasons": [],
@@ -170,6 +381,15 @@
  },
  {
   "id": "spin-acquire_lock",
+  "panic": "abort",
+  "level": "adapted",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "spin-acquire_lock",
+  "panic": "unwind",
   "level": "adapted",
   "status": "captured",
   "reasons": [],
@@ -177,6 +397,15 @@
  },
  {
   "id": "spin-acquire_lock-flat",
+  "panic": "abort",
+  "level": "simplified",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "spin-acquire_lock-flat",
+  "panic": "unwind",
   "level": "simplified",
   "status": "captured",
   "reasons": [],
@@ -184,6 +413,15 @@
  },
  {
   "id": "spin-release_lock-flat",
+  "panic": "abort",
+  "level": "simplified",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "spin-release_lock-flat",
+  "panic": "unwind",
   "level": "simplified",
   "status": "captured",
   "reasons": [],
@@ -191,6 +429,17 @@
  },
  {
   "id": "write_pte-concurrent",
+  "panic": "abort",
+  "level": "adapted",
+  "status": "unsupported",
+  "reasons": [
+   "concurrent raw pointers prohibit IntToPtr casts"
+  ],
+  "as_expected": true
+ },
+ {
+  "id": "write_pte-concurrent",
+  "panic": "unwind",
   "level": "adapted",
   "status": "unsupported",
   "reasons": [
@@ -200,6 +449,17 @@
  },
  {
   "id": "write_pte-sequential",
+  "panic": "abort",
+  "level": "adapted",
+  "status": "unsupported",
+  "reasons": [
+   "unsupported type: core::sync::atomic::Ordering"
+  ],
+  "as_expected": true
+ },
+ {
+  "id": "write_pte-sequential",
+  "panic": "unwind",
   "level": "adapted",
   "status": "unsupported",
   "reasons": [
@@ -209,6 +469,15 @@
  },
  {
   "id": "write_pte-nonatomic-int2ptr",
+  "panic": "abort",
+  "level": "simplified",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "write_pte-nonatomic-int2ptr",
+  "panic": "unwind",
   "level": "simplified",
   "status": "captured",
   "reasons": [],
@@ -216,6 +485,15 @@
  },
  {
   "id": "write_pte-nonatomic-ptr",
+  "panic": "abort",
+  "level": "simplified",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "write_pte-nonatomic-ptr",
+  "panic": "unwind",
   "level": "simplified",
   "status": "captured",
   "reasons": [],
@@ -223,6 +501,17 @@
  },
  {
   "id": "write_pte-nonatomic-ptr-concurrent",
+  "panic": "abort",
+  "level": "simplified",
+  "status": "unsupported",
+  "reasons": [
+   "concurrent raw pointers prohibit CoreCallOp::PtrAdd"
+  ],
+  "as_expected": true
+ },
+ {
+  "id": "write_pte-nonatomic-ptr-concurrent",
+  "panic": "unwind",
   "level": "simplified",
   "status": "unsupported",
   "reasons": [
@@ -232,6 +521,17 @@
  },
  {
   "id": "atomic-from_ptr",
+  "panic": "abort",
+  "level": "simplified",
+  "status": "unsupported",
+  "reasons": [
+   "bb0 terminator: unsupported core/alloc call `core::sync::atomic::Atomic::<usize>::from_ptr`"
+  ],
+  "as_expected": true
+ },
+ {
+  "id": "atomic-from_ptr",
+  "panic": "unwind",
   "level": "simplified",
   "status": "unsupported",
   "reasons": [
@@ -241,6 +541,15 @@
  },
  {
   "id": "atomic-store-ref",
+  "panic": "abort",
+  "level": "simplified",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "atomic-store-ref",
+  "panic": "unwind",
   "level": "simplified",
   "status": "captured",
   "reasons": [],
@@ -248,6 +557,15 @@
  },
  {
   "id": "atomic-store-table",
+  "panic": "abort",
+  "level": "simplified",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "atomic-store-table",
+  "panic": "unwind",
   "level": "simplified",
   "status": "captured",
   "reasons": [],
@@ -255,6 +573,17 @@
  },
  {
   "id": "context_switch",
+  "panic": "abort",
+  "level": "adapted",
+  "status": "unsupported",
+  "reasons": [
+   "called local item of kind Fn lacks an extractable callable MIR body"
+  ],
+  "as_expected": true
+ },
+ {
+  "id": "context_switch",
+  "panic": "unwind",
   "level": "adapted",
   "status": "unsupported",
   "reasons": [
@@ -264,6 +593,15 @@
  },
  {
   "id": "context_switch-assumed",
+  "panic": "abort",
+  "level": "adapted",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "context_switch-assumed",
+  "panic": "unwind",
   "level": "adapted",
   "status": "captured",
   "reasons": [],
@@ -271,6 +609,15 @@
  },
  {
   "id": "task-set_ip",
+  "panic": "abort",
+  "level": "adapted",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "task-set_ip",
+  "panic": "unwind",
   "level": "adapted",
   "status": "captured",
   "reasons": [],
@@ -278,6 +625,17 @@
  },
  {
   "id": "asm-write_cr3",
+  "panic": "abort",
+  "level": "simplified",
+  "status": "unsupported",
+  "reasons": [
+   "bb0 terminator: unsupported terminator: asm!(\"mov cr3, {0}\", in(reg) move _2, options(PRESERVES_FLAGS | NOSTACK)) -> [return: bb1, unwind unreachable]"
+  ],
+  "as_expected": true
+ },
+ {
+  "id": "asm-write_cr3",
+  "panic": "unwind",
   "level": "simplified",
   "status": "unsupported",
   "reasons": [
@@ -287,6 +645,17 @@
  },
  {
   "id": "feature-core_intrinsics",
+  "panic": "abort",
+  "level": "feature",
+  "status": "unsupported",
+  "reasons": [
+   "#![feature(core_intrinsics)] cannot be allowed during capture: compiler-internal and capture-divergent features stay refused even under --allow-unstable-feature"
+  ],
+  "as_expected": true
+ },
+ {
+  "id": "feature-core_intrinsics",
+  "panic": "unwind",
   "level": "feature",
   "status": "unsupported",
   "reasons": [
@@ -296,6 +665,15 @@
  },
  {
   "id": "feature-min_specialization",
+  "panic": "abort",
+  "level": "feature",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "feature-min_specialization",
+  "panic": "unwind",
   "level": "feature",
   "status": "captured",
   "reasons": [],
@@ -303,6 +681,15 @@
  },
  {
   "id": "feature-negative_impls",
+  "panic": "abort",
+  "level": "feature",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "feature-negative_impls",
+  "panic": "unwind",
   "level": "feature",
   "status": "captured",
   "reasons": [],
@@ -310,6 +697,15 @@
  },
  {
   "id": "feature-linkage",
+  "panic": "abort",
+  "level": "feature",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "feature-linkage",
+  "panic": "unwind",
   "level": "feature",
   "status": "captured",
   "reasons": [],
@@ -317,6 +713,15 @@
  },
  {
   "id": "feature-sync_unsafe_cell",
+  "panic": "abort",
+  "level": "feature",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "feature-sync_unsafe_cell",
+  "panic": "unwind",
   "level": "feature",
   "status": "captured",
   "reasons": [],
@@ -324,6 +729,15 @@
  },
  {
   "id": "feature-ptr_metadata",
+  "panic": "abort",
+  "level": "feature",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "feature-ptr_metadata",
+  "panic": "unwind",
   "level": "feature",
   "status": "captured",
   "reasons": [],
@@ -331,6 +745,15 @@
  },
  {
   "id": "feature-alloc_error_handler",
+  "panic": "abort",
+  "level": "feature",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "feature-alloc_error_handler",
+  "panic": "unwind",
   "level": "feature",
   "status": "captured",
   "reasons": [],
@@ -338,6 +761,15 @@
  },
  {
   "id": "feature-iter_advance_by",
+  "panic": "abort",
+  "level": "feature",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "feature-iter_advance_by",
+  "panic": "unwind",
   "level": "feature",
   "status": "captured",
   "reasons": [],
@@ -345,7 +777,112 @@
  },
  {
   "id": "feature-macro_metavar_expr",
+  "panic": "abort",
   "level": "feature",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "feature-macro_metavar_expr",
+  "panic": "unwind",
+  "level": "feature",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "drop-guard_only",
+  "panic": "abort",
+  "level": "minimal",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "drop-guard_only",
+  "panic": "unwind",
+  "level": "minimal",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "drop-guard_across_call",
+  "panic": "abort",
+  "level": "minimal",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "drop-guard_across_call",
+  "panic": "unwind",
+  "level": "minimal",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "panic-index",
+  "panic": "abort",
+  "level": "minimal",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "panic-index",
+  "panic": "unwind",
+  "level": "minimal",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "panic-unwrap",
+  "panic": "abort",
+  "level": "minimal",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "panic-unwrap",
+  "panic": "unwind",
+  "level": "minimal",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "panic-overflow_check",
+  "panic": "abort",
+  "level": "minimal",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "panic-overflow_check",
+  "panic": "unwind",
+  "level": "minimal",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "panic-debug_assert",
+  "panic": "abort",
+  "level": "minimal",
+  "status": "captured",
+  "reasons": [],
+  "as_expected": true
+ },
+ {
+  "id": "panic-debug_assert",
+  "panic": "unwind",
+  "level": "minimal",
   "status": "captured",
   "reasons": [],
   "as_expected": true
