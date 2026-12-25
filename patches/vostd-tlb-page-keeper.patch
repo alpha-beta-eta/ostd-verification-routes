@@ -1,0 +1,962 @@
+diff --git a/ostd/specs/mm/tlb.rs b/ostd/specs/mm/tlb.rs
+index e5a655b..3fb2ce6 100644
+--- a/ostd/specs/mm/tlb.rs
++++ b/ostd/specs/mm/tlb.rs
+@@ -17,17 +17,18 @@
+ //!
+ //! The request bookkeeping of `OpsStack` and `TlbFlusher::issue_tlb_flush[_with]`
+ //! is verified against [`FlushSet`]. `OpsStack::new`, the hardware flushes, and
+-//! dispatching and synchronizing flush requests remain trusted. Which CPU runs
+-//! the code is not modelled yet.
++//! dispatching and synchronizing flush requests remain trusted. The hardware
++//! flushes take the [`CpuTlb`] of the CPU that runs them; that the caller passes
++//! the right one is trusted, because which CPU runs the code is not modelled yet.
+ //!
+-//! TODO: Page-table updates do not add entries to `stale` yet, and no flush
+-//! removes them, so [`TlbModel::coherent`] is not yet tied to the page table or
+-//! maintained by `CursorMut::map` and `CursorMut::unmap`. This awaits the
+-//! page-table-removal and arch flush contracts.
++//! An unmapped frame is kept alive until its TLB entries are flushed. The
++//! `page_keeper` of `OpsStack` records with each frame the flush it waits for
++//! ([`KeptFrame`]). It releases the frames only when [`CpuTlbState::clean_of`]
++//! holds for all of these flushes.
+ //!
+-//! Frames are not kept alive until their TLB entries are flushed: the
+-//! `page_keeper` of `OpsStack` is commented out, so the frame passed to
+-//! `TlbFlusher::issue_tlb_flush_with` is dropped once the request is recorded.
++//! TODO: Page-table updates do not add entries to `stale` yet, so
++//! [`TlbModel::coherent`] is not yet tied to the page table or maintained by
++//! `CursorMut::map` and `CursorMut::unmap`.
+ use vstd::prelude::*;
+ use vstd_extra::{SpecAccessors, ownership::*};
+ 
+@@ -35,7 +36,10 @@ use crate::specs::mm::page_table::*;
+ 
+ use crate::{
+     cpu::cpu_count,
+-    mm::{Paddr, Vaddr},
++    mm::{
++        Paddr, Vaddr,
++        frame::{Frame, meta::AnyFrameMeta},
++    },
+ };
+ 
+ verus! {
+@@ -64,6 +68,30 @@ impl FlushSet {
+     pub open spec fn join(self, other: Self) -> Self {
+         FlushSet { all_user: self.all_user || other.all_user, vas: self.vas + other.vas }
+     }
++
++    /// Whether the user translation of `va` is invalidated.
++    pub open spec fn invalidates(self, va: Vaddr) -> bool {
++        self.all_user || self.vas.contains(va)
++    }
++
++    /// Whether `self` invalidates at least what `other` does.
++    pub open spec fn includes(self, other: Self) -> bool {
++        self.all_user || (!other.all_user && other.vas.subset_of(self.vas))
++    }
++
++    /// Whether the TLB drops `entry`. Flushing any address in a page drops the
++    /// entry for the whole page.
++    pub open spec fn drops(self, entry: TlbEntry) -> bool {
++        &&& entry.asid is User
++        &&& self.all_user || exists|va: Vaddr| #[trigger]
++            self.vas.contains(va) && entry.map.va_range.start <= va < entry.map.va_range.end
++    }
++}
++
++/// An unmapped frame, with the flush that must happen before it is released.
++pub ghost struct KeptFrame {
++    pub frame: Frame<dyn AnyFrameMeta>,
++    pub flush: FlushSet,
+ }
+ 
+ /// The address space that a TLB entry is tagged with.
+@@ -96,6 +124,18 @@ pub ghost struct CpuTlbState {
+     pub stale: Set<TlbEntry>,
+ }
+ 
++impl CpuTlbState {
++    /// The state after performing `flush` on this CPU.
++    pub open spec fn flushed(self, flush: FlushSet) -> Self {
++        CpuTlbState { stale: self.stale.filter(|entry: TlbEntry| !flush.drops(entry)), ..self }
++    }
++
++    /// No stale entry remains among those that `flush` drops.
++    pub open spec fn clean_of(self, flush: FlushSet) -> bool {
++        forall|entry: TlbEntry| #[trigger] self.stale.contains(entry) ==> !flush.drops(entry)
++    }
++}
++
+ impl Inv for CpuTlbState {
+     open spec fn inv(self) -> bool {
+         &&& self.resident.contains(AddrSpaceId::Kernel)
+@@ -107,11 +147,11 @@ impl Inv for CpuTlbState {
+ 
+ /// The TLB of one CPU.
+ #[derive(SpecAccessors)]
+-pub ghost struct CpuTlb {
++pub tracked struct CpuTlb {
+     /// The CPU whose TLB this is.
+     #[spec_accessor]
+-    cpu: CpuIdx,
+-    state: CpuTlbState,
++    ghost cpu: CpuIdx,
++    ghost state: CpuTlbState,
+ }
+ 
+ impl View for CpuTlb {
+@@ -124,7 +164,7 @@ impl View for CpuTlb {
+ 
+ /// The tracked TLBs of all CPUs, one for each `CpuId` in `0..cpu_count()`.
+ pub tracked struct TlbModel {
+-    ghost cpus: Map<CpuIdx, CpuTlb>,
++    cpus: Map<CpuIdx, CpuTlb>,
+ }
+ 
+ impl Inv for TlbModel {
+diff --git a/ostd/src/arch/arm/mm/mod.rs b/ostd/src/arch/arm/mm/mod.rs
+index 86f1599..82fd3e5 100644
+--- a/ostd/src/arch/arm/mm/mod.rs
++++ b/ostd/src/arch/arm/mm/mod.rs
+@@ -2,6 +2,7 @@
+ use vstd::{arithmetic::power2::*, prelude::*};
+ use vstd_extra::{external::ilog2::*, ownership::Inv};
+ 
++use crate::specs::mm::tlb::{CpuTlb, FlushSet};
+ use crate::{
+     mm::MAX_NR_LEVELS,
+     specs::arch::{ArchAddressSpaceModel, CurrentArch},
+@@ -159,6 +160,12 @@ verus! {
+ 
+ /// Flush all TLB entries except for the global-page entries.
+ #[verifier::external_body]
++#[verus_spec(
++    with Tracked(tlb): Tracked<&mut CpuTlb>
++    ensures
++        final(tlb)@ == old(tlb)@.flushed(FlushSet::all_user()),
++        final(tlb).cpu() == old(tlb).cpu(),
++)]
+ pub(crate) fn tlb_flush_all_excluding_global() {
+     // We use `SHARED_ASID` all the time, so all non-global pages are associated with it.
+     //
+diff --git a/ostd/src/arch/loongarch/mm/mod.rs b/ostd/src/arch/loongarch/mm/mod.rs
+index f11e93f..6e85a0a 100644
+--- a/ostd/src/arch/loongarch/mm/mod.rs
++++ b/ostd/src/arch/loongarch/mm/mod.rs
+@@ -2,6 +2,7 @@
+ use vstd::{arithmetic::power2::*, prelude::*};
+ use vstd_extra::{external::ilog2::*, ownership::Inv};
+ 
++use crate::specs::mm::tlb::{CpuTlb, FlushSet};
+ use crate::{
+     mm::MAX_NR_LEVELS,
+     specs::arch::{ArchAddressSpaceModel, CurrentArch, valid_frame_paddr},
+@@ -152,6 +153,12 @@ verus! {
+ 
+ /// Flush all TLB entries except for the global-page entries.
+ #[verifier::external_body]
++#[verus_spec(
++    with Tracked(tlb): Tracked<&mut CpuTlb>
++    ensures
++        final(tlb)@ == old(tlb)@.flushed(FlushSet::all_user()),
++        final(tlb).cpu() == old(tlb).cpu(),
++)]
+ pub(crate) fn tlb_flush_all_excluding_global() {
+     unsafe {
+         asm!("invtlb 3, $zero, $zero");
+diff --git a/ostd/src/arch/riscv/mm/mod.rs b/ostd/src/arch/riscv/mm/mod.rs
+index 30ac412..6ae8c93 100644
+--- a/ostd/src/arch/riscv/mm/mod.rs
++++ b/ostd/src/arch/riscv/mm/mod.rs
+@@ -2,6 +2,7 @@
+ use vstd::{arithmetic::power2::*, prelude::*};
+ use vstd_extra::{external::ilog2::*, ownership::Inv};
+ 
++use crate::specs::mm::tlb::{CpuTlb, FlushSet};
+ use crate::{
+     mm::MAX_NR_LEVELS,
+     specs::arch::{ArchAddressSpaceModel, CurrentArch, valid_frame_paddr},
+@@ -142,6 +143,12 @@ verus! {
+ 
+ /// Flush all TLB entries except for the global-page entries.
+ #[verifier::external_body]
++#[verus_spec(
++    with Tracked(tlb): Tracked<&mut CpuTlb>
++    ensures
++        final(tlb)@ == old(tlb)@.flushed(FlushSet::all_user()),
++        final(tlb).cpu() == old(tlb).cpu(),
++)]
+ pub(crate) fn tlb_flush_all_excluding_global() {
+     // TODO: excluding global?
+     riscv::asm::sfence_vma_all()
+diff --git a/ostd/src/arch/x86/mm/mod.rs b/ostd/src/arch/x86/mm/mod.rs
+index 1234cc4..8460761 100644
+--- a/ostd/src/arch/x86/mm/mod.rs
++++ b/ostd/src/arch/x86/mm/mod.rs
+@@ -4,6 +4,7 @@
+ use vstd::{arithmetic::power2::*, prelude::*};
+ use vstd_extra::prelude::*;
+ 
++use crate::specs::mm::tlb::{CpuTlb, FlushSet};
+ use crate::specs::arch::{ArchAddressSpaceModel, CurrentArch};
+ use crate::mm::MAX_NR_LEVELS;
+ 
+@@ -176,6 +177,12 @@ pub(crate) fn tlb_flush_addr_range(range: &Range<Vaddr>) {
+ 
+ /// Flush all TLB entries except for the global-page entries.
+ #[verifier::external_body]
++#[verus_spec(
++    with Tracked(tlb): Tracked<&mut CpuTlb>
++    ensures
++        final(tlb)@ == old(tlb)@.flushed(FlushSet::all_user()),
++        final(tlb).cpu() == old(tlb).cpu(),
++)]
+ pub(crate) fn tlb_flush_all_excluding_global() {
+     //tlb::flush_all();
+     unimplemented!()
+diff --git a/ostd/src/mm/frame/mod.rs b/ostd/src/mm/frame/mod.rs
+index ba406c8..4cf2989 100644
+--- a/ostd/src/mm/frame/mod.rs
++++ b/ostd/src/mm/frame/mod.rs
+@@ -581,7 +581,7 @@ impl<M: AnyFrameMeta + Repr<MetaSlotStorage> + ?Sized> Frame<M> {
+ }
+ 
+ #[verus_verify]
+-impl<M: AnyFrameMeta + Repr<MetaSlotStorage>> RCClone for Frame<M> {
++impl<M: ?Sized> RCClone for Frame<M> {
+     open spec fn clone_requires(self, regions: MetaRegionOwners) -> bool {
+         let paddr = self.start_paddr_spec();
+         let ref_count = regions.slot_owner(paddr).ref_count();
+@@ -849,7 +849,10 @@ impl<M: AnyFrameMeta + Repr<MetaSlotStorage> + 'static> Frame<M> {
+     /// Axiomatized (`external_body`) because the body is `transmute`, which
+     /// Verus has no built-in spec for.
+     #[verifier::external_body]
+-    pub fn into_dyn(self) -> Frame<dyn AnyFrameMeta> {
++    pub fn into_dyn(self) -> (r: Frame<dyn AnyFrameMeta>)
++        ensures
++            r.ptr == self.ptr,
++    {
+         // SAFETY: Both frame types have the same runtime fields: a `*const MetaSlot`
+         // and a zero-sized, alignment-one `PhantomData`. Their size and alignment
+         // are equal, and the metadata type parameter does not change the pointer.
+diff --git a/ostd/src/mm/page_table/cursor/mod.rs b/ostd/src/mm/page_table/cursor/mod.rs
+index b2b67ca..013f527 100644
+--- a/ostd/src/mm/page_table/cursor/mod.rs
++++ b/ostd/src/mm/page_table/cursor/mod.rs
+@@ -2855,6 +2855,7 @@ impl<'rcu, C: PageTableConfig> CursorMut<'rcu, C> {
+             ),
+             (C::item_into_raw(item).1 <= old(self).0.level
+                 && old(owner).cur_entry_owner().is_absent()) ==> res.is_ok(),
++            res matches Err(PageTableFrag::Mapped { va, .. }) ==> va == old(self).0.va,
+             res matches Err(PageTableFrag::StrayPageTable { .. }) ==> {
+                 &&& C::item_into_raw(item).1 > 1
+                 &&& !C::TOP_LEVEL_CAN_UNMAP ==> C::item_into_raw(item).1 < C::NR_LEVELS
+@@ -3162,6 +3163,7 @@ impl<'rcu, C: PageTableConfig> CursorMut<'rcu, C> {
+                     #![auto] final(owner)@.mappings.contains(m2) && old(self).0.va <= m2.va_range.start
+                     && m2.va_range.start < va ==> old(owner)@.mappings.contains(m2)
+                 &&& va >= old(self).0.va
++                &&& va % PAGE_SIZE == 0
+                 &&& va + len_frag <= old(self).0.va + len
+                 &&& final(owner)@.mappings == old(owner)@.mappings.difference(subtree)
+                 &&& subtree.len() == num_frames as nat
+diff --git a/ostd/src/mm/tlb.rs b/ostd/src/mm/tlb.rs
+index 0b26f48..deddf4b 100644
+--- a/ostd/src/mm/tlb.rs
++++ b/ostd/src/mm/tlb.rs
+@@ -7,7 +7,10 @@ use vstd::{
+ };
+ use vstd_extra::{external::range::axiom_range_obeys_concrete_eq, ownership::*};
+ 
+-use crate::specs::mm::tlb::{FlushSet, TlbModel};
++use crate::mm::frame::meta::REF_COUNT_MAX;
++use crate::mm::page_table::RCClone;
++use crate::specs::mm::frame::meta_region_owners::MetaRegionOwners;
++use crate::specs::mm::tlb::{CpuTlb, CpuTlbState, FlushSet, KeptFrame, TlbEntry, TlbModel};
+ 
+ use super::{
+     PAGE_SIZE, Vaddr,
+@@ -50,6 +53,38 @@ impl<'a> TlbFlusher<'a> {
+     pub closed spec fn remaining_slots(&self) -> nat {
+         self.ops_stack.remaining_slots()
+     }
++
++    /// The frames that wait for the pending flushes.
++    pub closed spec fn kept(&self) -> Seq<KeptFrame> {
++        self.ops_stack.kept()
++    }
++
++    /// Some kept frame waits for a flush of the user address `va`.
++    pub open spec fn keeps_for(&self, va: Vaddr) -> bool {
++        exists|i: int|
++            0 <= i < self.kept().len() && (#[trigger] self.kept()[i]).flush.invalidates(va)
++    }
++
++    /// The pending flushes include the one that each kept frame waits for.
++    pub closed spec fn wf(&self) -> bool {
++        self.ops_stack.wf()
++    }
++}
++
++/// Keeping one more frame, `page`, forgets no other.
++pub(super) proof fn lemma_kept_push(before: TlbFlusher, after: TlbFlusher, page: KeptFrame)
++    requires
++        after.kept() == before.kept().push(page),
++    ensures
++        forall|va: Vaddr| #[trigger] before.keeps_for(va) ==> after.keeps_for(va),
++        forall|va: Vaddr| #[trigger] page.flush.invalidates(va) ==> after.keeps_for(va),
++{
++    assert forall|va: Vaddr| #[trigger] before.keeps_for(va) implies after.keeps_for(va) by {
++        let i = choose|i: int|
++            0 <= i < before.kept().len() && (#[trigger] before.kept()[i]).flush.invalidates(va);
++        assert(after.kept()[i] == before.kept()[i]);
++    }
++    assert(after.kept()[before.kept().len() as int] == page);
+ }
+ 
+ } // verus!
+@@ -66,6 +101,8 @@ impl<'a /*, G: PinCurrentCpu*/> TlbFlusher<'a /*, G*/> {
+         ensures
+             r.pending() == FlushSet::empty(),
+             r.remaining_slots() == FLUSH_ALL_OPS_THRESHOLD,
++            r.kept().len() == 0,
++            r.wf(),
+     )]
+     pub fn new(target_cpus: &'a AtomicCpuSet /*, pin_current_guard: G*/) -> Self {
+         Self {
+@@ -90,6 +127,8 @@ impl<'a /*, G: PinCurrentCpu*/> TlbFlusher<'a /*, G*/> {
+                 &&& final(self).pending() == old(self).pending().join(op@)
+                 &&& final(self).remaining_slots() == old(self).remaining_slots() - 1
+             },
++            final(self).kept() == old(self).kept(),
++            old(self).wf() ==> final(self).wf(),
+     )]
+     pub fn issue_tlb_flush(&mut self, op: TlbFlushOp) {
+         self.ops_stack.push(op, None);
+@@ -111,9 +150,11 @@ impl<'a /*, G: PinCurrentCpu*/> TlbFlusher<'a /*, G*/> {
+                 &&& final(self).pending() == old(self).pending().join(op@)
+                 &&& final(self).remaining_slots() == old(self).remaining_slots() - 1
+             },
++            final(self).kept() == old(self).kept().push(
++                KeptFrame { frame: drop_after_flush, flush: op@ },
++            ),
++            old(self).wf() ==> final(self).wf(),
+     )]
+-    // Verification note: `page_keeper` is commented out, so `drop_after_flush`
+-    // is dropped once the request is recorded, not after the flush.
+     pub fn issue_tlb_flush_with(
+         &mut self,
+         op: TlbFlushOp,
+@@ -133,6 +174,8 @@ impl<'a /*, G: PinCurrentCpu*/> TlbFlusher<'a /*, G*/> {
+         with Tracked(model): Tracked<&mut TlbModel>
+         requires
+             old(model).inv(),
++            // Otherwise a frame could be released before its flush.
++            old(self).wf(),
+         ensures
+             // The model only over-approximates the TLBs, so keeping it is sound.
+             // Remote flushes complete only in `sync_tlb_flush`, and the local
+@@ -140,6 +183,10 @@ impl<'a /*, G: PinCurrentCpu*/> TlbFlusher<'a /*, G*/> {
+             *final(model) == *old(model),
+             final(self).pending() == FlushSet::empty(),
+             final(self).remaining_slots() == FLUSH_ALL_OPS_THRESHOLD,
++            // Each target CPU either has flushed or keeps its own references to
++            // the frames in `FLUSH_OPS` until it does.
++            final(self).kept().len() == 0,
++            final(self).wf(),
+     )]
+     pub fn dispatch_tlb_flush(&mut self) {
+         unimplemented!() /*let irq_guard = crate::irq::disable_local();
+@@ -279,6 +326,12 @@ impl TlbFlushOp {
+ impl TlbFlushOp {
+     /// Performs the TLB flush operation on the current CPU.
+     #[verifier::external_body]
++    #[verus_spec(
++        with Tracked(tlb): Tracked<&mut CpuTlb>
++        ensures
++            final(tlb)@ == old(tlb)@.flushed(self@),
++            final(tlb).cpu() == old(tlb).cpu(),
++    )]
+     pub fn perform_on_current(&self) {
+         unimplemented!()/*use crate::arch::mm::{
+             tlb_flush_addr, tlb_flush_addr_range, tlb_flush_all_excluding_global,
+@@ -367,7 +420,26 @@ struct OpsStack {
+     ops: [Option<TlbFlushOp>; FLUSH_ALL_OPS_THRESHOLD],
+     need_flush_all: bool,
+     size: usize,
+-    //    page_keeper: Vec<Frame<dyn AnyFrameMeta>>,
++    page_keeper: Vec<KeptPage>,
++}
++
++/// A frame to drop after a flush.
++///
++/// Origin Rust: `page_keeper` holds the frames directly. The ghost field is
++/// erased, so the layout is the same.
++struct KeptPage {
++    frame: Frame<dyn AnyFrameMeta>,
++    /// The flush that must happen before `frame` is dropped.
++    #[cfg(verus_keep_ghost_body)]
++    flush: Ghost<FlushSet>,
++}
++
++impl View for KeptPage {
++    type V = KeptFrame;
++
++    closed spec fn view(&self) -> KeptFrame {
++        KeptFrame { frame: self.frame, flush: self.flush@ }
++    }
+ }
+ 
+ /// The meaning of the collected operations, in collection order.
+@@ -394,12 +466,124 @@ impl View for OpsStack {
+     }
+ }
+ 
++#[verus_verify]
++impl KeptPage {
++    #[verus_spec(r =>
++        with Ghost(flush): Ghost<FlushSet>
++        ensures
++            r@ == (KeptFrame { frame, flush }),
++            r.frame == frame,
++    )]
++    fn new(frame: Frame<dyn AnyFrameMeta>) -> Self {
++        Self {
++            frame,
++            #[cfg(verus_keep_ghost_body)]
++            flush: Ghost(flush),
++        }
++    }
++
++    /// Takes another reference to the frame, which waits for the same flush.
++    #[verus_spec(r =>
++        with Tracked(regions): Tracked<&mut MetaRegionOwners>
++        requires
++            self.frame.clone_requires(*old(regions)),
++        ensures
++            self.frame.clone_ensures(*old(regions), *final(regions), r.frame),
++            final(regions).inv(),
++            final(regions).slots == old(regions).slots,
++            r@ == (KeptFrame { frame: r.frame, flush: self@.flush }),
++    )]
++    fn clone(&self) -> Self {
++        Self {
++            frame: self.frame.clone(Tracked(regions)),
++            #[cfg(verus_keep_ghost_body)]
++            flush: Ghost(self.flush@),
++        }
++    }
++}
++
++/// Flushing twice is the same as flushing both at once.
++proof fn lemma_flushed_join(tlb: CpuTlbState, a: FlushSet, b: FlushSet)
++    ensures
++        tlb.flushed(a).flushed(b).stale == tlb.flushed(a.join(b)).stale,
++{
++    assert forall|entry: TlbEntry| #[trigger]
++        tlb.flushed(a).flushed(b).stale.contains(entry) == tlb.flushed(a.join(b)).stale.contains(
++            entry,
++        ) by {
++        let both = a.join(b);
++        if entry.asid is User && !both.all_user {
++            if both.drops(entry) {
++                let va = choose|va: Vaddr| #[trigger]
++                    both.vas.contains(va) && entry.map.va_range.start <= va
++                        < entry.map.va_range.end;
++                assert(a.vas.contains(va) || b.vas.contains(va));
++            }
++            if a.drops(entry) {
++                let va = choose|va: Vaddr| #[trigger]
++                    a.vas.contains(va) && entry.map.va_range.start <= va < entry.map.va_range.end;
++                assert(both.vas.contains(va));
++            }
++            if b.drops(entry) {
++                let va = choose|va: Vaddr| #[trigger]
++                    b.vas.contains(va) && entry.map.va_range.start <= va < entry.map.va_range.end;
++                assert(both.vas.contains(va));
++            }
++        }
++    }
++    assert(tlb.flushed(a).flushed(b).stale =~= tlb.flushed(a.join(b)).stale);
++}
++
+ impl OpsStack {
++    /// The kept frames are valid handles for `regions`.
++    closed spec fn frames_match(self, regions: MetaRegionOwners) -> bool {
++        forall|i: int|
++            #![trigger self.page_keeper@[i]]
++            0 <= i < self.page_keeper@.len() ==> {
++                let frame = self.page_keeper@[i].frame;
++                &&& frame.inv()
++                &&& frame.wf_with_region(regions)
++            }
++    }
++
++    /// The kept frames can be cloned without overflowing a reference count.
++    closed spec fn can_clone_frames(self, regions: MetaRegionOwners) -> bool {
++        &&& regions.inv()
++        &&& self.frames_match(regions)
++        &&& forall|i: int|
++            #![trigger self.page_keeper@[i]]
++            0 <= i < self.page_keeper@.len() ==> 0 < regions.slot_owner(
++                self.page_keeper@[i].frame.start_paddr_spec(),
++            ).ref_count() < REF_COUNT_MAX - self.page_keeper@.len()
++    }
++
+     #[verifier::type_invariant]
+     closed spec fn type_inv(self) -> bool {
+         self.size <= FLUSH_ALL_OPS_THRESHOLD
+     }
+ 
++    /// The pending flushes include the one that each kept frame waits for.
++    ///
++    /// This is not part of the type invariant, which would have to hold between
++    /// storing a frame and storing its operation.
++    closed spec fn wf(self) -> bool {
++        forall|i: int|
++            0 <= i < self.page_keeper@.len() ==> self@.includes(
++                (#[trigger] self.page_keeper@[i])@.flush,
++            )
++    }
++
++    /// The frames that wait for the pending flushes.
++    closed spec fn kept(self) -> Seq<KeptFrame> {
++        self.page_keeper@.map_values(|page: KeptPage| page@)
++    }
++
++    /// The kept frames can be released on a CPU with TLB state `tlb`: it has
++    /// performed all the flushes they wait for.
++    closed spec fn can_release(self, tlb: CpuTlbState) -> bool {
++        forall|i: int| 0 <= i < self.kept().len() ==> tlb.clean_of(#[trigger] self.kept()[i].flush)
++    }
++
+     /// How many more operations can be collected before escalating.
+     closed spec fn remaining_slots(self) -> nat {
+         if self.need_flush_all {
+@@ -419,13 +603,14 @@ impl OpsStack {
+         ensures
+             r@ == FlushSet::empty(),
+             r.remaining_slots() == FLUSH_ALL_OPS_THRESHOLD,
++            r.kept().len() == 0,
+     )]
+     const fn new() -> Self {
+         Self {
+             ops: [const { None }; FLUSH_ALL_OPS_THRESHOLD],
+             need_flush_all: false,
+             size: 0,
+-            //            page_keeper: Vec::new(),
++            page_keeper: Vec::new(),
+         }
+     }
+ 
+@@ -453,6 +638,11 @@ impl OpsStack {
+                 &&& final(self)@ == old(self)@.join(op@)
+                 &&& final(self).remaining_slots() == old(self).remaining_slots() - 1
+             },
++            final(self).kept() == match drop_after_flush {
++                Some(frame) => old(self).kept().push(KeptFrame { frame, flush: op@ }),
++                None => old(self).kept(),
++            },
++            old(self).wf() ==> final(self).wf(),
+     )]
+     fn push(&mut self, op: TlbFlushOp, drop_after_flush: Option<Frame<dyn AnyFrameMeta>>) {
+         proof! {
+@@ -461,7 +651,15 @@ impl OpsStack {
+             use_type_invariant(&*self);
+         }
+         if let Some(frame) = drop_after_flush {
+-            //            self.page_keeper.push(frame);
++            #[verus_spec(with Ghost(op@))]
++            let page = KeptPage::new(frame);
++            self.page_keeper.push(page);
++        }
++        proof! {
++            assert(self.kept() =~= match drop_after_flush {
++                Some(frame) => old(self).kept().push(KeptFrame { frame, flush: op@ }),
++                None => old(self).kept(),
++            });
+         }
+         if self.need_flush_all {
+             return;
+@@ -482,6 +680,9 @@ impl OpsStack {
+     }
+ 
+     #[verus_spec(
++        with Tracked(regions): Tracked<&mut MetaRegionOwners>
++        requires
++            other.can_clone_frames(*old(regions)),
+         ensures
+             if old(self).remaining_slots() + other.remaining_slots() <= FLUSH_ALL_OPS_THRESHOLD {
+                 &&& final(self)@ == FlushSet::all_user()
+@@ -491,13 +692,108 @@ impl OpsStack {
+                 &&& final(self).remaining_slots() == old(self).remaining_slots()
+                     + other.remaining_slots() - FLUSH_ALL_OPS_THRESHOLD
+             },
++            // `self` holds its own reference to each frame of `other`, and
++            // waits for the same flush.
++            final(self).kept().len() == old(self).kept().len() + other.kept().len(),
++            final(self).kept().take(old(self).kept().len() as int) == old(self).kept(),
++            forall|i: int| #![trigger other.kept()[i]] 0 <= i < other.kept().len() ==> {
++                let copy = final(self).kept()[old(self).kept().len() + i];
++                &&& copy.frame.ptr == other.kept()[i].frame.ptr
++                &&& copy.flush == other.kept()[i].flush
++            },
++            final(regions).inv(),
++            old(self).wf() && other.wf() ==> final(self).wf(),
+     )]
+     fn push_from(&mut self, other: &OpsStack) {
+         proof! {
+             use_type_invariant(&*self);
+             use_type_invariant(other);
+         }
+-        //        self.page_keeper.extend(other.page_keeper.iter().cloned());
++        // Origin Rust: self.page_keeper.extend(other.page_keeper.iter().cloned());
++        #[verus_spec(
++            invariant
++                regions.inv(),
++                self.ops == old(self).ops,
++                self.size == old(self).size,
++                self.need_flush_all == old(self).need_flush_all,
++                self.page_keeper@.len() == old(self).page_keeper@.len() + i,
++                self.page_keeper@.take(old(self).page_keeper@.len() as int)
++                    == old(self).page_keeper@,
++                forall|j: int| #![trigger other.page_keeper@[j]] 0 <= j < i ==> {
++                    let copy = self.page_keeper@[old(self).page_keeper@.len() + j]@;
++                    &&& copy.frame.ptr == other.page_keeper@[j]@.frame.ptr
++                    &&& copy.flush == other.page_keeper@[j]@.flush
++                },
++                other.frames_match(*regions),
++                forall|j: int| #![trigger other.page_keeper@[j]]
++                    0 <= j < other.page_keeper@.len() ==> 0 < regions.slot_owner(
++                        other.page_keeper@[j].frame.start_paddr_spec(),
++                    ).ref_count() < REF_COUNT_MAX - (other.page_keeper@.len() - i),
++        )]
++        for i in 0..other.page_keeper.len() {
++            proof! {
++                use_type_invariant(&*self);
++            }
++            proof_decl! {
++                let ghost before = *regions;
++                let ghost copied = self.page_keeper@;
++            }
++            proof! {
++                let page = other.page_keeper@[i as int];
++                assert(page.frame.inv() && page.frame.wf_with_region(*regions));
++                assert(page.frame.clone_requires(*regions));
++            }
++            #[verus_spec(with Tracked(&mut *regions))]
++            let page = other.page_keeper[i].clone();
++            self.page_keeper.push(page);
++            proof! {
++                let start = old(self).page_keeper@.len();
++                assert(self.page_keeper@.take(start as int) =~= copied.take(start as int));
++                assert forall|j: int| #![trigger other.page_keeper@[j]] 0 <= j < i + 1 implies {
++                    let copy = self.page_keeper@[start + j]@;
++                    &&& copy.frame.ptr == other.page_keeper@[j]@.frame.ptr
++                    &&& copy.flush == other.page_keeper@[j]@.flush
++                } by {
++                    if j < i {
++                        assert(self.page_keeper@[start + j] == copied[start + j]);
++                    }
++                }
++                let cloned = other.page_keeper@[i as int].frame;
++                assert forall|j: int| #![trigger other.page_keeper@[j]]
++                    0 <= j < other.page_keeper@.len() implies {
++                    let frame = other.page_keeper@[j].frame;
++                    &&& frame.wf_with_region(*regions)
++                    &&& before.slot_owners[frame.index()].ref_count()
++                        <= regions.slot_owners[frame.index()].ref_count()
++                        <= before.slot_owners[frame.index()].ref_count() + 1
++                } by {
++                    let frame = other.page_keeper@[j].frame;
++                    assert(frame.wf_with_region(before));
++                    if frame.index() != cloned.index() {
++                        assert(regions.slot_owners[frame.index()]
++                            == before.slot_owners[frame.index()]);
++                    }
++                }
++            }
++        }
++        proof! {
++            assert(self.kept().take(old(self).kept().len() as int) =~= old(self).kept());
++        }
++        proof_decl! { let ghost keeper = self.page_keeper; }
++        proof! {
++            // Merging the operations below covers both parts of the keeper.
++            assert forall|i: int| #![trigger keeper@[i]] 0 <= i < keeper@.len()
++                && old(self).wf() && other.wf() implies old(self)@.includes(keeper@[i]@.flush)
++                || other@.includes(keeper@[i]@.flush) by {
++                let start = old(self).page_keeper@.len() as int;
++                if i < start {
++                    assert(keeper@.take(start)[i] == keeper@[i]);
++                    assert(old(self)@.includes(old(self).page_keeper@[i]@.flush));
++                } else {
++                    assert(other@.includes(other.page_keeper@[i - start]@.flush));
++                }
++            }
++        }
+         if self.need_flush_all {
+             return;
+         }
+@@ -522,6 +818,7 @@ impl OpsStack {
+                 start_size + other.size < FLUSH_ALL_OPS_THRESHOLD,
+                 self.size == start_size + i,
+                 self@ == start.join(ops_flush_set(other.ops@[..i])),
++                self.page_keeper == keeper,
+         )]
+         for i in 0..other.size {
+             proof! {
+@@ -551,34 +848,83 @@ impl OpsStack {
+     }
+ 
+     #[verus_spec(
++        with Tracked(tlb): Tracked<&mut CpuTlb>
++        requires
++            old(self).wf(),
+         ensures
+             final(self)@ == FlushSet::empty(),
+             final(self).remaining_slots() == FLUSH_ALL_OPS_THRESHOLD,
++            final(self).kept().len() == 0,
++            final(tlb)@.stale == old(tlb)@.flushed(old(self)@).stale,
++            final(tlb)@.active == old(tlb)@.active,
++            final(tlb)@.resident == old(tlb)@.resident,
++            final(tlb).cpu() == old(tlb).cpu(),
+     )]
+-    // This verifies traversal and queue reset. The arch flush primitives remain
+-    // the trusted hardware boundary; no stale-entry removal is claimed here.
++    // The frames are released only after the flushes that they wait for. The
++    // arch flush primitives remain the trusted hardware boundary.
+     fn flush_all(&mut self) {
+         proof! {
+             use_type_invariant(&*self);
+         }
+         if self.need_flush_all {
++            #[verus_spec(with Tracked(&mut *tlb))]
+             crate::arch::mm::tlb_flush_all_excluding_global();
+         } else {
+-            #[verus_spec(invariant self.size <= FLUSH_ALL_OPS_THRESHOLD)]
++            proof! {
++                assert(self.ops@[..0] =~= Seq::<Option<TlbFlushOp>>::empty());
++                assert(tlb@.stale =~= tlb@.flushed(FlushSet::empty()).stale);
++            }
++            #[verus_spec(
++                invariant
++                    *self == *old(self),
++                    self.size <= FLUSH_ALL_OPS_THRESHOLD,
++                    tlb@.stale == old(tlb)@.flushed(ops_flush_set(self.ops@[..i])).stale,
++                    tlb@.active == old(tlb)@.active,
++                    tlb@.resident == old(tlb)@.resident,
++                    tlb.cpu() == old(tlb).cpu(),
++            )]
+             for i in 0..self.size {
++                proof_decl! {
++                    let ghost done = self.ops@[..i];
++                    let ghost x = self.ops@[i as int];
++                }
++                proof! {
++                    assert(self.ops@[..i + 1] =~= done.push(x));
++                    assert(done.push(x).drop_last() =~= done);
++                    if let Some(op) = x {
++                        lemma_flushed_join(old(tlb)@, ops_flush_set(done), op@);
++                    }
++                }
+                 if let Some(op) = &self.ops[i] {
++                    #[verus_spec(with Tracked(&mut *tlb))]
+                     op.perform_on_current();
+                 }
+             }
+         }
+ 
++        proof! {
++            assert forall|i: int| 0 <= i < self.kept().len() implies tlb@.clean_of(
++                #[trigger] self.kept()[i].flush,
++            ) by {
++                assert(self@.includes(self.page_keeper@[i]@.flush));
++            }
++        }
++        #[verus_spec(with Tracked(&*tlb))]
+         self.clear_without_flush();
+     }
+ 
++    /// Releases the kept frames and forgets the pending flushes.
++    ///
++    /// The current CPU must have no stale entry that these flushes would drop,
++    /// or user code could still access the frames after they are released.
+     #[verus_spec(
++        with Tracked(tlb): Tracked<&CpuTlb>
++        requires
++            old(self).can_release(tlb@),
+         ensures
+             final(self)@ == FlushSet::empty(),
+             final(self).remaining_slots() == FLUSH_ALL_OPS_THRESHOLD,
++            final(self).kept().len() == 0,
+     )]
+     fn clear_without_flush(&mut self) {
+         proof! {
+@@ -586,6 +932,9 @@ impl OpsStack {
+         }
+         self.need_flush_all = false;
+         self.size = 0;
+-        //        self.page_keeper.clear();
++        self.page_keeper.clear();
++        proof! {
++            assert(self.ops@[..0] =~= Seq::<Option<TlbFlushOp>>::empty());
++        }
+     }
+ }
+diff --git a/ostd/src/mm/vm_space.rs b/ostd/src/mm/vm_space.rs
+index 282fedb..cb8a32e 100644
+--- a/ostd/src/mm/vm_space.rs
++++ b/ostd/src/mm/vm_space.rs
+@@ -294,6 +294,7 @@ impl VmSpace {
+             crate::mm::page_table::Cursor::<UserPtConfig>::cursor_new_success_conditions(*va) ==> (r matches Ok(_) && cursor_owner@ matches Some(_)),
+             // See `cursor` above for the derivation.
+             cursor_owner@ matches Some(c) ==> c.inv(),
++            r matches Ok(cursor) ==> cursor.flusher.wf(),
+     )]
+     pub fn cursor_mut<'a, G: AsAtomicModeGuard>(
+         &'a self,
+@@ -689,6 +690,7 @@ impl<'a> CursorMut<'a> {
+                 !final(self).pt_cursor.0.query_some_condition(*final(owner)) ==>
+                 final(self).pt_cursor.0.query_none_ensures(*final(owner), state),
+             old(owner)@.mappings == final(owner)@.mappings,
++            final(self).flusher == old(self).flusher,
+     )]
+     pub fn query(&mut self) -> Result<(Range<Vaddr>, Option<MappedItem>)> {
+         Ok(
+@@ -735,6 +737,7 @@ impl<'a> CursorMut<'a> {
+                 &&& page_table::Cursor::<UserPtConfig>::find_not_unmap_subtree_ensures(*old(owner), *final(owner))
+             },
+             res is None ==> final(self).pt_cursor.0.va >= old(self).pt_cursor.0.va + len,
++            final(self).flusher == old(self).flusher,
+     )]
+     pub fn find_next(&mut self, len: usize) -> Option<Vaddr> {
+         #[verus_spec(with Tracked(owner), Tracked(regions), Tracked(guards))]
+@@ -785,6 +788,7 @@ impl<'a> CursorMut<'a> {
+                 &&& final(self).pt_cursor.0.va == va
+             },
+             !(final(self).pt_cursor.0.barrier_va.start <= va < final(self).pt_cursor.0.barrier_va.end) ==> res is Err,
++            final(self).flusher == old(self).flusher,
+     )]
+     pub fn jump(&mut self, va: Vaddr) -> Result<()> {
+         (#[verus_spec(with Tracked(owner), Tracked(regions), Tracked(guards))]
+@@ -843,11 +847,13 @@ impl<'a> CursorMut<'a> {
+             Tracked(tlb_model): Tracked<&mut TlbModel>,
+         requires
+             old(tlb_model).inv(),
++            old(self).flusher.wf(),
+             old(self).pt_cursor.0.invariants(*old(cursor_owner), *old(regions), *old(guards)),
+             old(self).item_wf(frame, prop, entry_owner, *old(regions)),
+             !old(self).pt_cursor.map_panic_conditions(MappedItem { frame: frame, prop: prop }),
+         ensures
+             final(tlb_model).inv(),
++            final(self).flusher.wf(),
+             final(self).pt_cursor.0.invariants(*final(cursor_owner), *final(regions), *final(guards)),
+             old(self).map_item_ensures(
+                 frame,
+@@ -877,6 +883,13 @@ impl<'a> CursorMut<'a> {
+                     TlbFlushOp::Address(start_va),
+                     old_frame.into_dyn(),
+                 );
++                proof {
++                    // The replaced frame waits for the flush of its address.
++                    let kept = self.flusher.kept().last();
++                    assert(va == start_va);
++                    assert(kept.flush.vas.contains(start_va));
++                    assert(kept.frame.ptr == old_frame.ptr);
++                }
+                 #[verus_spec(with Tracked(tlb_model))]
+                 self.flusher.dispatch_tlb_flush();
+             },
+@@ -934,11 +947,13 @@ impl<'a> CursorMut<'a> {
+             len < crate::mm::page_size::<PagingConsts>(2),
+             old(self).pt_cursor.0.invariants(*old(cursor_owner), *old(regions), *old(guards)),
+             old(tlb_model).inv(),
++            old(self).flusher.wf(),
+             !old(self).pt_cursor.0.find_next_panic_condition(len),
+         ensures
+             final(self).pt_cursor.0.invariants(*final(cursor_owner), *final(regions), *final(guards)),
+             old(cursor_owner)@.unmap_spec(len, final(cursor_owner)@, r),
+             final(tlb_model).inv(),
++            final(self).flusher.wf(),
+     )]
+     #[verifier::spinoff_prover]
+     pub fn unmap(&mut self, len: usize) -> usize {
+@@ -980,6 +995,11 @@ impl<'a> CursorMut<'a> {
+                 self.pt_cursor.0.invariants(*cursor_owner, *regions, *guards),
+                 end_va <= self.pt_cursor.0.barrier_va.end,
+                 tlb_model.inv(),
++                self.flusher.wf(),
++                // What backed each removed mapping is kept, and waits for a
++                // flush of that mapping.
++                forall |m: Mapping| #[trigger] removed.contains(m) ==>
++                    self.flusher.keeps_for(m.va_range.start as Vaddr),
+                 start_va <= cursor_owner@.cur_va,
+                 // Split-aware invariant: adjusted_base tracks accumulated splits,
+                 // removed tracks the explicitly removed set.
+@@ -1092,7 +1112,16 @@ impl<'a> CursorMut<'a> {
+                         mapping_set_lemmas::lemma_mapping_set_cardinality_fits_usize(removed);
+                     }
+                     num_unmapped += 1;
++                    let ghost flusher = self.flusher;
+                     self.flusher.issue_tlb_flush_with(TlbFlushOp::Address(va), frame.into_dyn());
++                    proof {
++                        let mapping = CursorView::<UserPtConfig>::item_into_mapping(va, item);
++                        let kept = self.flusher.kept().last();
++                        assert(kept.frame.ptr == frame.ptr);
++                        assert(kept.frame.start_paddr_spec() == mapping.pa_range.start);
++                        lemma_kept_push(flusher, self.flusher, kept);
++                        assert(kept.flush.vas.contains(mapping.va_range.start as Vaddr));
++                    }
+                 },
+                 PageTableFrag::StrayPageTable { pt, va, len, num_frames } => {
+                     proof {
+@@ -1150,7 +1179,28 @@ impl<'a> CursorMut<'a> {
+                             by (compute_only);
+                         lemma_va_plus_page_size_no_overflow(va, len);
+                     }
++                    let ghost flusher = self.flusher;
+                     self.flusher.issue_tlb_flush_with(TlbFlushOp::Range(va..va + len), pt);
++                    proof {
++                        let kept = self.flusher.kept().last();
++                        lemma_kept_push(flusher, self.flusher, kept);
++                        assert forall|m: Mapping| #[trigger]
++                            prev_mappings.contains(m) && va <= m.va_range.start < va
++                                + len implies kept.flush.invalidates(m.va_range.start as Vaddr) by {
++                            assert(old_adjusted.contains(m));
++                            assert(m.inv());
++                            assert(m.va_range.start % 4096 == 0) by {
++                                let start = m.va_range.start;
++                                assert(start % 2097152 == 0 ==> start % 4096 == 0)
++                                    by (nonlinear_arith);
++                                assert(start % 1073741824 == 0 ==> start % 4096 == 0)
++                                    by (nonlinear_arith);
++                                assert(start % 549755813888 == 0 ==> start % 4096 == 0)
++                                    by (nonlinear_arith);
++                            }
++                            assert((m.va_range.start - va) % 4096 == 0);
++                        }
++                    }
+                 },
+             }
+ 
+@@ -1454,6 +1504,10 @@ impl<'a> CursorMut<'a> {
+                     && m.property == parent.property by {};
+         }
+ 
++        // Every removed mapping waits for the flush that is dispatched here.
++        assert(forall|m: Mapping| #[trigger]
++            removed.contains(m) ==> self.flusher.keeps_for(m.va_range.start as Vaddr));
++
+         #[verus_spec(with Tracked(tlb_model))]
+         self.flusher.dispatch_tlb_flush();
+ 
+@@ -1520,6 +1574,7 @@ impl<'a> CursorMut<'a> {
+         ensures
+             final(self).pt_cursor.0.invariants(*final(owner), *final(regions), *final(guards)),
+             final(self).pt_cursor.0.barrier_va == old(self).pt_cursor.0.barrier_va,
++            final(self).flusher == old(self).flusher,
+     )]
+     pub fn protect_next(
+         &mut self,

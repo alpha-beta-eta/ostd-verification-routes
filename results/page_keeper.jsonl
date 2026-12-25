@@ -1,0 +1,13 @@
+{"check": "tlb-unmodified", "ok": true, "verified": 22, "errors": 0, "expected": null, "failed_in": [], "vostd": "bc8c9561f+42ba292ebae4", "verus": "7398a6c"}
+{"check": "vm-space-unmodified", "ok": true, "verified": 37, "errors": 0, "expected": null, "failed_in": [], "vostd": "bc8c9561f+42ba292ebae4", "verus": "7398a6c"}
+{"check": "flush-all-skips-full-flush", "ok": true, "verified": 21, "errors": 1, "expected": "flush_all", "failed_in": ["flush_all"], "vostd": "bc8c9561f+42ba292ebae4", "verus": "7398a6c"}
+{"check": "flush-all-skips-single-flushes", "ok": true, "verified": 21, "errors": 1, "expected": "flush_all", "failed_in": ["flush_all"], "vostd": "bc8c9561f+42ba292ebae4", "verus": "7398a6c"}
+{"check": "flush-all-releases-first", "ok": true, "verified": 21, "errors": 1, "expected": "flush_all", "failed_in": ["flush_all"], "vostd": "bc8c9561f+42ba292ebae4", "verus": "7398a6c"}
+{"check": "push-forgets-operation", "ok": true, "verified": 21, "errors": 1, "expected": "push", "failed_in": ["push"], "vostd": "bc8c9561f+42ba292ebae4", "verus": "7398a6c"}
+{"check": "push-drops-frame", "ok": true, "verified": 21, "errors": 1, "expected": "push", "failed_in": ["push"], "vostd": "bc8c9561f+42ba292ebae4", "verus": "7398a6c"}
+{"check": "push-from-loses-full-flush", "ok": true, "verified": 21, "errors": 1, "expected": "push_from", "failed_in": ["push_from"], "vostd": "bc8c9561f+42ba292ebae4", "verus": "7398a6c"}
+{"check": "unmap-flushes-next-page", "ok": true, "verified": 36, "errors": 1, "expected": "unmap", "failed_in": ["unmap"], "vostd": "bc8c9561f+42ba292ebae4", "verus": "7398a6c"}
+{"check": "unmap-flushes-one-page-of-table", "ok": true, "verified": 36, "errors": 1, "expected": "unmap", "failed_in": ["unmap"], "vostd": "bc8c9561f+42ba292ebae4", "verus": "7398a6c"}
+{"check": "unmap-does-not-keep-frame", "ok": true, "verified": 36, "errors": 1, "expected": "unmap", "failed_in": ["unmap"], "vostd": "bc8c9561f+42ba292ebae4", "verus": "7398a6c"}
+{"check": "map-flushes-next-page", "ok": true, "verified": 36, "errors": 1, "expected": "map", "failed_in": ["map"], "vostd": "bc8c9561f+42ba292ebae4", "verus": "7398a6c"}
+{"check": "map-does-not-keep-frame", "ok": true, "verified": 36, "errors": 1, "expected": "map", "failed_in": ["map"], "vostd": "bc8c9561f+42ba292ebae4", "verus": "7398a6c"}

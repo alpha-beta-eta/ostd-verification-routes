@@ -34,7 +34,11 @@
    成立，以 No-UB 为地基，能串起页表、TLB 和陷入汇编。首个演示建议选百行内核
    的 Hello World，见[要证明什么性质](#要证明什么性质)。
 10. **主定理已写成 Verus 陈述，并在单 CPU 模型里证完。** 真实的 OSTD 代码是否
-    符合模型里的约定还没有证明，见[主定理的形式化陈述](#主定理的形式化陈述)。
+    符合模型里的约定大多还没有证明，见[主定理的形式化陈述](#主定理的形式化陈述)。
+11. **“页在 TLB 刷新之后才释放”已在 vostd 代码上证明了一部分。** 恢复了被注释掉的
+    `page_keeper`，单个刷新队列和 `CursorMut` 的 `map`、`unmap` 已证完；跨 CPU
+    派发刷新的 `dispatch_tlb_flush` 仍是可信的，见
+    [补证明：刷新之后才释放页](#补证明刷新之后才释放页)。
 
 建议：OSTD 的主体验证不要押在 Anneal 上。可以用它验证地址换算、位图、索引计算
 这类叶子函数，前提是把它们抽成没有外部依赖的小 crate。
@@ -48,8 +52,9 @@
 | Lean | 4.35.0（Anneal 固定） |
 | Asterinas（探针与证明） | `12374d133` |
 | Asterinas（`asm!` 审查） | `2a18de486` |
-| vostd（假设盘点） | `bc8c9561f` |
+| vostd（假设盘点、补证明） | `bc8c9561f` |
 | Verus（主定理） | `0.2026.11.20.5ef50d5` |
+| Verus（补证明） | vostd 使用的 fork，提交 `7398a6c`，Rust 1.100.1 |
 
 Asterinas 自己用的是 nightly-2026-11-16，比 Anneal 固定的版本新。探针都是用
 Anneal 的版本编译的。
@@ -387,8 +392,8 @@ vostd（`bc8c9561f`）现有的顶层性质是页表映射的虚拟地址互不�
 1. **用户态执行的模型。** 现有的操作列表里没有“运行一段任意用户代码”这一步。
 2. **TLB 与页表的联系。** vostd 有 TLB 模型，但硬件刷新和激活页表的函数还是
    没有规格的可信函数，修改页表也不会在模型里留下过期条目。保管待释放页的
-   `page_keeper` 被注释掉了，所以“刷新之前不释放页”还没有得到证明，而 A 正好
-   依赖它。
+   `page_keeper` 被注释掉了，所以“刷新之前不释放页”在该版本里没有证明，而 A 正好
+   依赖它。后来补了一部分，见[补证明](#补证明刷新之后才释放页)。
 3. **硬件对页表的并发访问。** `load_pte` 和 `store_pte` 被当成独占访问。
 4. **陷入汇编。** 要在机器码层证明，或者明确列为假设。
 5. **规格同步。** 18 条公理重述了接口规格，目前只靠命名与代码对应。
@@ -396,7 +401,9 @@ vostd（`bc8c9561f`）现有的顶层性质是页表映射的虚拟地址互不�
 ### 路线
 
 1. 写出 A 的定理陈述，限定 x86-64 和单 CPU，列全信任假设。已完成，见下一节。
-2. 证明 OSTD 代码符合陈述里的各条约定，陷入汇编先作为假设。
+2. 证明 OSTD 代码符合陈述里的各条约定，陷入汇编先作为假设。已开始，见
+   [补证明](#补证明刷新之后才释放页)。下一步是 `dispatch_tlb_flush`，要先为“当前
+   是哪个 CPU”和跨 CPU 中断建模。
 3. 证明 Asterinas 文档里的“百行内核”满足 D。它禁用 `unsafe`，用户程序也只有
    十来行汇编。从代码看，用户传入非法地址、超大长度或未知的系统调用号都会让
    它 panic，但 D 只运行固定的 Hello World 程序，可以证明走不到这些分支。
@@ -426,7 +433,8 @@ Verus 检查通过（25 项，没有 `assume` 或公理），包括：
 - 模型满足 `theorem_a`。
 - 存在一次执行，完成启动、映射、进入用户态和写内存，所以陈述不是空话。
 - 如果允许在刷新 TLB 之前释放页，用户程序就能写到已收回的页，`confined` 会判为
-  违反。这正是 vostd 注释掉 `page_keeper` 后没有证明的地方。
+  违反。这正是 vostd 注释掉 `page_keeper` 后没有证明的地方，后来
+  [补了一部分](#补证明刷新之后才释放页)。
 
 `tools/check_theorem.py` 还逐条削弱 9 条约定或硬件规则，每次都有证明失败，结果
 在 [`results/theorem.jsonl`](results/theorem.jsonl)。
@@ -453,6 +461,49 @@ Verus 检查通过（25 项，没有 `assume` 或公理），包括：
 - 不跟踪用户寄存器，所以没有排除内核把数据遗留在寄存器里带进用户态。
 - 不含虚拟机（EPT）、多 CPU 和侧信道。
 
+### 补证明：刷新之后才释放页
+
+`Unmap`、`Flush` 和 `Release` 的约定要求：解除映射的页，要等 TLB 里相关的条目刷掉
+之后才能释放。原版 OSTD 用 `page_keeper` 保管这些页，vostd（`bc8c9561f`）却把它
+注释掉了，页在登记刷新请求后就被丢弃。
+
+补丁 [`patches/vostd-tlb-page-keeper.patch`](patches/vostd-tlb-page-keeper.patch)
+恢复了 `page_keeper`，并让每一页都用 ghost 字段记下它在等哪次刷新。已证明：
+
+- **`flush_all` 先刷新，再释放。** 释放用的 `clear_without_flush` 现在有前置条件：
+  当前 CPU 的 TLB 里已经没有这些刷新该清掉的条目。
+- **`push` 和 `push_from` 不丢页，也不丢刷新请求**，请求过多而改成全刷新时也一样。
+- **`unmap` 移除的每个映射，在派发前都有一次覆盖其起始地址的刷新在等待。** 移除
+  单个页时，保管的就是那一页；移除整张页表时，保管的是页表页。
+- **`map` 换下的旧页会交出去保管**，等待的正是它的地址的刷新。
+
+| 检查 | 结果 |
+| --- | --- |
+| x86-64 整个 `ostd` | 2421 项通过，0 错误（打补丁前 2413 项） |
+| RISC-V、LoongArch、AArch64 | 2009、2049、2068 项通过，0 错误 |
+| 反向对照 | 改坏 11 处，每处都在被改的函数里验证失败 |
+| `cargo dv build`（x86-64，不验证） | 通过 |
+
+反向对照包括先释放后刷新、跳过刷新、刷错地址和不保管页，结果在
+[`results/page_keeper.jsonl`](results/page_keeper.jsonl)。另外三个架构和编译是在
+最后一次排版之前检查的，之后没有重跑。
+
+**这条性质还没有端到端证明。** 仍然可信或没有覆盖的部分：
+
+- `dispatch_tlb_flush`、`sync_tlb_flush` 和 `do_remote_flush` 的函数体仍是注释。
+  因此 `flush_all` 和 `push_from` 虽已证明，还没有经过验证的调用者。
+- 补丁没有新增 `external_body`、`assume` 或公理，但给一些原本就可信的函数补了
+  规约，需要人工审阅：四个架构的 `tlb_flush_all_excluding_global`、
+  `perform_on_current`、`dispatch_tlb_flush`、`OpsStack::new` 和
+  `Frame::into_dyn`。调用者传入的 TLB 状态确实属于当前 CPU，这一点也是可信的。
+- 修改页表时，模型不会记入可能残留的旧条目，所以 TLB 与页表的一致性没有证明。
+- `Vec::clear` 丢弃页时，没有核对 ghost 引用计数。
+- `unmap` 里“地址相加不溢出”的 `assume`（asterinas#3159）仍然保留。
+
+补丁对可执行代码也有小改动：保管的页外面包了一层 `KeptPage`；`push_from` 里的
+`extend` 改写成了逐个克隆的循环；`RCClone` 对 `Frame` 的实现放宽到了
+`Frame<dyn AnyFrameMeta>`。
+
 [machcsl]: https://people.csail.mit.edu/nickolai/papers/kaashoek-machcsl.pdf
 [atmo]: https://mars-research.github.io/doc/2025-sosp-atmo.pdf
 [brun]: https://sigops.org/s/conferences/hotos/2023/papers/brun.pdf
@@ -466,7 +517,8 @@ Verus 检查通过（25 项，没有 `assume` 或公理），包括：
 - 探针用了替身，例如把 `abort` 写成死循环，把锁的 guard 写成空操作。
 - 其他 `feature` 探针只含一个简单函数，不能说明该 feature 的实际用法受支持。
 - Anneal 的探针只测了 x86-64。
-- 主定理只在模型里证明，没有证明 OSTD 的代码符合模型。
+- 主定理只在模型里证明。OSTD 的代码是否符合模型，只证明了“刷新之后才释放页”的
+  一部分，而且没有与模型形式地连接起来。
 - `asm!` 和 `global_asm!` 审查是人工阅读，“没发现问题”不等于证明正确；只有列出的
   实验经过编译或模拟，没有在真机上运行。
 
@@ -498,6 +550,14 @@ python3 tools/classify_vostd_assumptions.py vostd/assumptions.json vostd/classes
 python3 tools/check_theorem.py /path/to/verus
 ```
 
+检查 `page_keeper` 补丁。先检出 vostd `bc8c9561f`，在 `tools/verus` 放好提交
+`7398a6c` 的 Verus 并构建，打上补丁，然后（反向对照约需两分钟）：
+
+```bash
+cargo dv verify --package ostd
+python3 tools/check_page_keeper.py /path/to/vostd results/page_keeper.jsonl
+```
+
 `controls.sh` 会同时启动四个验证，在 32 线程、23 GB 内存的环境中约需 80 秒。
 
 ## 许可证
@@ -505,5 +565,6 @@ python3 tools/check_theorem.py /path/to/verus
 `asm/` 中的代码主要是为本调研编写的，其中 `shared_ref.rs` 改编自上文 Jung 的文章。
 `probes/` 和 `proofs/` 中的 Rust 代码摘自或改写自
 [Asterinas](https://github.com/asterinas/asterinas)，`asm/` 中的部分汇编也摘自
-Asterinas，`vostd/assumptions.json` 摘录了 vostd 的代码。这些内容按 MPL-2.0
+Asterinas，`vostd/assumptions.json` 摘录了 vostd 的代码，
+`patches/` 是对 vostd 的修改。这些内容按 MPL-2.0
 授权，全文见 [`LICENSE-MPL`](LICENSE-MPL)。
