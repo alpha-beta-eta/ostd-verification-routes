@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run one proof and three mutants of its code or specification that must all be
-# rejected. Usage: controls.sh <paddr_to_vaddr|next_free|write_pte_ptr|inc_count>
+# rejected. Usage: controls.sh <paddr_to_vaddr|next_free|write_pte_ptr|inc_count|cpu_id>
 # A rejected mutant shows that the proof does not go through for it; it is not
 # by itself a disproof of the mutated claim. Exit 0 only if all outcomes match.
 W=${ANNEAL_EVAL:-$HOME/anneal-eval}; R=$(cd "$(dirname "$0")/.." && pwd)
@@ -28,6 +28,10 @@ case $P in
     mutate code-race lib.rs 's/^    count.fetch_add.*/    unsafe { *count.as_ptr() += 1 }/'
     mutate spec-uninit Spec.lean 's/ ∧ Initialized cm p }/ }/'
     mutate spec-gap Spec.lean 's/gaps := .*/gaps := []/' ;;
+  cpu_id)
+    mutate code-check lib.rs 's/raw_id < NR_CPUS/raw_id <= NR_CPUS/'
+    mutate spec-weak Spec.lean 's/id.toNat < 4/id.toNat < 5/'
+    mutate spec-none Spec.lean 's/| \[_, c\] => Inv c/| [_, _] => True/' ;;
   *) echo "no controls for $P"; exit 2 ;;
 esac
 for n in "${N[@]}"; do
