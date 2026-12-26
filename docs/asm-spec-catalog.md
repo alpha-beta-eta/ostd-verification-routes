@@ -149,7 +149,7 @@ TLB（附录 A 已记录）。
 | 位置 | 问题 | 来源 |
 | --- | --- | --- |
 | `arch/x86/irq/ops.rs:36` | `sti; hlt` 标了 `nomem`，而开中断后中断处理程序会访问内存 | 附录 A，已核对 |
-| `arch/x86/cpu/context/mod.rs:820` | `fninit` 改动 x87 寄存器却没有声明 clobber，违反 `asm.rules.x86-x87`；内核用软浮点，无害 | 附录 A |
+| `arch/x86/cpu/context/mod.rs:820` | `fninit` 改动 x87 寄存器却没有声明 clobber，违反 `asm.rules.x86-x87`，按 Reference 是 UB；内核用软浮点，实际不会被误编译（见 [Rust Reference 对汇编的要求](asm-reference.md)） | 附录 A |
 | `arch/riscv/mm/util.rs:28` | 声明返回 `u64` 的旧值，实际返回符号扩展值 | 与上面 cmpxchg 缺陷同源 |
 
 其余各处的 `options` 都核对过：标了 `nomem`、`nostack`、`preserves_flags`、
