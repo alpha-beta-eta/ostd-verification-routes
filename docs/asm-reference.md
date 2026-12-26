@@ -1,9 +1,10 @@
 # Rust Reference 对汇编的要求
 
 [全部汇编的规约](asm-spec-catalog.md)把每处汇编的规约分成三层：Rust 一侧、
-编译器约定、机器码一侧。中间一层的依据应当是 Rust Reference。本文读了 Reference
+编译器约定、机器码一侧。中间一层的依据应当是 Rust Reference。本文先读了 Reference
 中“被视为未定义的行为”和“内联汇编”两章，整理它对汇编提了哪些要求、哪些没有
-规定，再用其中能机械检查的几条去查 OSTD。
+规定，再用其中能机械检查的几条去查 OSTD；然后读了与 `global_asm!` 接口相关的
+外部块、调用约定、panic 等章，查了 OSTD 的 extern 声明和链接器符号。
 
 所引的 Reference 是 `rust-lang/reference` 的 `e88e8314`（2026-12-15），下文用
 它的规则编号（如 `asm.rules.only-on-exit`）指代条文。OSTD 是 asterinas
@@ -42,6 +43,14 @@
      `undefined.runtime`，只有这些帧此时不再拥有需要析构的局部变量才不算 UB。
      OSTD 目前满足这一点，但注释只把它当作“资源泄露”问题。这应当作为一条全局
      不变量写进规约。
+6. **Rust 与汇编、链接脚本的接口上还有两类问题。**
+   - x86 的陷入向量表 `trap_handler_table` 在汇编中没有对齐，Rust 却当作
+     `[usize; 256]` 取引用。我们用固定的 rustc 编译确认它的 section 对齐为 1。
+   - OSTD 有三处把链接器 section 当数组遍历（CPU-local 区域、敏感 I/O 端口表、
+     ktest 表），条目是 `#[link_section]` 的 static。Reference 明确把这种访问列为
+     UB，并给出了改用 `global_asm!` 写条目的合规写法。
+   - 这些目前都不会被误编译，但按 Rust 语义建模内存的验证工具会拒绝它们。
+     panic 与 ABI 边界、其余 5 个汇编定义的 extern static 都没有问题。
 
 ## Reference 说了什么
 
@@ -192,6 +201,74 @@ x86 `bsp_boot.S` 结尾的 `.text` 做了变异测试，脚本能报出来。7 �
 Reference 它是 UB 问题：将来有人在这几个帧里加一个持锁的守卫，就成了 UB。规约中
 应当加一条不变量，要求任务最后一次切换时，栈上各帧没有待析构的局部变量。
 
+## 调用约定、extern 声明与链接器符号
+
+`global_asm!` 与 Rust 的接口全在 `extern` 声明上，所以接着读了 Reference 的
+外部块（`items.extern`）、函数的 extern 部分（`items.fn.extern`）、ABI
+（`abi`）、panic（`panic`）、内存模型（`memory`）和运行时（`runtime`）几章。
+后三章与汇编有关的内容很少：内存模型一章只有“字节可以是带出处的 `u8` 或未初始化”
+两条，并声明模型“不完整、未定”；运行时一章只讲全局分配器。
+
+**展开与 ABI 边界。** Reference 规定，从声明为不可展开 ABI（如 `"C"`）的外部
+函数展开进 Rust 是 UB（`panic.unwind.ffi.undefined`）；Rust 的 panic 到达不可
+展开的 ABI 边界时变成 abort（`items.fn.extern.unwind.behavior`）。OSTD 以
+`panic = "unwind"` 编译（`Cargo.toml:303,307`）。被汇编调用的 Rust 函数共 15 个
+（各架构的 `trap_handler`、启动入口、`kernel_task_entry`、`ap_early_entry`），
+全部声明为 `"C"` 或 `"sysv64"`。所以 panic 到达它们时会转成不可展开的 panic，
+而 kernel 的处理程序只在 `info.can_unwind()` 为真时才开始展开
+（`kernel/core/src/thread/oops.rs:82`）。这一块是一致的。汇编本身不会展开。
+
+**extern static 的大小、对齐和可变性。** `undefined.extern-static` 规定，extern
+static 解析到的分配若比声明的更小、对齐更低或可变性更低，就是 UB。OSTD 在汇编
+中定义、在 Rust 中声明为 extern static 的有 6 个，我们逐个核对了定义处：
+
+| 符号 | Rust 声明 | 汇编定义 | 结果 |
+| --- | --- | --- | --- |
+| `__boot_page_table_pointer` | `static mut u32` | `ap_boot.S:122-125`，`.align 4`、`.skip 4` | 符合 |
+| x86 `__ap_boot_info_array_pointer` | `static mut *const _` | `ap_boot.S:145-147`，`.align 8`、`.quad` | 符合 |
+| RISC-V `__ap_boot_info_array_pointer`、`__ap_boot_page_table_pointer` | `static mut` 8 字节 | `riscv/boot/ap_boot.S:74-81`，`.balign 8` | 符合 |
+| `__kernel_loaded_offset` | 不可变 `static usize` | `riscv/boot/bsp_boot.S:175-178`，Rust 运行前写入 | 符合 `items.extern.static.read-only` |
+| `trap_handler_table`（`VECTORS`） | `static [usize; 256]` | `x86/trap/trap.S:48-55`，**没有对齐指令** | 可能不对齐 |
+
+最后一项：`trap_handler_table` 是 x86 模块级汇编中唯一放在 `.rodata` 的内容，
+前面没有 `.align`。我们用 Asterinas 固定的 `nightly-2026-11-16` 单独编译
+`trap.S`，目标文件中 `.rodata` 的对齐为 1。链接器因此可以把这张表放在不是 8 的
+倍数的地址上，而 `idt.rs:43` 对它取 `&VECTORS`。按 `undefined.extern-static` 和
+`undefined.validity.reference-box`，这是 UB。x86 允许非对齐访问，实际不会出错；
+我们没有链接出内核去看实际地址。修复只需加一行 `.balign 8`。这一条已加入规约
+目录的缺陷表。
+
+**链接器 section 当数组用。** 这是本次发现的最大一类问题，不在汇编里，而在 Rust
+与链接脚本的接口上。Reference 明确规定，不同符号的 static 各是独立的分配；标记
+section 起点的符号不能用来访问放在这个 section 里的 static
+（`items.extern.static.allocations-disjoint`），并给出了 UB 的示例。它同时给出了
+合规的写法：条目用 `global_asm!` 的 `.pushsection` 写入，不属于任何 static，
+就可以经起点符号读取（`items.extern.static.decentralized-registration`）。OSTD
+有四处按 section 遍历：
+
+| 位置 | section 内容 | 读法 | 按 Reference |
+| --- | --- | --- | --- |
+| `mm/fault/ex_table.rs` | 汇编用 `.pushsection .ex_table` 写入 | 经起点符号地址读 | 内容合规；起点符号声明为 `fn` 而非 `static`，见下文 |
+| `io/io_port/allocator.rs:94-110` | `#[link_section]` 的 static `_RANGE`（`io_port/mod.rs:141`） | 起点地址加偏移，整数转指针后读 | UB：读的是另一个 static 的字节，而 `_RANGE` 从未被 Rust 引用过，没有暴露出处 |
+| `cpu/local/mod.rs:229-247` | `cpu_local!` 生成的 `#[link_section = ".cpu_local"]` static | 一次 `copy_nonoverlapping` 复制整个 section | UB：一次访问跨越多个分配（`undefined.dangling.def`） |
+| `ostd-test/src/lib.rs:186-201` | `#[link_section = ".ktest_array"]` 的 static | 对整个 section 造 `&[KtestItem]` | UB：一个引用跨越多个分配；只在测试中运行 |
+
+这些写法在 C 中很常见，LLVM 目前看不到也利用不了，所以不会被误编译。但任何
+按 Rust 语义建模内存的验证工具（Miri、MiniRust、Anneal 的 MIR 语义）都会拒绝
+它们。要验证 OSTD，要么照 Reference 的示例改写（条目由 `global_asm!` 写入），
+要么把这几处当作公理。
+
+**符号的声明方式。** 上面这些 section 边界，以及 `__kernel_start` 等地址标记，
+OSTD 一律声明为 `extern "C" fn`，再写成 `sym as *const () as usize`。Reference
+给的写法是 `static __start: [u8; 0]`。经函数地址读数据，Reference 没有规定。
+另有一类符号不是函数，只能由汇编跳转，例如 x86 的 `syscall_entry`、
+`enter_user_mode`，RISC-V 和 LoongArch 的 `trap_entry`，Arm 的 `__vectors`，
+它们也声明为 `unsafe extern "C" fn`，靠注释“这不是函数，绝不能调用”约束。
+Reference 为此提供了 `extern "custom"`（`items.fn.extern.custom`）：编译器拒绝从
+Rust 调用它。我们用固定的 nightly 试过，`unsafe extern "custom" { fn entry(); }`
+无需 feature 即可编译，调用它时报错“functions with the "custom" ABI cannot be
+called”。改成这种声明，注释里的约束就由编译器检查了。
+
 ## 对规约目录的修正
 
 - **`fninit`**（`arch/x86/cpu/context/mod.rs:820`）：目录写“内核用软浮点，
@@ -206,8 +283,11 @@ Reference 它是 UB 问题：将来有人在这几个帧里加一个持锁的守
 
 ## 局限
 
-- 只读了这两章。调用约定、`extern` 块、panic 与展开、内存模型各章与
-  `global_asm!` 的语义直接相关，没有读。
+- 读了 UB、内联汇编、外部块、函数（extern 部分）、ABI、panic、内存模型、运行时
+  八章。类型布局、析构、内部可变性各章没有读；`std::ptr` 文档中关于出处
+  （provenance）的部分只按 Reference 的引用理解，没有细读。
+- 链接器 section 一类只查了按 section 遍历的四处，没有系统地查所有链接脚本
+  符号的用法。`.init_array` 的内容由谁写入没有查。
 - Reference 自己声明规则不完整，“允许什么、不允许什么没有形式化模型”。以上
   判断都以条文的字面为准。
 - 汇编器状态的检查只模拟了列出的几种指令，不展开宏。其他检查是按规则逐条
@@ -219,6 +299,7 @@ Reference 它是 UB 问题：将来有人在这几个帧里加一个持锁的守
 | --- | --- |
 | Rust Reference | `rust-lang/reference` `e88e83147c199adbf35ebf3619278fb20d310037` |
 | Asterinas | `2912c5390` |
+| rustc（编译 `trap.S`、试 `extern "custom"`） | `nightly-2026-11-16`（`rustc 1.102.0-nightly 5f4effd57`），与 Asterinas 的 `rust-toolchain.toml` 一致 |
 
 ```bash
 cd routes/asm-spec

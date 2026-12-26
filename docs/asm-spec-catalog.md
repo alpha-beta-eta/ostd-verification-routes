@@ -23,8 +23,8 @@ OSTD 自己的 108 处汇编全部写了一遍：每处给出 Rust 一侧、编�
    内核”（48 处）、“`IrqOff` 令牌与硬件中断使能位一致”（44 处）、“CPU-local 基址
    寄存器指向本 CPU”（27 处）、“陷入入口寄存器指向 OSTD 的入口”（23 处）。
    这些不变量没有一条在 OSTD 源码中写成可检查的形式。
-4. **写规约时发现了 17 个缺陷和 3 处 `asm!` 声明与实际不符。** 其中 9 个缺陷是
-   附录 A 没有的新发现（1 个上游已有 issue），9 个都对照源码核对过代码。复核时
+4. **写规约时发现了 18 个缺陷和 3 处 `asm!` 声明与实际不符。** 其中 10 个缺陷是
+   附录 A 没有的新发现（1 个上游已有 issue），10 个都对照源码核对过代码。复核时
    撤回了初稿的一个缺陷，新发现一个，并把一条假设改判为缺陷，见[复核](#复核)。
    能从 safe 代码触发 UB 的只有一个，即 x86 MMIO 在类型大小不受支持时执行
    `unreachable_unchecked`（[asterinas#3894](https://github.com/asterinas/asterinas/issues/3894)，
@@ -112,14 +112,15 @@ Cerise 的基本定理和 VMSL 对未知虚拟机的鲁棒安全性。在指令�
 
 ### 缺陷
 
-按根因合并后共 17 个，“新”指附录 A 没有记录。“已核对”指我们对照源码确认了
+按根因合并后共 18 个，“新”指附录 A 没有记录。“已核对”指我们对照源码确认了
 所述代码确实如此；后果大多是读代码推断的，没有运行验证。
 
 初稿里还有一条“i386 setup 调用 Rust 时栈只有 8 字节对齐，违反 LLVM 的 16 字节
 假设”。复核时发现 setup 的目标是 `i386-unknown-none`，LLVM 对这个目标只假设
 4 字节栈对齐，这一条不成立，已撤回，改记为没有写出的假设。复核时另发现一个新
 缺陷（x86 `jmp halt`），并把 EFI 启动时 `boot_params` 可能在 4 GiB 以上一条从
-假设改判为缺陷，所以总数是 17。
+假设改判为缺陷，所以总数是 17。之后对照 Rust Reference 时又发现一个（x86 陷入
+向量表没有对齐，见[Rust Reference 对汇编的要求](asm-reference.md)），共 18 个。
 
 | 缺陷 | 位置 | 后果 | 来源 | 核对 |
 | --- | --- | --- | --- | --- |
@@ -135,6 +136,7 @@ Cerise 的基本定理和 VMSL 对未知虚拟机的鲁棒安全性。在指令�
 | Multiboot v1 头不要求内存信息，Rust 一侧读信息结构时从不检查 flags | `arch/x86/boot/multiboot/mod.rs:75` | 字段无定义时把垃圾当物理地址；GRUB 和 QEMU 实际都会填 | 新 | 已核对 |
 | x86 BSP 启动在 32 位、未开分页时 `jmp halt`，而 `halt` 链接在高半区 `0xffffffff80000000` 之上 | `arch/x86/boot/bsp_boot.S:119`，`arch/x86/boot/ld.template:18,98` | 地址回绕到物理 `0x80000000` 附近，跳到未定义的位置；只在引导魔数不符的出错路径上执行 | 新（复核时发现） | 已核对 |
 | EFI setup 用 `AnyPages` 分配 `boot_params`，头部还声明了 `XLF_CAN_BE_LOADED_ABOVE_4G`，而内核入口只恒等映射低 4 GiB 就解引用它 | `setup/src/x86/amd64_efi/efi.rs:49`，`header.S:54-56`，`arch/x86/boot/bsp_boot.S:193-230`，`arch/x86/boot/linux_boot/mod.rs:225` | 固件把它分配到 4 GiB 以上时，在没有 IDT 的情况下缺页，三重故障；是否触发取决于固件 | 新（复核时由假设改判） | 已核对代码 |
+| x86 `trap.S` 的 `trap_handler_table` 前没有对齐指令，Rust 一侧声明为 `static [usize; 256]` 并取引用 | `arch/x86/trap/trap.S:48-55`，`arch/x86/trap/idt.rs:21-22,43` | `.rodata` 对齐为 1（用固定 rustc 编译确认），可能不对齐，按 `undefined.extern-static` 是 UB；x86 允许非对齐访问，实际不出错 | 新（对照 Reference 时发现） | 已核对代码 |
 | bzImage 跳进内核的 `asm!` 先写 `rsi`/`esi` 再读输入操作数 | `amd64_efi/mod.rs:20`，`legacy_i386/mod.rs:49` | 寄存器分配不巧时跳错地址 | 附录 A | |
 | bzImage 头部长度字段多 1 | `libs/linux-bzimage/setup/src/x86/header.S:28` | 基本无害 | 附录 A | |
 | LoongArch 内核态陷入帧 280 字节，调用 Rust 时栈不按 16 字节对齐 | `arch/loongarch/trap/trap.S:28` | 违反 psABI | 附录 A | |
@@ -180,8 +182,8 @@ TLB（附录 A 已记录）。
 
 21 条，分布在 19 处。主要是：LoongArch 没有形式化模型，`invtlb` 的访存顺序、
 重填处理程序遇到大页的行为、入口时 PC 是否为物理地址都查不到明确规定；Arm 读
-`ICC_IAR1_EL1` 之后要不要 `dsb`、写 `ICC_EOIR1_EL1` 之后要不要 `isb`；x86 fast-string 模式下 `rep movsb` 缺页时计数之后的字节
-是否可能已经写入。
+`ICC_IAR1_EL1` 之后要不要 `dsb`、写 `ICC_EOIR1_EL1` 之后要不要 `isb`；x86
+fast-string 模式下 `rep movsb` 缺页时，计数之后的字节是否可能已经写入。
 
 ## 复核
 
