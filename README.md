@@ -14,6 +14,7 @@
 | [路线对比](docs/routes.md) | Verus、Kani、Aeneas、MachCSL 的实测，五个函数的公共基准，结论与建议 |
 | [unsafe-Verus](docs/unsafe-verus.md) | OSTD 的 unsafe 构造盘点、Verus 对每种构造的支持、vostd 实际验证了多少 unsafe 代码 |
 | [Anneal 报告](docs/anneal.md) | 在 MIR 层用 Anneal 验证 OSTD 的困难：51 个捕获探针、五个完整证明 |
+| [汇编的规约](docs/asm-spec.md) | 能否为 OSTD 的全部汇编写出规约：按规约所需概念分类，哪些需要 Iris，有哪些原则上的障碍 |
 | [附录 A：内联汇编](docs/inline-asm.md) | OSTD 全部 `asm!` 和 `global_asm!` 的审查 |
 | [附录 B：Verus 与 vostd](docs/verus-ostd.md) | vostd 的 224 条未证明假设、顶层定理“用户程序破坏不了内核”、`page_keeper` 补证明 |
 | [MachCSL 调研](docs/machcsl.md) | MachCSL 论文的方法、成本，以及对 OSTD 的适用性 |
@@ -36,7 +37,7 @@ verusLens 没有公开资料，没有评估。
 
 | 目录 | 内容 |
 | --- | --- |
-| `routes/` | Verus、Kani、Aeneas、MachCSL 的实验文件 |
+| `routes/` | Verus、Kani、Aeneas、MachCSL、unsafe-Verus 和汇编盘点的实验文件 |
 | `probes/`、`proofs/` | Anneal 的捕获探针和五个证明 |
 | `asm/` | 内联汇编实验 |
 | `theorem/`、`patches/`、`vostd/` | 附录 B 的顶层定理、vostd 补丁和假设盘点 |

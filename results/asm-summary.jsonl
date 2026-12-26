@@ -1,0 +1,33 @@
+{"class": "data", "concept": "boot-header", "sites": 5, "insns": 51, "arch": {"x86": 5}}
+{"class": "device", "concept": "fpu", "sites": 6, "insns": 425, "arch": {"arm": 1, "loongarch": 3, "riscv": 1, "x86": 1}}
+{"class": "device", "concept": "interrupt-controller", "sites": 4, "insns": 19, "arch": {"arm": 4}}
+{"class": "device", "concept": "mmio", "sites": 8, "insns": 8, "arch": {"x86": 8}}
+{"class": "device", "concept": "timer", "sites": 5, "insns": 10, "arch": {"arm": 4, "riscv": 1}}
+{"class": "device", "concept": "vmx", "sites": 10, "insns": 17, "arch": {"x86": 10}}
+{"class": "higher", "concept": "address-space", "sites": 1, "insns": 3, "arch": {"arm": 1}}
+{"class": "higher", "concept": "boot", "sites": 10, "insns": 566, "arch": {"x86": 6, "arm": 1, "loongarch": 1, "riscv": 2}}
+{"class": "higher", "concept": "cpu-local", "sites": 5, "insns": 5, "arch": {"arm": 1, "loongarch": 1, "riscv": 1, "x86": 2}}
+{"class": "higher", "concept": "fallible-user-access", "sites": 12, "insns": 87, "arch": {"arm": 4, "riscv": 4, "x86": 4}}
+{"class": "higher", "concept": "interrupt-enable", "sites": 5, "insns": 6, "arch": {"arm": 4, "x86": 1}}
+{"class": "higher", "concept": "task-switch", "sites": 4, "insns": 95, "arch": {"arm": 1, "loongarch": 1, "riscv": 1, "x86": 1}}
+{"class": "higher", "concept": "trap-vector", "sites": 3, "insns": 3, "arch": {"arm": 1, "riscv": 2}}
+{"class": "higher", "concept": "user-or-vm-entry", "sites": 7, "insns": 525, "arch": {"arm": 1, "loongarch": 1, "riscv": 1, "x86": 4}}
+{"class": "memmodel", "concept": "dma-cache", "sites": 4, "insns": 4, "arch": {"arm": 2, "riscv": 2}}
+{"class": "memmodel", "concept": "tlb", "sites": 9, "insns": 19, "arch": {"arm": 6, "loongarch": 3}}
+{"class": "value", "concept": "cache-geometry", "sites": 1, "insns": 1, "arch": {"arm": 1}}
+{"class": "value", "concept": "halt", "sites": 1, "insns": 1, "arch": {"x86": 1}}
+{"class": "value", "concept": "id-or-counter", "sites": 5, "insns": 5, "arch": {"arm": 4, "riscv": 1}}
+{"class": "value", "concept": "interrupt-state-read", "sites": 1, "insns": 1, "arch": {"arm": 1}}
+{"class": "value", "concept": "trap-info", "sites": 2, "insns": 2, "arch": {"arm": 2}}
+{"class": "device", "concept": "fpu", "dep_ops": 4}
+{"class": "device", "concept": "interrupt-controller", "dep_ops": 6}
+{"class": "device", "concept": "memory-attrs-or-mode", "dep_ops": 6}
+{"class": "higher", "concept": "address-space", "dep_ops": 4}
+{"class": "higher", "concept": "cpu-local", "dep_ops": 7}
+{"class": "higher", "concept": "interrupt-enable", "dep_ops": 9}
+{"class": "higher", "concept": "trap-vector", "dep_ops": 9}
+{"class": "higher", "concept": "vm-entry-tdx", "dep_ops": 9}
+{"class": "memmodel", "concept": "tlb", "dep_ops": 4}
+{"class": "value", "concept": "halt", "dep_ops": 4}
+{"class": "value", "concept": "id-or-counter", "dep_ops": 21}
+{"class": "value", "concept": "trap-info", "dep_ops": 9}

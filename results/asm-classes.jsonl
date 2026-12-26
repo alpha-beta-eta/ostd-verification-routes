@@ -1,0 +1,232 @@
+{"kind": "dep_call", "file": "libs/linux-bzimage/setup/src/x86/amd64_efi/efi.rs", "line": 419, "fn": "parse_memory_type", "what": "tdx_guest::is_tdx_guest_early", "class": "value", "concept": "id-or-counter"}
+{"kind": "asm", "file": "libs/linux-bzimage/setup/src/x86/amd64_efi/mod.rs", "line": 13, "fn": "", "what": "setup.S", "class": "higher", "concept": "boot"}
+{"kind": "asm", "file": "libs/linux-bzimage/setup/src/x86/amd64_efi/mod.rs", "line": 19, "fn": "call_aster_entrypoint", "what": "mov rsi, {1}", "class": "higher", "concept": "boot"}
+{"kind": "dep_call", "file": "libs/linux-bzimage/setup/src/x86/amd64_efi/unaccepted_memory.rs", "line": 33, "fn": "prepare_unaccepted_memory", "what": "tdx_guest::is_tdx_guest_early", "class": "value", "concept": "id-or-counter"}
+{"kind": "asm", "file": "libs/linux-bzimage/setup/src/x86/legacy_i386/mod.rs", "line": 10, "fn": "", "what": "setup.S", "class": "higher", "concept": "boot"}
+{"kind": "asm", "file": "libs/linux-bzimage/setup/src/x86/legacy_i386/mod.rs", "line": 48, "fn": "call_aster_entrypoint", "what": "mov esi, {1}", "class": "higher", "concept": "boot"}
+{"kind": "asm", "file": "libs/linux-bzimage/setup/src/x86/legacy_i386/mod.rs", "line": 65, "fn": "panic", "what": "hlt", "class": "value", "concept": "halt"}
+{"kind": "asm", "file": "libs/linux-bzimage/setup/src/x86/mod.rs", "line": 25, "fn": "", "what": "header.S", "class": "data", "concept": "boot-header"}
+{"kind": "asm", "file": "libs/linux-bzimage/setup/src/x86/mod.rs", "line": 42, "fn": "", "what": "PAYLOAD_FILE", "class": "data", "concept": "boot-header"}
+{"kind": "asm", "file": "src/arch/arm/boot/mod.rs", "line": 20, "fn": "", "what": "bsp_boot.S", "class": "higher", "concept": "boot"}
+{"kind": "asm", "file": "src/arch/arm/cpu/context.rs", "line": 142, "fn": "new", "what": "mrs {}, esr_el1", "class": "value", "concept": "trap-info"}
+{"kind": "asm", "file": "src/arch/arm/cpu/context.rs", "line": 147, "fn": "new::fault_address", "what": "mrs {}, far_el1", "class": "value", "concept": "trap-info"}
+{"kind": "asm", "file": "src/arch/arm/cpu/context.rs", "line": 431, "fn": "", "what": "fpu.S", "class": "device", "concept": "fpu"}
+{"kind": "asm", "file": "src/arch/arm/cpu/local.rs", "line": 11, "fn": "get_base", "what": "mrs {base}, tpidr_el1", "class": "higher", "concept": "cpu-local"}
+{"kind": "asm", "file": "src/arch/arm/irq/chip/gicv3.rs", "line": 187, "fn": "init_cpu_interfaces", "what": "mrs {tmp}, icc_sre_el1", "class": "device", "concept": "interrupt-controller"}
+{"kind": "asm", "file": "src/arch/arm/irq/chip/gicv3.rs", "line": 294, "fn": "read_affinity", "what": "mrs {mpidr}, mpidr_el1", "class": "value", "concept": "id-or-counter"}
+{"kind": "asm", "file": "src/arch/arm/irq/chip/gicv3.rs", "line": 326, "fn": "claim_interrupt", "what": "mrs {}, icc_iar1_el1", "class": "device", "concept": "interrupt-controller"}
+{"kind": "asm", "file": "src/arch/arm/irq/chip/gicv3.rs", "line": 339, "fn": "claim_interrupt", "what": "msr icc_eoir1_el1, {}", "class": "device", "concept": "interrupt-controller"}
+{"kind": "asm", "file": "src/arch/arm/irq/chip/gicv3.rs", "line": 359, "fn": "complete_interrupt", "what": "msr icc_eoir1_el1, {}", "class": "device", "concept": "interrupt-controller"}
+{"kind": "asm", "file": "src/arch/arm/irq/ops.rs", "line": 11, "fn": "enable_local", "what": "msr daifclr, 0b0010", "class": "higher", "concept": "interrupt-enable"}
+{"kind": "asm", "file": "src/arch/arm/irq/ops.rs", "line": 31, "fn": "enable_local_and_halt", "what": "wfi", "class": "higher", "concept": "interrupt-enable"}
+{"kind": "asm", "file": "src/arch/arm/irq/ops.rs", "line": 38, "fn": "disable_local", "what": "msr daifset, 0b0010", "class": "higher", "concept": "interrupt-enable"}
+{"kind": "asm", "file": "src/arch/arm/irq/ops.rs", "line": 46, "fn": "disable_local_and_halt", "what": "wfi", "class": "higher", "concept": "interrupt-enable"}
+{"kind": "asm", "file": "src/arch/arm/irq/ops.rs", "line": 56, "fn": "is_local_enabled", "what": "mrs {}, daif", "class": "value", "concept": "interrupt-state-read"}
+{"kind": "asm", "file": "src/arch/arm/mm/mod.rs", "line": 79, "fn": "tlb_flush_addr", "what": "dsb nshst", "class": "memmodel", "concept": "tlb"}
+{"kind": "asm", "file": "src/arch/arm/mm/mod.rs", "line": 92, "fn": "tlb_flush_addr_range", "what": "dsb nshst", "class": "memmodel", "concept": "tlb"}
+{"kind": "asm", "file": "src/arch/arm/mm/mod.rs", "line": 94, "fn": "tlb_flush_addr_range", "what": "tlbi vaae1, {vpn}", "class": "memmodel", "concept": "tlb"}
+{"kind": "asm", "file": "src/arch/arm/mm/mod.rs", "line": 96, "fn": "tlb_flush_addr_range", "what": "dsb nsh", "class": "memmodel", "concept": "tlb"}
+{"kind": "asm", "file": "src/arch/arm/mm/mod.rs", "line": 110, "fn": "tlb_flush_all_excluding_global", "what": "dsb nshst", "class": "memmodel", "concept": "tlb"}
+{"kind": "asm", "file": "src/arch/arm/mm/mod.rs", "line": 116, "fn": "tlb_flush_all_including_global", "what": "dsb nshst", "class": "memmodel", "concept": "tlb"}
+{"kind": "asm", "file": "src/arch/arm/mm/mod.rs", "line": 139, "fn": "sync_dma_range", "what": "mrs {}, ctr_el0", "class": "value", "concept": "cache-geometry"}
+{"kind": "asm", "file": "src/arch/arm/mm/mod.rs", "line": 160, "fn": "sync_dma_range", "what": "dc ivac, {}", "class": "memmodel", "concept": "dma-cache"}
+{"kind": "asm", "file": "src/arch/arm/mm/mod.rs", "line": 162, "fn": "sync_dma_range", "what": "dc cvac, {}", "class": "memmodel", "concept": "dma-cache"}
+{"kind": "asm", "file": "src/arch/arm/mm/mod.rs", "line": 180, "fn": "activate_page_table", "what": "msr ttbr0_el1, {ttbr}", "class": "higher", "concept": "address-space"}
+{"kind": "asm", "file": "src/arch/arm/mm/mod.rs", "line": 196, "fn": "current_page_table_paddr", "what": "mrs {ttbr}, ttbr0_el1", "class": "value", "concept": "id-or-counter"}
+{"kind": "asm", "file": "src/arch/arm/mm/util.rs", "line": 3, "fn": "", "what": "memcpy_fallible.S", "class": "higher", "concept": "fallible-user-access"}
+{"kind": "asm", "file": "src/arch/arm/mm/util.rs", "line": 4, "fn": "", "what": "memset_fallible.S", "class": "higher", "concept": "fallible-user-access"}
+{"kind": "asm", "file": "src/arch/arm/mm/util.rs", "line": 6, "fn": "", "what": "atomic_load_fallible.S", "class": "higher", "concept": "fallible-user-access"}
+{"kind": "asm", "file": "src/arch/arm/mm/util.rs", "line": 7, "fn": "", "what": "atomic_cmpxchg_fallible.S", "class": "higher", "concept": "fallible-user-access"}
+{"kind": "asm", "file": "src/arch/arm/mod.rs", "line": 76, "fn": "tsc_freq", "what": "mrs {}, cntfrq_el0", "class": "value", "concept": "id-or-counter"}
+{"kind": "asm", "file": "src/arch/arm/mod.rs", "line": 86, "fn": "read_tsc", "what": "mrs {}, cntvct_el0", "class": "value", "concept": "id-or-counter"}
+{"kind": "asm", "file": "src/arch/arm/mod.rs", "line": 107, "fn": "enable_cpu_features", "what": "mov {tmp}, #(3 << 20)", "class": "device", "concept": "timer"}
+{"kind": "asm", "file": "src/arch/arm/mod.rs", "line": 121, "fn": "enable_cpu_features", "what": "mov {tmp}, #(1 << 1)", "class": "device", "concept": "timer"}
+{"kind": "asm", "file": "src/arch/arm/task/mod.rs", "line": 7, "fn": "", "what": "switch.S", "class": "higher", "concept": "task-switch"}
+{"kind": "asm", "file": "src/arch/arm/timer/mod.rs", "line": 106, "fn": "init_impl", "what": "mov {tmp}, #1", "class": "device", "concept": "timer"}
+{"kind": "asm", "file": "src/arch/arm/timer/mod.rs", "line": 137, "fn": "set_next_timer", "what": "msr cntv_cval_el0, {new_val}", "class": "device", "concept": "timer"}
+{"kind": "asm", "file": "src/arch/arm/trap/trap.rs", "line": 42, "fn": "", "what": "trap.S", "class": "higher", "concept": "user-or-vm-entry"}
+{"kind": "asm", "file": "src/arch/arm/trap/trap.rs", "line": 59, "fn": "init_on_cpu", "what": "msr vbar_el1, {}", "class": "higher", "concept": "trap-vector"}
+{"kind": "asm", "file": "src/arch/loongarch/boot/mod.rs", "line": 22, "fn": "", "what": "bsp_boot.S", "class": "higher", "concept": "boot"}
+{"kind": "dep_call", "file": "src/arch/loongarch/boot/mod.rs", "line": 131, "fn": "check_cpu_config", "what": "loongArch64::cpu::get_palen", "class": "value", "concept": "id-or-counter"}
+{"kind": "dep_call", "file": "src/arch/loongarch/boot/mod.rs", "line": 132, "fn": "check_cpu_config", "what": "loongArch64::cpu::get_valen", "class": "value", "concept": "id-or-counter"}
+{"kind": "dep_call", "file": "src/arch/loongarch/boot/mod.rs", "line": 133, "fn": "check_cpu_config", "what": "loongArch64::cpu::get_support_iocsr", "class": "value", "concept": "id-or-counter"}
+{"kind": "dep_call", "file": "src/arch/loongarch/cpu/context.rs", "line": 198, "fn": "handle_trap", "what": "loongArch64::register::estat::read", "class": "value", "concept": "trap-info"}
+{"kind": "dep_call", "file": "src/arch/loongarch/cpu/context.rs", "line": 199, "fn": "handle_trap", "what": "loongArch64::register::badv::read", "class": "value", "concept": "trap-info"}
+{"kind": "dep_call", "file": "src/arch/loongarch/cpu/context.rs", "line": 200, "fn": "handle_trap", "what": "loongArch64::register::badi::read", "class": "value", "concept": "trap-info"}
+{"kind": "dep_call", "file": "src/arch/loongarch/cpu/context.rs", "line": 201, "fn": "handle_trap", "what": "loongArch64::register::era::read", "class": "value", "concept": "trap-info"}
+{"kind": "asm", "file": "src/arch/loongarch/cpu/context.rs", "line": 244, "fn": "handle_trap", "what": "movfcsr2gr {}, $fcsr0", "class": "device", "concept": "fpu"}
+{"kind": "asm", "file": "src/arch/loongarch/cpu/context.rs", "line": 254, "fn": "handle_trap", "what": "movgr2fcsr $fcsr0, {}", "class": "device", "concept": "fpu"}
+{"kind": "dep_call", "file": "src/arch/loongarch/cpu/context.rs", "line": 406, "fn": "supported_fpu_units", "what": "loongArch64::cpu::CPUCFG::read", "class": "value", "concept": "id-or-counter"}
+{"kind": "asm", "file": "src/arch/loongarch/cpu/context.rs", "line": 490, "fn": "", "what": "fpu.S", "class": "device", "concept": "fpu"}
+{"kind": "asm", "file": "src/arch/loongarch/cpu/local.rs", "line": 9, "fn": "get_base", "what": "move {gp}, $r21", "class": "higher", "concept": "cpu-local"}
+{"kind": "dep_use", "file": "src/arch/loongarch/irq/chip/eiointc.rs", "line": 3, "fn": "", "what": "loongArch64::iocsr::iocsr_read_d", "class": "device", "concept": "interrupt-controller"}
+{"kind": "dep_use", "file": "src/arch/loongarch/irq/chip/eiointc.rs", "line": 3, "fn": "", "what": "loongArch64::iocsr::iocsr_write_b", "class": "device", "concept": "interrupt-controller"}
+{"kind": "dep_use", "file": "src/arch/loongarch/irq/chip/eiointc.rs", "line": 3, "fn": "", "what": "loongArch64::iocsr::iocsr_write_d", "class": "device", "concept": "interrupt-controller"}
+{"kind": "dep_use", "file": "src/arch/loongarch/irq/chip/eiointc.rs", "line": 3, "fn": "", "what": "loongArch64::iocsr::iocsr_write_h", "class": "device", "concept": "interrupt-controller"}
+{"kind": "dep_call", "file": "src/arch/loongarch/irq/chip/mod.rs", "line": 16, "fn": "init", "what": "loongArch64::register::ecfg::set_lie", "class": "higher", "concept": "interrupt-enable"}
+{"kind": "dep_call", "file": "src/arch/loongarch/irq/mod.rs", "line": 46, "fn": "ack", "what": "loongArch64::register::ticlr::clear_timer_interrupt", "class": "device", "concept": "interrupt-controller"}
+{"kind": "dep_call", "file": "src/arch/loongarch/irq/ops.rs", "line": 8, "fn": "enable_local", "what": "loongArch64::register::crmd::set_ie", "class": "higher", "concept": "interrupt-enable"}
+{"kind": "dep_call", "file": "src/arch/loongarch/irq/ops.rs", "line": 20, "fn": "enable_local_and_halt", "what": "loongArch64::register::crmd::set_ie", "class": "higher", "concept": "interrupt-enable"}
+{"kind": "dep_call", "file": "src/arch/loongarch/irq/ops.rs", "line": 28, "fn": "disable_local", "what": "loongArch64::register::crmd::set_ie", "class": "higher", "concept": "interrupt-enable"}
+{"kind": "dep_call", "file": "src/arch/loongarch/irq/ops.rs", "line": 33, "fn": "disable_local_and_halt", "what": "loongArch64::register::crmd::set_ie", "class": "higher", "concept": "interrupt-enable"}
+{"kind": "dep_call", "file": "src/arch/loongarch/irq/ops.rs", "line": 35, "fn": "disable_local_and_halt", "what": "loongArch64::asm::idle", "class": "value", "concept": "halt"}
+{"kind": "dep_call", "file": "src/arch/loongarch/irq/ops.rs", "line": 40, "fn": "is_local_enabled", "what": "loongArch64::register::crmd::read", "class": "value", "concept": "trap-info"}
+{"kind": "asm", "file": "src/arch/loongarch/mm/mod.rs", "line": 96, "fn": "tlb_flush_addr", "what": "invtlb 0, $zero, {}", "class": "memmodel", "concept": "tlb"}
+{"kind": "asm", "file": "src/arch/loongarch/mm/mod.rs", "line": 111, "fn": "tlb_flush_all_excluding_global", "what": "invtlb 3, $zero, $zero", "class": "memmodel", "concept": "tlb"}
+{"kind": "asm", "file": "src/arch/loongarch/mm/mod.rs", "line": 116, "fn": "tlb_flush_all_including_global", "what": "invtlb 0, $zero, $zero", "class": "memmodel", "concept": "tlb"}
+{"kind": "dep_call", "file": "src/arch/loongarch/mm/mod.rs", "line": 142, "fn": "activate_page_table", "what": "loongArch64::register::pgdl::set_base", "class": "higher", "concept": "address-space"}
+{"kind": "dep_call", "file": "src/arch/loongarch/mm/mod.rs", "line": 143, "fn": "activate_page_table", "what": "loongArch64::register::pgdh::set_base", "class": "higher", "concept": "address-space"}
+{"kind": "dep_call", "file": "src/arch/loongarch/mm/mod.rs", "line": 150, "fn": "current_page_table_paddr", "what": "loongArch64::register::pgdl::read", "class": "value", "concept": "id-or-counter"}
+{"kind": "dep_call", "file": "src/arch/loongarch/mm/mod.rs", "line": 151, "fn": "current_page_table_paddr", "what": "loongArch64::register::pgdh::read", "class": "value", "concept": "id-or-counter"}
+{"kind": "dep_call", "file": "src/arch/loongarch/mod.rs", "line": 74, "fn": "tsc_freq", "what": "loongArch64::time::get_timer_freq", "class": "value", "concept": "id-or-counter"}
+{"kind": "dep_call", "file": "src/arch/loongarch/mod.rs", "line": 79, "fn": "read_tsc", "what": "loongArch64::time::Time::read", "class": "value", "concept": "id-or-counter"}
+{"kind": "asm", "file": "src/arch/loongarch/task/mod.rs", "line": 7, "fn": "", "what": "switch.S", "class": "higher", "concept": "task-switch"}
+{"kind": "dep_call", "file": "src/arch/loongarch/trap/mod.rs", "line": 61, "fn": "trap_handler", "what": "loongArch64::register::badi::read", "class": "value", "concept": "trap-info"}
+{"kind": "dep_call", "file": "src/arch/loongarch/trap/mod.rs", "line": 62, "fn": "trap_handler", "what": "loongArch64::register::badv::read", "class": "value", "concept": "trap-info"}
+{"kind": "dep_call", "file": "src/arch/loongarch/trap/mod.rs", "line": 63, "fn": "trap_handler", "what": "loongArch64::register::era::read", "class": "value", "concept": "trap-info"}
+{"kind": "asm", "file": "src/arch/loongarch/trap/trap.rs", "line": 7, "fn": "", "what": "trap.S", "class": "higher", "concept": "user-or-vm-entry"}
+{"kind": "dep_call", "file": "src/arch/loongarch/trap/trap.rs", "line": 18, "fn": "init_on_cpu", "what": "loongArch64::register::ecfg::set_vs", "class": "higher", "concept": "trap-vector"}
+{"kind": "dep_call", "file": "src/arch/loongarch/trap/trap.rs", "line": 20, "fn": "init_on_cpu", "what": "loongArch64::register::eentry::set_eentry", "class": "higher", "concept": "trap-vector"}
+{"kind": "asm", "file": "src/arch/riscv/boot/mod.rs", "line": 21, "fn": "", "what": "bsp_boot.S", "class": "higher", "concept": "boot"}
+{"kind": "asm", "file": "src/arch/riscv/boot/smp.rs", "line": 16, "fn": "", "what": "ap_boot.S", "class": "higher", "concept": "boot"}
+{"kind": "dep_call", "file": "src/arch/riscv/cpu/context.rs", "line": 190, "fn": "handle_trap", "what": "riscv::register::scause::read", "class": "value", "concept": "trap-info"}
+{"kind": "dep_call", "file": "src/arch/riscv/cpu/context.rs", "line": 218, "fn": "handle_trap", "what": "riscv::register::stval::read", "class": "value", "concept": "trap-info"}
+{"kind": "asm", "file": "src/arch/riscv/cpu/context.rs", "line": 454, "fn": "", "what": "fpu.S", "class": "device", "concept": "fpu"}
+{"kind": "asm", "file": "src/arch/riscv/cpu/local.rs", "line": 9, "fn": "get_base", "what": "mv {gp}, gp", "class": "higher", "concept": "cpu-local"}
+{"kind": "dep_call", "file": "src/arch/riscv/irq/chip/mod.rs", "line": 48, "fn": "init_on_bsp", "what": "riscv::register::sie::set_sext", "class": "higher", "concept": "interrupt-enable"}
+{"kind": "dep_call", "file": "src/arch/riscv/irq/chip/mod.rs", "line": 62, "fn": "init_on_ap", "what": "riscv::register::sie::set_sext", "class": "higher", "concept": "interrupt-enable"}
+{"kind": "dep_call", "file": "src/arch/riscv/irq/ipi.rs", "line": 37, "fn": "init_on_bsp", "what": "riscv::register::sie::set_ssoft", "class": "higher", "concept": "interrupt-enable"}
+{"kind": "dep_call", "file": "src/arch/riscv/irq/ipi.rs", "line": 49, "fn": "init_on_ap", "what": "riscv::register::sie::set_ssoft", "class": "higher", "concept": "interrupt-enable"}
+{"kind": "dep_call", "file": "src/arch/riscv/irq/mod.rs", "line": 63, "fn": "ack", "what": "riscv::register::sip::clear_ssoft", "class": "device", "concept": "interrupt-controller"}
+{"kind": "dep_call", "file": "src/arch/riscv/irq/ops.rs", "line": 9, "fn": "enable_local", "what": "riscv::interrupt::enable", "class": "higher", "concept": "interrupt-enable"}
+{"kind": "dep_call", "file": "src/arch/riscv/irq/ops.rs", "line": 27, "fn": "enable_local_and_halt", "what": "riscv::asm::wfi", "class": "value", "concept": "halt"}
+{"kind": "dep_call", "file": "src/arch/riscv/irq/ops.rs", "line": 29, "fn": "enable_local_and_halt", "what": "riscv::interrupt::enable", "class": "higher", "concept": "interrupt-enable"}
+{"kind": "dep_call", "file": "src/arch/riscv/irq/ops.rs", "line": 33, "fn": "disable_local", "what": "riscv::interrupt::disable", "class": "higher", "concept": "interrupt-enable"}
+{"kind": "dep_call", "file": "src/arch/riscv/irq/ops.rs", "line": 38, "fn": "disable_local_and_halt", "what": "riscv::interrupt::disable", "class": "higher", "concept": "interrupt-enable"}
+{"kind": "dep_call", "file": "src/arch/riscv/irq/ops.rs", "line": 40, "fn": "disable_local_and_halt", "what": "riscv::asm::wfi", "class": "value", "concept": "halt"}
+{"kind": "dep_call", "file": "src/arch/riscv/irq/ops.rs", "line": 45, "fn": "is_local_enabled", "what": "riscv::register::sstatus::read", "class": "value", "concept": "trap-info"}
+{"kind": "dep_call", "file": "src/arch/riscv/mm/mod.rs", "line": 91, "fn": "tlb_flush_addr", "what": "core::arch::riscv64::sfence_vma_vaddr", "class": "memmodel", "concept": "tlb"}
+{"kind": "dep_call", "file": "src/arch/riscv/mm/mod.rs", "line": 104, "fn": "tlb_flush_all_excluding_global", "what": "core::arch::riscv64::sfence_vma_asid", "class": "memmodel", "concept": "tlb"}
+{"kind": "dep_call", "file": "src/arch/riscv/mm/mod.rs", "line": 109, "fn": "tlb_flush_all_including_global", "what": "core::arch::riscv64::sfence_vma_all", "class": "memmodel", "concept": "tlb"}
+{"kind": "asm", "file": "src/arch/riscv/mm/mod.rs", "line": 152, "fn": "sync_dma_range", "what": "cbo.inval ({})", "class": "memmodel", "concept": "dma-cache"}
+{"kind": "asm", "file": "src/arch/riscv/mm/mod.rs", "line": 154, "fn": "sync_dma_range", "what": "cbo.clean ({})", "class": "memmodel", "concept": "dma-cache"}
+{"kind": "dep_call", "file": "src/arch/riscv/mm/mod.rs", "line": 176, "fn": "activate_page_table", "what": "riscv::register::satp::set", "class": "higher", "concept": "address-space"}
+{"kind": "dep_call", "file": "src/arch/riscv/mm/mod.rs", "line": 185, "fn": "current_page_table_paddr", "what": "riscv::register::satp::read", "class": "value", "concept": "id-or-counter"}
+{"kind": "asm", "file": "src/arch/riscv/mm/util.rs", "line": 5, "fn": "", "what": "memcpy_fallible.S", "class": "higher", "concept": "fallible-user-access"}
+{"kind": "asm", "file": "src/arch/riscv/mm/util.rs", "line": 6, "fn": "", "what": "memset_fallible.S", "class": "higher", "concept": "fallible-user-access"}
+{"kind": "asm", "file": "src/arch/riscv/mm/util.rs", "line": 8, "fn": "", "what": "atomic_load_fallible.S", "class": "higher", "concept": "fallible-user-access"}
+{"kind": "asm", "file": "src/arch/riscv/mm/util.rs", "line": 9, "fn": "", "what": "atomic_cmpxchg_fallible.S", "class": "higher", "concept": "fallible-user-access"}
+{"kind": "dep_call", "file": "src/arch/riscv/mod.rs", "line": 99, "fn": "read_tsc", "what": "riscv::register::time::read64", "class": "value", "concept": "id-or-counter"}
+{"kind": "asm", "file": "src/arch/riscv/mod.rs", "line": 143, "fn": "read_random", "what": "csrrw {0}, seed, zero", "class": "value", "concept": "id-or-counter"}
+{"kind": "asm", "file": "src/arch/riscv/task/mod.rs", "line": 7, "fn": "", "what": "switch.S", "class": "higher", "concept": "task-switch"}
+{"kind": "dep_call", "file": "src/arch/riscv/timer/mod.rs", "line": 90, "fn": "init_current_hart", "what": "riscv::register::sie::set_stimer", "class": "higher", "concept": "interrupt-enable"}
+{"kind": "asm", "file": "src/arch/riscv/timer/mod.rs", "line": 121, "fn": "set_next_timer_sstc", "what": "csrrw {}, stimecmp, {}", "class": "device", "concept": "timer"}
+{"kind": "dep_call", "file": "src/arch/riscv/timer/mod.rs", "line": 130, "fn": "get_next_when", "what": "riscv::register::time::read64", "class": "value", "concept": "id-or-counter"}
+{"kind": "dep_call", "file": "src/arch/riscv/trap/mod.rs", "line": 55, "fn": "trap_handler", "what": "riscv::register::scause::read", "class": "value", "concept": "trap-info"}
+{"kind": "dep_call", "file": "src/arch/riscv/trap/mod.rs", "line": 69, "fn": "trap_handler", "what": "riscv::register::stval::read", "class": "value", "concept": "trap-info"}
+{"kind": "asm", "file": "src/arch/riscv/trap/trap.rs", "line": 37, "fn": "", "what": "trap.S", "class": "higher", "concept": "user-or-vm-entry"}
+{"kind": "asm", "file": "src/arch/riscv/trap/trap.rs", "line": 60, "fn": "init_on_cpu", "what": "csrw sscratch, zero", "class": "higher", "concept": "trap-vector"}
+{"kind": "asm", "file": "src/arch/riscv/trap/trap.rs", "line": 62, "fn": "init_on_cpu", "what": "csrw stvec, {}", "class": "higher", "concept": "trap-vector"}
+{"kind": "dep_call", "file": "src/arch/riscv/vm/exit.rs", "line": 21, "fn": "exit_info", "what": "riscv::register::scause::read", "class": "value", "concept": "trap-info"}
+{"kind": "dep_call", "file": "src/arch/riscv/vm/exit.rs", "line": 22, "fn": "exit_info", "what": "riscv::register::stval::read", "class": "value", "concept": "trap-info"}
+{"kind": "asm", "file": "src/arch/x86/boot/mod.rs", "line": 41, "fn": "", "what": "bsp_boot.S", "class": "higher", "concept": "boot"}
+{"kind": "asm", "file": "src/arch/x86/boot/mod.rs", "line": 47, "fn": "", "what": "ap_boot.S", "class": "higher", "concept": "boot"}
+{"kind": "asm", "file": "src/arch/x86/boot/multiboot/mod.rs", "line": 17, "fn": "", "what": "header.S", "class": "data", "concept": "boot-header"}
+{"kind": "asm", "file": "src/arch/x86/boot/multiboot2/mod.rs", "line": 16, "fn": "", "what": "header.S", "class": "data", "concept": "boot-header"}
+{"kind": "asm", "file": "src/arch/x86/boot/pvh/mod.rs", "line": 30, "fn": "", "what": "note.S", "class": "data", "concept": "boot-header"}
+{"kind": "dep_use", "file": "src/arch/x86/cpu/context/mod.rs", "line": 6, "fn": "", "what": "core::arch::x86_64::_fxrstor64", "class": "device", "concept": "fpu"}
+{"kind": "dep_use", "file": "src/arch/x86/cpu/context/mod.rs", "line": 6, "fn": "", "what": "core::arch::x86_64::_fxsave64", "class": "device", "concept": "fpu"}
+{"kind": "dep_use", "file": "src/arch/x86/cpu/context/mod.rs", "line": 6, "fn": "", "what": "core::arch::x86_64::_xrstor64", "class": "device", "concept": "fpu"}
+{"kind": "dep_use", "file": "src/arch/x86/cpu/context/mod.rs", "line": 6, "fn": "", "what": "core::arch::x86_64::_xsave64", "class": "device", "concept": "fpu"}
+{"kind": "dep_use", "file": "src/arch/x86/cpu/context/mod.rs", "line": 11, "fn": "", "what": "x86::bits64::segmentation::rdfsbase", "class": "higher", "concept": "cpu-local"}
+{"kind": "dep_use", "file": "src/arch/x86/cpu/context/mod.rs", "line": 11, "fn": "", "what": "x86::bits64::segmentation::rdgsbase", "class": "higher", "concept": "cpu-local"}
+{"kind": "dep_use", "file": "src/arch/x86/cpu/context/mod.rs", "line": 11, "fn": "", "what": "x86::bits64::segmentation::swapgs", "class": "higher", "concept": "cpu-local"}
+{"kind": "dep_use", "file": "src/arch/x86/cpu/context/mod.rs", "line": 11, "fn": "", "what": "x86::bits64::segmentation::wrfsbase", "class": "higher", "concept": "cpu-local"}
+{"kind": "dep_use", "file": "src/arch/x86/cpu/context/mod.rs", "line": 11, "fn": "", "what": "x86::bits64::segmentation::wrgsbase", "class": "higher", "concept": "cpu-local"}
+{"kind": "dep_use", "file": "src/arch/x86/cpu/context/mod.rs", "line": 14, "fn": "", "what": "x86_64::registers::rflags::RFlags", "class": "value", "concept": "id-or-counter"}
+{"kind": "dep_use", "file": "src/arch/x86/cpu/context/mod.rs", "line": 15, "fn": "", "what": "x86_64::registers::xcontrol::XCr0", "class": "device", "concept": "memory-attrs-or-mode"}
+{"kind": "dep_call", "file": "src/arch/x86/cpu/context/mod.rs", "line": 282, "fn": "new", "what": "x86_64::registers::control::Cr2::read_raw", "class": "value", "concept": "trap-info"}
+{"kind": "asm", "file": "src/arch/x86/cpu/context/mod.rs", "line": 820, "fn": "enable_essential_features", "what": "fninit", "class": "device", "concept": "fpu"}
+{"kind": "dep_use", "file": "src/arch/x86/cpu/context/tdx.rs", "line": 4, "fn": "", "what": "tdx_guest::handle_virtual_exception", "class": "higher", "concept": "vm-entry-tdx"}
+{"kind": "dep_use", "file": "src/arch/x86/cpu/context/tdx.rs", "line": 4, "fn": "", "what": "tdx_guest::tdcall", "class": "higher", "concept": "vm-entry-tdx"}
+{"kind": "dep_call", "file": "src/arch/x86/cpu/cpuid.rs", "line": 29, "fn": "cpuid::raw_cpuid", "what": "core::arch::x86_64::__cpuid_count", "class": "value", "concept": "id-or-counter"}
+{"kind": "dep_use", "file": "src/arch/x86/cpu/local.rs", "line": 5, "fn": "", "what": "x86_64::registers::segmentation::GS", "class": "higher", "concept": "cpu-local"}
+{"kind": "asm", "file": "src/arch/x86/cpu/local.rs", "line": 194, "fn": "load", "what": "mov {0}, gs:[{1}]", "class": "higher", "concept": "cpu-local"}
+{"kind": "asm", "file": "src/arch/x86/cpu/local.rs", "line": 211, "fn": "store", "what": "mov gs:[{0}], {1}", "class": "higher", "concept": "cpu-local"}
+{"kind": "asm", "file": "src/arch/x86/io/io_mem.rs", "line": 44, "fn": "read_once", "what": "mov {0:l}, [{1}]", "class": "device", "concept": "mmio"}
+{"kind": "asm", "file": "src/arch/x86/io/io_mem.rs", "line": 47, "fn": "read_once", "what": "mov {0:x}, [{1}]", "class": "device", "concept": "mmio"}
+{"kind": "asm", "file": "src/arch/x86/io/io_mem.rs", "line": 50, "fn": "read_once", "what": "mov {0:e}, [{1}]", "class": "device", "concept": "mmio"}
+{"kind": "asm", "file": "src/arch/x86/io/io_mem.rs", "line": 53, "fn": "read_once", "what": "mov {0}, [{1}]", "class": "device", "concept": "mmio"}
+{"kind": "asm", "file": "src/arch/x86/io/io_mem.rs", "line": 92, "fn": "write_once", "what": "mov [{0}], {1:l}", "class": "device", "concept": "mmio"}
+{"kind": "asm", "file": "src/arch/x86/io/io_mem.rs", "line": 95, "fn": "write_once", "what": "mov [{0}], {1:x}", "class": "device", "concept": "mmio"}
+{"kind": "asm", "file": "src/arch/x86/io/io_mem.rs", "line": 98, "fn": "write_once", "what": "mov [{0}], {1:e}", "class": "device", "concept": "mmio"}
+{"kind": "asm", "file": "src/arch/x86/io/io_mem.rs", "line": 101, "fn": "write_once", "what": "mov [{0}], {1}", "class": "device", "concept": "mmio"}
+{"kind": "dep_use", "file": "src/arch/x86/irq/ops.rs", "line": 5, "fn": "", "what": "x86_64::registers::rflags::RFlags", "class": "value", "concept": "id-or-counter"}
+{"kind": "dep_call", "file": "src/arch/x86/irq/ops.rs", "line": 10, "fn": "enable_local", "what": "x86_64::instructions::interrupts::enable", "class": "higher", "concept": "interrupt-enable"}
+{"kind": "dep_call", "file": "src/arch/x86/irq/ops.rs", "line": 14, "fn": "enable_local", "what": "x86_64::instructions::nop", "class": "value", "concept": "halt"}
+{"kind": "asm", "file": "src/arch/x86/irq/ops.rs", "line": 36, "fn": "enable_local_and_halt", "what": "sti", "class": "higher", "concept": "interrupt-enable"}
+{"kind": "dep_call", "file": "src/arch/x86/irq/ops.rs", "line": 41, "fn": "disable_local", "what": "x86_64::instructions::interrupts::disable", "class": "higher", "concept": "interrupt-enable"}
+{"kind": "dep_call", "file": "src/arch/x86/irq/ops.rs", "line": 46, "fn": "disable_local_and_halt", "what": "x86_64::instructions::interrupts::disable", "class": "higher", "concept": "interrupt-enable"}
+{"kind": "dep_call", "file": "src/arch/x86/irq/ops.rs", "line": 48, "fn": "disable_local_and_halt", "what": "x86_64::instructions::hlt", "class": "value", "concept": "halt"}
+{"kind": "dep_use", "file": "src/arch/x86/kernel/apic/x2apic.rs", "line": 6, "fn": "", "what": "x86::msr::rdmsr", "class": "value", "concept": "id-or-counter"}
+{"kind": "dep_use", "file": "src/arch/x86/kernel/apic/x2apic.rs", "line": 6, "fn": "", "what": "x86::msr::wrmsr", "class": "higher", "concept": "trap-vector"}
+{"kind": "dep_use", "file": "src/arch/x86/kernel/apic/xapic.rs", "line": 5, "fn": "", "what": "x86::msr::rdmsr", "class": "value", "concept": "id-or-counter"}
+{"kind": "dep_use", "file": "src/arch/x86/kernel/apic/xapic.rs", "line": 5, "fn": "", "what": "x86::msr::wrmsr", "class": "higher", "concept": "trap-vector"}
+{"kind": "dep_use", "file": "src/arch/x86/mm/mod.rs", "line": 10, "fn": "", "what": "x86_64::instructions::tlb", "class": "memmodel", "concept": "tlb"}
+{"kind": "dep_call", "file": "src/arch/x86/mm/mod.rs", "line": 106, "fn": "tlb_flush_all_including_global", "what": "x86_64::registers::control::Cr4::update", "class": "device", "concept": "memory-attrs-or-mode"}
+{"kind": "dep_call", "file": "src/arch/x86/mm/mod.rs", "line": 109, "fn": "tlb_flush_all_including_global", "what": "x86_64::registers::control::Cr4::update", "class": "device", "concept": "memory-attrs-or-mode"}
+{"kind": "dep_call", "file": "src/arch/x86/mm/mod.rs", "line": 142, "fn": "activate_page_table", "what": "x86_64::registers::control::Cr3::write", "class": "higher", "concept": "address-space"}
+{"kind": "dep_call", "file": "src/arch/x86/mm/mod.rs", "line": 146, "fn": "current_page_table_paddr", "what": "x86_64::registers::control::Cr3::read_raw", "class": "value", "concept": "id-or-counter"}
+{"kind": "dep_use", "file": "src/arch/x86/mm/pat.rs", "line": 3, "fn": "", "what": "x86::msr::wrmsr", "class": "higher", "concept": "trap-vector"}
+{"kind": "asm", "file": "src/arch/x86/mm/util.rs", "line": 3, "fn": "", "what": "memcpy_fallible.S", "class": "higher", "concept": "fallible-user-access"}
+{"kind": "asm", "file": "src/arch/x86/mm/util.rs", "line": 4, "fn": "", "what": "memset_fallible.S", "class": "higher", "concept": "fallible-user-access"}
+{"kind": "asm", "file": "src/arch/x86/mm/util.rs", "line": 6, "fn": "", "what": "atomic_load_fallible.S", "class": "higher", "concept": "fallible-user-access"}
+{"kind": "asm", "file": "src/arch/x86/mm/util.rs", "line": 7, "fn": "", "what": "atomic_cmpxchg_fallible.S", "class": "higher", "concept": "fallible-user-access"}
+{"kind": "dep_use", "file": "src/arch/x86/mod.rs", "line": 29, "fn": "init_cvm_guest", "what": "tdx_guest::disable_sept_ve", "class": "higher", "concept": "vm-entry-tdx"}
+{"kind": "dep_use", "file": "src/arch/x86/mod.rs", "line": 29, "fn": "init_cvm_guest", "what": "tdx_guest::init_tdx", "class": "higher", "concept": "vm-entry-tdx"}
+{"kind": "dep_use", "file": "src/arch/x86/mod.rs", "line": 29, "fn": "init_cvm_guest", "what": "tdx_guest::reduce_unnecessary_ve", "class": "higher", "concept": "vm-entry-tdx"}
+{"kind": "dep_use", "file": "src/arch/x86/mod.rs", "line": 30, "fn": "init_cvm_guest", "what": "tdx_guest::tdcall::write_td_metadata", "class": "higher", "concept": "vm-entry-tdx"}
+{"kind": "dep_use", "file": "src/arch/x86/mod.rs", "line": 31, "fn": "init_cvm_guest", "what": "tdx_guest::tdvmcall::report_fatal_error_simple", "class": "higher", "concept": "vm-entry-tdx"}
+{"kind": "dep_use", "file": "src/arch/x86/mod.rs", "line": 148, "fn": "read_tsc", "what": "core::arch::x86_64::_rdtsc", "class": "value", "concept": "id-or-counter"}
+{"kind": "dep_use", "file": "src/arch/x86/mod.rs", "line": 158, "fn": "read_random", "what": "core::arch::x86_64::_rdrand64_step", "class": "value", "concept": "id-or-counter"}
+{"kind": "dep_call", "file": "src/arch/x86/mod.rs", "line": 191, "fn": "enable_cpu_features", "what": "x86_64::registers::control::Cr0::read", "class": "value", "concept": "id-or-counter"}
+{"kind": "dep_call", "file": "src/arch/x86/mod.rs", "line": 197, "fn": "enable_cpu_features", "what": "x86_64::registers::control::Cr0::write", "class": "device", "concept": "memory-attrs-or-mode"}
+{"kind": "dep_call", "file": "src/arch/x86/mod.rs", "line": 199, "fn": "enable_cpu_features", "what": "x86_64::registers::control::Cr4::read", "class": "value", "concept": "id-or-counter"}
+{"kind": "dep_call", "file": "src/arch/x86/mod.rs", "line": 215, "fn": "enable_cpu_features", "what": "x86_64::registers::control::Cr4::write", "class": "device", "concept": "memory-attrs-or-mode"}
+{"kind": "dep_call", "file": "src/arch/x86/mod.rs", "line": 218, "fn": "enable_cpu_features", "what": "x86_64::registers::xcontrol::XCr0::read", "class": "device", "concept": "memory-attrs-or-mode"}
+{"kind": "dep_call", "file": "src/arch/x86/mod.rs", "line": 226, "fn": "enable_cpu_features", "what": "x86_64::registers::xcontrol::XCr0::write", "class": "device", "concept": "memory-attrs-or-mode"}
+{"kind": "asm", "file": "src/arch/x86/task/mod.rs", "line": 7, "fn": "", "what": "switch.S", "class": "higher", "concept": "task-switch"}
+{"kind": "dep_use", "file": "src/arch/x86/tdx_guest.rs", "line": 4, "fn": "", "what": "tdx_guest::shared_mask", "class": "value", "concept": "id-or-counter"}
+{"kind": "dep_use", "file": "src/arch/x86/tdx_guest.rs", "line": 5, "fn": "", "what": "tdx_guest::tdcall::accept_page", "class": "higher", "concept": "vm-entry-tdx"}
+{"kind": "dep_use", "file": "src/arch/x86/tdx_guest.rs", "line": 6, "fn": "", "what": "tdx_guest::tdvmcall::map_gpa", "class": "higher", "concept": "vm-entry-tdx"}
+{"kind": "dep_use", "file": "src/arch/x86/timer/apic.rs", "line": 42, "fn": "timer_callback", "what": "x86::msr::wrmsr", "class": "higher", "concept": "trap-vector"}
+{"kind": "dep_use", "file": "src/arch/x86/trap/gdt.rs", "line": 13, "fn": "", "what": "x86_64::instructions::tables::lgdt", "class": "higher", "concept": "trap-vector"}
+{"kind": "dep_use", "file": "src/arch/x86/trap/gdt.rs", "line": 13, "fn": "", "what": "x86_64::instructions::tables::load_tss", "class": "higher", "concept": "trap-vector"}
+{"kind": "dep_use", "file": "src/arch/x86/trap/gdt.rs", "line": 14, "fn": "", "what": "x86_64::registers::segmentation::CS", "class": "value", "concept": "id-or-counter"}
+{"kind": "dep_use", "file": "src/arch/x86/trap/idt.rs", "line": 10, "fn": "", "what": "x86_64::instructions::tables::lidt", "class": "higher", "concept": "trap-vector"}
+{"kind": "asm", "file": "src/arch/x86/trap/idt.rs", "line": 16, "fn": "", "what": "trap.S", "class": "higher", "concept": "user-or-vm-entry"}
+{"kind": "dep_use", "file": "src/arch/x86/trap/syscall.rs", "line": 91, "fn": "", "what": "x86_64::registers::model_specific::LStar", "class": "higher", "concept": "trap-vector"}
+{"kind": "dep_use", "file": "src/arch/x86/trap/syscall.rs", "line": 91, "fn": "", "what": "x86_64::registers::model_specific::SFMask", "class": "higher", "concept": "trap-vector"}
+{"kind": "dep_use", "file": "src/arch/x86/trap/syscall.rs", "line": 91, "fn": "", "what": "x86_64::registers::model_specific::Star", "class": "higher", "concept": "trap-vector"}
+{"kind": "dep_use", "file": "src/arch/x86/trap/syscall.rs", "line": 92, "fn": "", "what": "x86_64::registers::rflags::RFlags", "class": "value", "concept": "id-or-counter"}
+{"kind": "asm", "file": "src/arch/x86/trap/syscall.rs", "line": 220, "fn": "run_user_mode", "what": "lea rax, [rip + 2f]", "class": "higher", "concept": "user-or-vm-entry"}
+{"kind": "asm", "file": "src/arch/x86/trap/syscall.rs", "line": 276, "fn": "", "what": "syscall.S", "class": "higher", "concept": "user-or-vm-entry"}
+{"kind": "dep_use", "file": "src/arch/x86/vm/context.rs", "line": 3, "fn": "", "what": "x86::msr::wrmsr", "class": "higher", "concept": "trap-vector"}
+{"kind": "dep_use", "file": "src/arch/x86/vm/guest_mode.rs", "line": 7, "fn": "", "what": "x86_64::instructions::tables::lgdt", "class": "higher", "concept": "trap-vector"}
+{"kind": "dep_use", "file": "src/arch/x86/vm/vmcs.rs", "line": 183, "fn": "setup_fixed_host", "what": "x86_64::registers::segmentation::GS", "class": "higher", "concept": "cpu-local"}
+{"kind": "dep_use", "file": "src/arch/x86/vm/vmcs.rs", "line": 210, "fn": "sync_host", "what": "x86_64::registers::segmentation::FS", "class": "higher", "concept": "cpu-local"}
+{"kind": "asm", "file": "src/arch/x86/vm/vmx/context_switch.rs", "line": 34, "fn": "", "what": "context_switch.S", "class": "higher", "concept": "user-or-vm-entry"}
+{"kind": "asm", "file": "src/arch/x86/vm/vmx/instructions.rs", "line": 23, "fn": "vmxon", "what": "vmxon [{region}]", "class": "device", "concept": "vmx"}
+{"kind": "asm", "file": "src/arch/x86/vm/vmx/instructions.rs", "line": 49, "fn": "vmxoff", "what": "vmxoff", "class": "device", "concept": "vmx"}
+{"kind": "asm", "file": "src/arch/x86/vm/vmx/instructions.rs", "line": 76, "fn": "vmptrst", "what": "vmptrst [{current_vmcs_ptr}]", "class": "device", "concept": "vmx"}
+{"kind": "asm", "file": "src/arch/x86/vm/vmx/instructions.rs", "line": 97, "fn": "vmclear", "what": "vmclear [{region}]", "class": "device", "concept": "vmx"}
+{"kind": "asm", "file": "src/arch/x86/vm/vmx/instructions.rs", "line": 122, "fn": "vmptrld", "what": "vmptrld [{region}]", "class": "device", "concept": "vmx"}
+{"kind": "asm", "file": "src/arch/x86/vm/vmx/instructions.rs", "line": 146, "fn": "vmread", "what": "vmread {value}, {field}", "class": "device", "concept": "vmx"}
+{"kind": "asm", "file": "src/arch/x86/vm/vmx/instructions.rs", "line": 176, "fn": "vmwrite", "what": "vmwrite {field}, {value}", "class": "device", "concept": "vmx"}
+{"kind": "asm", "file": "src/arch/x86/vm/vmx/instructions.rs", "line": 211, "fn": "invept_all_contexts", "what": "invept {typ}, [{descriptor}]", "class": "device", "concept": "vmx"}
+{"kind": "dep_use", "file": "src/arch/x86/vm/vmx/invept.rs", "line": 4, "fn": "", "what": "x86::msr::rdmsr", "class": "value", "concept": "id-or-counter"}
+{"kind": "dep_use", "file": "src/arch/x86/vm/vmx/mod.rs", "line": 12, "fn": "", "what": "x86::msr::rdmsr", "class": "value", "concept": "id-or-counter"}
+{"kind": "dep_use", "file": "src/arch/x86/vm/vmx/mod.rs", "line": 12, "fn": "", "what": "x86::msr::wrmsr", "class": "higher", "concept": "trap-vector"}
+{"kind": "dep_use", "file": "src/arch/x86/vm/vmx/vmcs.rs", "line": 10, "fn": "", "what": "x86::msr::rdmsr", "class": "value", "concept": "id-or-counter"}
+{"kind": "asm", "file": "src/arch/x86/vm/x86.rs", "line": 5, "fn": "write_cr2_raw", "what": "mov cr2, {}", "class": "device", "concept": "vmx"}
+{"kind": "asm", "file": "src/arch/x86/vm/x86.rs", "line": 11, "fn": "read_cr3_raw", "what": "mov {}, cr3", "class": "device", "concept": "vmx"}

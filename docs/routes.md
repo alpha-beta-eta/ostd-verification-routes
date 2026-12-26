@@ -43,7 +43,8 @@ Anneal 的详细结果见[Anneal 报告](anneal.md)，本文只引用其中的�
   [主定理](verus-ostd.md#主定理的形式化陈述)可以作为起点。
 
 还没有回答的：verusLens 没有公开资料，本文没有评估。unsafe-Verus 的盘点见
-[单独的文档](unsafe-verus.md)。
+[单独的文档](unsafe-verus.md)。能否为全部汇编写出规约、是否需要 Iris，见
+[汇编的规约](asm-spec.md)。
 
 ## 公共基准：五个函数
 
