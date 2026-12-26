@@ -246,7 +246,10 @@ agent 小时、约 37 亿输出 token。这只是粗估，而且偏低：
 - **Anneal**：见[Anneal 报告](anneal.md)。会上问的“unsafe-Anneal”，即自底向上地用
   Anneal 证 unsafe 代码，卡在三处：整数转指针、原子操作和别名模型不能同时使用；
   没有类型不变量；证明量比 Verus 大一到两个数量级。
-- **unsafe-Verus**：见[单独的文档](unsafe-verus.md)。OSTD 的 1,265 处 unsafe 中，
+- **unsafe-Verus**：见[单独的文档](unsafe-verus.md)。它是昱玮写的一个 Codex 技能，
+  从 unsafe 操作沿调用链回溯，借助 KVerus 写规约、用 Verus 检查；照它自己的漏检
+  分析，与 Google 的 unsafe-rust 审查技能相比漏了 45 项，主要是没把关键性质列为
+  验证目标。OSTD 的 1,265 处 unsafe 中，
   Verus 原样能接受的占 44%，9% 完全不支持；vostd 含 unsafe 的 500 个函数只验证了
   113 个，`arch` 一侧几乎没有。
 - **verusLens**：没有找到公开资料，没有评估。

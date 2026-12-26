@@ -12,7 +12,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [路线对比](docs/routes.md) | Verus、Kani、Aeneas、MachCSL 的实测，五个函数的公共基准，结论与建议 |
-| [unsafe-Verus](docs/unsafe-verus.md) | OSTD 的 unsafe 构造盘点、Verus 对每种构造的支持、vostd 实际验证了多少 unsafe 代码 |
+| [unsafe-Verus](docs/unsafe-verus.md) | 昱玮的 unsafe-verus 技能及其漏检分析、OSTD 的 unsafe 构造盘点、Verus 对每种构造的支持、vostd 实际验证了多少 unsafe 代码 |
 | [Anneal 报告](docs/anneal.md) | 在 MIR 层用 Anneal 验证 OSTD 的困难：51 个捕获探针、五个完整证明 |
 | [汇编的规约](docs/asm-spec.md) | 能否为 OSTD 的全部汇编写出规约：按规约所需概念分类，哪些需要 Iris，有哪些原则上的障碍 |
 | [附录 A：内联汇编](docs/inline-asm.md) | OSTD 全部 `asm!` 和 `global_asm!` 的审查 |
@@ -25,7 +25,7 @@
 | 路线 | 实测结果 | 定位 |
 | --- | --- | --- |
 | Verus（vostd） | 五个函数每个只要 3 到 10 行规约和证明，约 2 秒检查完；原样的裸指针解引用和整数转指针不接受，要改写成权限形式。vostd 已覆盖 37.7% | 主线，由 agent 推进 |
-| unsafe-Verus | OSTD 的 1,265 处 unsafe 中，Verus 原样能接受 44%，改写后能用 11%，要新写可信规约 24%，完全不支持 9%；vostd 含 unsafe 的 500 个函数只验证了 113 个 | `mm` 可推进，`arch` 要靠机器码层 |
+| unsafe-Verus | OSTD 的 1,265 处 unsafe 中，Verus 原样能接受 44%，改写后能用 11%，要新写可信规约 24%，完全不支持 9%；vostd 含 unsafe 的 500 个函数只验证了 113 个；该技能自报与 Google 的 unsafe-rust 审查技能相比漏了 45 项 | `mm` 可推进，`arch` 要靠机器码层；规约要拿独立审查结果查漏 |
 | Kani | 打两处依赖补丁后整个 `ostd` 能编译；原样的 `page_size` 和 `VmReader::read` 几秒验证完；结论有界，不查别名 | 快速拿出有界的 No-UB 与 panic-free 报告 |
 | Anneal | 五个函数每个要 206 到 986 行证明；没有类型不变量；整数转指针、原子操作和别名模型不能同时使用 | 只适合抽出来的叶子函数 |
 | MachCSL | 仓库能构建，还没有 OSTD 证明；最小 OSTD 内核有 67,918 条 RV64 指令，是 xv6 的 7.8 倍 | 只用于汇编、页表切换和陷入 |

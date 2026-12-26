@@ -1,29 +1,37 @@
 # 用 Verus 验证 OSTD 的 unsafe 代码
 
-会议纪要里的“unsafe-Verus”指自底向上地用 Verus 直接验证 OSTD 的 unsafe 代码，
-由 agent 逐个函数推进；纪要指出这条路线的局限在于 Verus 不支持的特性。本文没有
-找到叫这个名字的工具或提案，以上是按纪要理解的含义。如果它指的是扩展 Verus 本身，
-下面的盘点仍然说明了要扩展哪些地方。
+会议纪要里的“unsafe-Verus”是昱玮的
+[unsafe-verus](https://github.com/Marsman1996/unsafe-verus/tree/f398ff6) 技能。
+它不是 Verus 的扩展，而是一份给 Codex 的工作规范：从每个 unsafe 操作出发，沿调用链
+回溯安全条件，借助 [KVerus](https://github.com/asterinas/KVerus) 写规约，再用 Verus
+逐个函数检查。
 
-本文回答三个问题：OSTD 的 unsafe 代码用了哪些构造；Verus 对每种构造支持到什么
-程度；vostd 现在实际验证了多少 unsafe 代码。
+本文回答四个问题：unsafe-verus 技能怎么做、在 OSTD 上漏掉了什么；OSTD 的 unsafe
+代码用了哪些构造；Verus 对每种构造支持到什么程度；vostd 现在实际验证了多少 unsafe
+代码。第一个问题根据该技能仓库中的材料，后三个是我们独立做的盘点，说明 Verus 本身
+能接受 OSTD 的哪些 unsafe 代码，也就决定了这个技能能走多远。
 
 ## 结论
 
-1. **Verus 按设计不验证 unsafe Rust。** 它的项目目标写着不打算“verify unsafe Rust
+1. **unsafe-verus 的首要瓶颈是漏列验证目标，而不是证不出来。** 照它自己的
+   漏检分析，对照 Google 的 unsafe-rust 审查技能在 OSTD 中报告的问题，它漏了
+   45 项：34 项关键性质根本没有列为验证目标，11 项局部模型验证通过，但缺固件、
+   设备、汇编与跨核同步、链接器或全局生命周期的证据。分析引用的报告没有提交进
+   仓库，这两个数我们无法核对。
+2. **Verus 按设计不验证 unsafe Rust。** 它的项目目标写着不打算“verify unsafe Rust
    code (instead, verification will rely on Rust's type safety)”
    （`source/docs/project-goals.md:13`）。unsafe 操作要改写成 vstd 里带 ghost 权限的
    接口，这些接口本身是可信的。
-2. **按构造算，OSTD 的 1,265 处 unsafe 中，Verus 原样能接受的占 44%。** 另有 11%
+3. **按构造算，OSTD 的 1,265 处 unsafe 中，Verus 原样能接受的占 44%。** 另有 11%
    改写成权限接口即可，24% 要新写可信规约，9% 完全不支持（汇编和 `static mut`），
    13% 无法归类。
-3. **vostd 只验证了约五分之一的 unsafe 代码。** vostd 中含 unsafe 的 500 个可执行
+4. **vostd 只验证了约五分之一的 unsafe 代码。** vostd 中含 unsafe 的 500 个可执行
    函数，113 个（23%）在 `verus!` 里得到验证，371 个（74%）在 `verus!` 之外，
    根本没有验证，16 个是 `external_body`。按 unsafe 块算是 525 块中的 111 块。
    `arch` 模块 253 个函数只验证了 1 个。
-4. **已验证的部分也依赖偏弱的可信规约。** vostd 给 `slice::from_raw_parts` 写的
+5. **已验证的部分也依赖偏弱的可信规约。** vostd 给 `slice::from_raw_parts` 写的
    规约没有前提，只保证长度，所以调用它的已验证代码不检查指针有效、对齐和越界。
-5. **No-UB 有三处结构性缺口。** Verus 不建模别名规则（Stacked/Tree Borrows），
+6. **No-UB 有三处结构性缺口。** Verus 不建模别名规则（Stacked/Tree Borrows），
    原子操作按 SC 实现、没有弱内存模型，`global_asm!` 被静默跳过。这些不是补规约
    能解决的。
 
@@ -34,6 +42,73 @@
 - `arch` 一侧的瓶颈是汇编、MMIO 和 `static mut`，Verus 只能当作可信边界。这正是
   MachCSL 或其他机器码层工具要补的部分。
 - 宣称 No-UB 时要写明：没有别名检查，原子操作按 SC，可信规约要单独审查。
+- 用 unsafe-verus 时，要拿独立的审查结果检查规约是否漏列了性质，例如
+  [asterinas#3920](https://github.com/asterinas/asterinas/issues/3920) 列出的问题。
+  它常在抽出的副本或局部模型上验证，对外要分开写模型证明了什么、原程序成立什么。
+
+## unsafe-verus 技能
+
+以下根据该仓库 `f398ff6`（2026-12-25）中的材料，我们没有运行这个技能。
+
+### 做法
+
+技能的规范在
+[`skills/unsafe-verus/SKILL.md`](https://github.com/Marsman1996/unsafe-verus/blob/f398ff6/skills/unsafe-verus/SKILL.md)，
+要点如下。
+
+- **从操作往上回溯。** 先对照
+  [Rust UB 核对表](https://github.com/Marsman1996/unsafe-verus/blob/f398ff6/skills/unsafe-verus/references/rust-ub.md)
+  （按 Rust Reference 1.100.1 的规则编号整理）列出每个 unsafe 操作处必须成立的
+  条件，再沿调用链逐个调用点向上追，直到每条路径都找到建立该条件的地方。条件
+  涉及共享状态时，还要追到建立它的生产者，以及义务有效期内能改变它的写入和析构。
+- **每条 Safety 注释都写成规约。** `# Safety`、`// SAFETY:` 和 `unsafe trait` 的
+  每个实现都要登记。调用者的义务写成 `requires`，实现者的承诺写成 `ensures` 或
+  不变量。无法写成规约的条款也要列出，并写明缺什么。
+- **禁止消掉义务。** 不得用 `assume`、`admit`、无依据的外部规约或跳过函数体来
+  通过验证。在抽出的副本里加的 `requires` 必须能追溯到原程序的证据或明示契约。
+- **结果分四档：** Verus 已验证、仅核查源码、依赖受信契约、尚未验证。
+
+它用的是 Verus 主线 `0.2026.12.20.966418d` 和 KVerus `6f3257f`，与本文探针用的
+asterinas/verus fork 不是同一个版本，下文的支持情况可能有出入。
+
+### 漏检分析
+
+[`database/asterinas/doc/examples/`](https://github.com/Marsman1996/unsafe-verus/tree/f398ff6/database/asterinas/doc/examples)
+把 unsafe-verus 的结果与 Google 的
+[unsafe-rust 审查技能](https://github.com/google/rust-skills/tree/4b4f8b25d19c5ad3ad78b23c4c55ac35adad75a3/unsafe_rust_review_experimental)
+对比。后者不做形式化验证，只让 Codex 审查代码，在 OSTD 中报告的问题汇总在
+[asterinas#3920](https://github.com/asterinas/asterinas/issues/3920)，其中能从
+OSTD 外部触发的 30 个另立了 issue。unsafe-verus 漏掉的 45 项分为两种。
+
+关键性质没有列为验证目标的 34 项，按源码注释提供了多少信息再分：
+
+| 注释提供的信息 | 项数 | 例子 |
+| --- | ---: | --- |
+| 普通注释已写明完整要求 | 6 | Slab 空闲链上的槽须属于当前 Slab（[asterinas#4252](https://github.com/asterinas/asterinas/issues/4252)）；漏掉的是元数据变化后这条规则仍须成立 |
+| 注释只给出部分条件 | 17 | 注释要求映射 RMRR 保留区，没写出 VT-d 规范要求的恒等映射 |
+| 注释中没有关键条件 | 11 | VT-d 故障状态寄存器的 PFO 位要写 1 才能清除 |
+
+局部模型验证通过、但证据不足的 11 项：
+
+| 缺少的模型 | 项数 | 例子 |
+| --- | ---: | --- |
+| 固件、引导加载器和平台配置 | 4 | x86 多核启动时，每个收到广播的处理器是否都有启动记录 |
+| 设备行为和硬件状态 | 2 | CPU 访问 MMIO 没有越界，但设备发起 DMA 能访问哪些内存（[asterinas#3905](https://github.com/asterinas/asterinas/issues/3905)） |
+| 汇编、中断和跨处理器同步 | 2 | RISC-V 启动核写入的两项数据，另一个核首次读取时能否看到 |
+| 编译器后端和链接器语义 | 2 | 两个链接符号之间的异常表条目是否属于同一次分配 |
+| 跨任务的全局生命周期 | 1 | 任务切换后，借用的任务引用是否早于最后一个所有者释放（[asterinas#3897](https://github.com/asterinas/asterinas/issues/3897)） |
+
+案例页引用的 `comment-sources-40.md`、`unsafe-verus-vs-unsafe-rust-report.md`、
+`caller-recheck.md` 和 `ostd/` 下的验证文件都没有提交进仓库，所以上面的项数、
+对比的分母以及每项的验证结果都无法核对。
+
+### 与本文其余部分的关系
+
+- 第二张表的后三行与[汇编的规约](asm-spec.md)的分析吻合：跨核可见性、链接器
+  给出的内存区间、任务切换后的生命周期，都要先规定汇编和链接脚本在 Rust 里相当于
+  什么，Verus 层面只能作为假设。
+- 第一张表说明，覆盖率不能只看证明了多少函数。下文按构造统计的“原样能接受”，
+  也只说明能写出规约，不说明规约写全了。
 
 ## OSTD 用了哪些 unsafe 构造
 
@@ -226,6 +301,7 @@ pub assume_specification<'a, T>[ core::slice::from_raw_parts::<'a, T> ](
 | vostd（对照对象） | `d31b644c7` |
 | Verus（探针）、`verus_syn` | asterinas/verus fork `68d80057`（0.2026.11.08） |
 | `syn`（`unsafe-inv`） | 2.0.111 |
+| unsafe-verus 技能（只读其材料） | Marsman1996/unsafe-verus `f398ff6`，KVerus `6f3257f` |
 
 ## 复现
 
