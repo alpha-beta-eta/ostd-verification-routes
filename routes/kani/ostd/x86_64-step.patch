@@ -1,0 +1,39 @@
+diff -ru a/x86_64-0.15.5/src/addr.rs b/src/addr.rs
+--- a/x86_64-0.15.5/src/addr.rs	2006-07-24 09:21:28.000000000 +0800
++++ b/src/addr.rs	2026-12-26 12:35:06.052301067 +0800
+@@ -471,6 +471,9 @@
+ 
+ #[cfg(feature = "step_trait")]
+ impl Step for VirtAddr {
++    fn forward_overflowing(s: Self, n: usize) -> (Self, bool) { match Step::forward_checked(s, n) { Some(v) => (v, false), None => (s, true) } }
++    fn backward_overflowing(s: Self, n: usize) -> (Self, bool) { match Step::backward_checked(s, n) { Some(v) => (v, false), None => (s, true) } }
++
+     #[inline]
+     fn steps_between(start: &Self, end: &Self) -> (usize, Option<usize>) {
+         Self::steps_between_impl(start, end)
+diff -ru a/x86_64-0.15.5/src/structures/paging/page.rs b/src/structures/paging/page.rs
+--- a/x86_64-0.15.5/src/structures/paging/page.rs	2006-07-24 09:21:28.000000000 +0800
++++ b/src/structures/paging/page.rs	2026-12-26 12:35:06.052819257 +0800
+@@ -304,6 +304,9 @@
+ 
+ #[cfg(feature = "step_trait")]
+ impl<S: PageSize> Step for Page<S> {
++    fn forward_overflowing(s: Self, n: usize) -> (Self, bool) { match Step::forward_checked(s, n) { Some(v) => (v, false), None => (s, true) } }
++    fn backward_overflowing(s: Self, n: usize) -> (Self, bool) { match Step::backward_checked(s, n) { Some(v) => (v, false), None => (s, true) } }
++
+     fn steps_between(start: &Self, end: &Self) -> (usize, Option<usize>) {
+         Self::steps_between_impl(start, end)
+     }
+diff -ru a/x86_64-0.15.5/src/structures/paging/page_table.rs b/src/structures/paging/page_table.rs
+--- a/x86_64-0.15.5/src/structures/paging/page_table.rs	2006-07-24 09:21:28.000000000 +0800
++++ b/src/structures/paging/page_table.rs	2026-12-26 12:35:06.052938031 +0800
+@@ -372,6 +372,9 @@
+ 
+ #[cfg(feature = "step_trait")]
+ impl Step for PageTableIndex {
++    fn forward_overflowing(s: Self, n: usize) -> (Self, bool) { match Step::forward_checked(s, n) { Some(v) => (v, false), None => (s, true) } }
++    fn backward_overflowing(s: Self, n: usize) -> (Self, bool) { match Step::backward_checked(s, n) { Some(v) => (v, false), None => (s, true) } }
++
+     #[inline]
+     fn steps_between(start: &Self, end: &Self) -> (usize, Option<usize>) {
+         Step::steps_between(&start.0, &end.0)

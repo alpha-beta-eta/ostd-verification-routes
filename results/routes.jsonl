@@ -1,0 +1,37 @@
+{"exp":"verus-bench","tool":"verus","version":"asterinas/verus 68d80057 (0.2026.11.08)","file":"paddr_to_vaddr.rs","exit":0,"secs":1.8,"result":"4 verified, 0 errors","spec_proof_lines":4}
+{"exp":"verus-bench","tool":"verus","version":"asterinas/verus 68d80057 (0.2026.11.08)","file":"next_free.rs","exit":0,"secs":1.9,"result":"3 verified, 0 errors","spec_proof_lines":10}
+{"exp":"verus-bench","tool":"verus","version":"asterinas/verus 68d80057 (0.2026.11.08)","file":"write_pte_ptr.rs","exit":0,"secs":1.8,"result":"2 verified, 0 errors","spec_proof_lines":3}
+{"exp":"verus-bench","tool":"verus","version":"asterinas/verus 68d80057 (0.2026.11.08)","file":"inc_count_verbatim.rs","exit":0,"secs":1.6,"result":"2 verified, 0 errors","spec_proof_lines":0,"note":"fetch_add trusted via assume_specification"}
+{"exp":"verus-bench","tool":"verus","version":"asterinas/verus 68d80057 (0.2026.11.08)","file":"cpu_id.rs","exit":0,"secs":2.0,"result":"5 verified, 0 errors","spec_proof_lines":4}
+{"exp":"verus-bench","tool":"verus","version":"asterinas/verus 68d80057 (0.2026.11.08)","file":"write_pte_ptr_verbatim.rs","exit":1,"secs":1.4,"result":"rejected: dereferencing a raw pointer"}
+{"exp":"verus-bench","tool":"verus","version":"asterinas/verus 68d80057 (0.2026.11.08)","file":"write_pte_orig.rs","exit":1,"secs":1.4,"result":"rejected: cast usize to *mut Atomic<usize>"}
+{"exp":"verus-control","tool":"verus","file":"controls/cpu_id_le.rs","exit":1,"result":"constructed value may fail to meet its declared type invariant"}
+{"exp":"verus-control","tool":"verus","file":"controls/paddr_wide.rs","exit":1,"result":"possible arithmetic underflow/overflow"}
+{"exp":"verus-control","tool":"verus","file":"controls/next_free_le.rs","exit":1,"result":"precondition not met: index in bounds"}
+{"exp":"verus-control","tool":"verus","file":"controls/write_pte_noperm.rs","exit":1,"result":"precondition not satisfied"}
+{"exp":"kani-ostd-codegen","tool":"kani","version":"0.69.0 / CBMC 6.11.0","asterinas":"2912c5390","patches":[],"errors":122,"cause":"target-specific deps only for x86_64-unknown-none"}
+{"exp":"kani-ostd-codegen","tool":"kani","version":"0.69.0 / CBMC 6.11.0","asterinas":"2912c5390","patches":["deps-for-host"],"errors":4,"cause":"x86_64 0.15.5 Step methods; duplicate eh_personality"}
+{"exp":"kani-ostd-codegen","tool":"kani","version":"0.69.0 / CBMC 6.11.0","asterinas":"2912c5390","patches":["deps-for-host","x86_64-step","no-personality"],"errors":1,"cause":"global_asm in tdx-guest"}
+{"exp":"kani-ostd-codegen","tool":"kani","version":"0.69.0 / CBMC 6.11.0","asterinas":"2912c5390","patches":["deps-for-host","x86_64-step","no-personality"],"flags":["--ignore-global-asm"],"errors":0}
+{"exp":"kani-ostd-harness","tool":"kani","harness":"page_size_all_levels","exit":0,"secs":3,"result":"SUCCESSFUL"}
+{"exp":"kani-ostd-harness","tool":"kani","harness":"page_size_level_zero_panics","exit":0,"secs":2,"result":"SUCCESSFUL (expected panic: subtract with overflow, ostd/src/mm/mod.rs:116)"}
+{"exp":"kani-ostd-harness","tool":"kani","harness":"vm_reader_read_copies","debug_assertions":true,"exit":1,"secs":3,"result":"FAILED: debug_assert KERNEL_BASE_VADDR <= ptr.addr()"}
+{"exp":"kani-ostd-harness","tool":"kani","harness":"vm_reader_read_copies","debug_assertions":false,"exit":0,"secs":6,"result":"SUCCESSFUL"}
+{"exp":"kani-ostd-control","tool":"kani","harness":"vm_reader_read_copies","mutation":"copy_len = self.remain()","result":"FAILED: memmove destination region writeable (ostd/src/mm/io/copy.rs:165)"}
+{"exp":"kani-idalloc","tool":"kani","harness":"single_alloc_concrete","exit":0,"secs":25,"result":"SUCCESSFUL"}
+{"exp":"kani-idalloc","tool":"kani","harness":"single_alloc","exit":1,"secs":56,"result":"FAILED: 0 of 1341 checks failed; unwinding assertions in bitvec iterators"}
+{"exp":"kani-idalloc","tool":"kani","harness":"ops_keep_invariant","cap":1,"steps":1,"unwind":4,"exit":1,"secs":64,"result":"CBMC out of memory (ulimit 14 GB)"}
+{"exp":"charon","tool":"charon","version":"bea3fcc27 (0.1.343)","crate":"id-alloc","exit":0,"llbc_bytes":2521641,"errors":0}
+{"exp":"charon","tool":"charon","version":"bea3fcc27 (0.1.343)","crate":"ostd","exit":0,"llbc_bytes":102453962,"errors":2,"note":"Type error after transformations: trait impl missing clone"}
+{"exp":"aeneas","tool":"aeneas","version":"b8ec57b5","crate":"id-alloc","exit":2,"result":"internal error at bitvec store.rs BitStore"}
+{"exp":"aeneas","tool":"aeneas","version":"b8ec57b5","crate":"ostd","exit":2,"result":"fatal at core Iterator method signatures","internal_errors":6193,"inline_asm":76,"dyn_trait":28,"arrow_types":19}
+{"exp":"aeneas-bench","tool":"aeneas","version":"b8ec57b5","translated":["paddr_to_vaddr","next_free","cpu_id"],"sorry":["write_pte_ptr"],"wrong_semantics":["inc_count"]}
+{"exp":"machcsl-build","repo":"asterinas/vostd-machcsl","commit":"65abf94","lean":"4.37.1","lake_build":"ok, 2475 jobs, 327 s","lake_test":"ok, 33 s","lean_lines_MachCSL":72232,"sorry":0}
+{"exp":"minikernel-insns","osdk":"0.19.0","ostd":"crates.io 0.19.0","toolchain":"nightly-2026-11-16","arch":"riscv64","profile":"release","insns":67918,"ostd_insns":25130}
+{"exp":"minikernel-insns","osdk":"0.19.0","ostd":"crates.io 0.19.0","toolchain":"nightly-2026-11-16","arch":"riscv64","profile":"dev","insns":273612}
+{"exp":"minikernel-insns","osdk":"0.19.0","ostd":"crates.io 0.19.0","toolchain":"nightly-2026-11-16","arch":"x86_64","profile":"release","insns":106484,"ostd_insns":32393}
+{"exp":"minikernel-insns","osdk":"0.19.0","ostd":"crates.io 0.19.0","toolchain":"nightly-2026-11-16","arch":"x86_64","profile":"dev","insns":498875}
+{"exp":"vostd-coverage","source":"vostd gh-pages stats/history.json","sha":"d31b644c7","total":25294,"verified_exec":9545,"trusted":724,"unverified":12065,"unplanned":2960,"spec":22056,"proof":20311,"verified_apis":504,"verified_mainline_apis":454}
+{"exp":"kani-idalloc","tool":"kani","harness":"ops_keep_invariant","cap":2,"steps":1,"unwind":5,"exit":1,"secs":74,"result":"0 of 1701 checks failed; unwinding assertions (inconclusive)"}
+{"exp":"kani-idalloc","tool":"kani","harness":"ops_keep_invariant","cap":2,"steps":2,"unwind":5,"exit":1,"secs":291,"result":"0 of 1701 checks failed; unwinding assertions (inconclusive)"}
+{"exp":"kani-idalloc","tool":"kani","harness":"ops_keep_invariant","cap":3,"steps":2,"unwind":6,"exit":1,"secs":417,"result":"0 of 1701 checks failed; unwinding assertions (inconclusive)"}

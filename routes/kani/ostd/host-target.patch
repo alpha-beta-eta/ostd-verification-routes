@@ -1,0 +1,33 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 7f87d1d0f..86f22e111 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -284,7 +284,7 @@ rand = { version = "0.9.2", default-features = false }
+ riscv = { version = "0.15.0", features = ["s-mode"] }
+ spin = "0.9.4"
+ tdx-guest = "0.5.0"
+-unwinding = { version = "0.2.11", default-features = false, features = ["hide-trace", "panic", "personality", "unwinder"] }
++unwinding = { version = "0.2.11", default-features = false, features = ["hide-trace", "panic", "unwinder"] }
+ x86_64 = "0.15.5"
+ xmas-elf = "0.10.0"
+ # Note: when updating the zerocopy version,
+@@ -319,3 +319,6 @@ lto = true
+ panic = "abort"
+ # set codegen-units as the smallest number
+ codegen-units = 1
++
++[patch.crates-io]
++x86_64 = { path = "../x86_64-patched" }
+diff --git a/ostd/Cargo.toml b/ostd/Cargo.toml
+index 5d2f425ae..6640e7199 100644
+--- a/ostd/Cargo.toml
++++ b/ostd/Cargo.toml
+@@ -42,7 +42,7 @@ zerocopy.workspace = true
+ #   extensions (`imac`) and no floating-point-related extensions.
+ # - `loongarch64-unknown-none-softfloat` is rather self-explaining.
+ 
+-[target.x86_64-unknown-none.dependencies]
++[target.x86_64-unknown-linux-gnu.dependencies]
+ acpi.workspace = true
+ bit_field.workspace = true
+ int-to-c-enum.workspace = true

@@ -1,0 +1,11 @@
+[package]
+name = "id-alloc"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+bitvec = { version = "=1.1.1", default-features = false, features = ["alloc"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
