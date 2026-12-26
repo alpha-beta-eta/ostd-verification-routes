@@ -16,6 +16,7 @@
 | [Anneal 报告](docs/anneal.md) | 在 MIR 层用 Anneal 验证 OSTD 的困难：51 个捕获探针、五个完整证明 |
 | [汇编的规约](docs/asm-spec.md) | 能否为 OSTD 的全部汇编写出规约：按规约所需概念分类，哪些需要 Iris，有哪些原则上的障碍 |
 | [任务切换的规约](docs/switch-spec.md) | RISC-V `context_switch` 的三层规约，Rust 一侧用 Verus 检查；调度器能否单独验证 |
+| [全部汇编的规约](docs/asm-spec-catalog.md) | OSTD 108 处汇编逐处的三层规约、48 条全局不变量、写规约时发现的 16 个缺陷 |
 | [附录 A：内联汇编](docs/inline-asm.md) | OSTD 全部 `asm!` 和 `global_asm!` 的审查 |
 | [附录 B：Verus 与 vostd](docs/verus-ostd.md) | vostd 的 224 条未证明假设、顶层定理“用户程序破坏不了内核”、`page_keeper` 补证明 |
 | [MachCSL 调研](docs/machcsl.md) | MachCSL 论文的方法、成本，以及对 OSTD 的适用性 |
