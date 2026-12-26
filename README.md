@@ -12,6 +12,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [路线对比](docs/routes.md) | Verus、Kani、Aeneas、MachCSL 的实测，五个函数的公共基准，结论与建议 |
+| [unsafe-Verus](docs/unsafe-verus.md) | OSTD 的 unsafe 构造盘点、Verus 对每种构造的支持、vostd 实际验证了多少 unsafe 代码 |
 | [Anneal 报告](docs/anneal.md) | 在 MIR 层用 Anneal 验证 OSTD 的困难：51 个捕获探针、五个完整证明 |
 | [附录 A：内联汇编](docs/inline-asm.md) | OSTD 全部 `asm!` 和 `global_asm!` 的审查 |
 | [附录 B：Verus 与 vostd](docs/verus-ostd.md) | vostd 的 224 条未证明假设、顶层定理“用户程序破坏不了内核”、`page_keeper` 补证明 |
@@ -23,12 +24,13 @@
 | 路线 | 实测结果 | 定位 |
 | --- | --- | --- |
 | Verus（vostd） | 五个函数每个只要 3 到 10 行规约和证明，约 2 秒检查完；原样的裸指针解引用和整数转指针不接受，要改写成权限形式。vostd 已覆盖 37.7% | 主线，由 agent 推进 |
+| unsafe-Verus | OSTD 的 1,265 处 unsafe 中，Verus 原样能接受 44%，改写后能用 11%，要新写可信规约 24%，完全不支持 9%；vostd 含 unsafe 的 500 个函数只验证了 113 个 | `mm` 可推进，`arch` 要靠机器码层 |
 | Kani | 打两处依赖补丁后整个 `ostd` 能编译；原样的 `page_size` 和 `VmReader::read` 几秒验证完；结论有界，不查别名 | 快速拿出有界的 No-UB 与 panic-free 报告 |
 | Anneal | 五个函数每个要 206 到 986 行证明；没有类型不变量；整数转指针、原子操作和别名模型不能同时使用 | 只适合抽出来的叶子函数 |
 | MachCSL | 仓库能构建，还没有 OSTD 证明；最小 OSTD 内核有 67,918 条 RV64 指令，是 xv6 的 7.8 倍 | 只用于汇编、页表切换和陷入 |
 | Aeneas | Charon 能抽取整个 `ostd`，Aeneas 翻译时崩溃；裸指针和原子操作无法处理 | 不适合 OSTD |
 
-verusLens 没有公开资料，没有评估；unsafe-Verus 只做了五个函数的小实验。
+verusLens 没有公开资料，没有评估。
 
 ## 目录
 

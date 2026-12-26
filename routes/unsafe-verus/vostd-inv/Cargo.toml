@@ -1,0 +1,13 @@
+[package]
+name = "vostd-inv"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+# Verus's own syn fork, from the Verus checkout that vostd pins (asterinas/verus 68d80057).
+verus_syn = { path = "../../../../vostd/tools/verus/dependencies/syn"  # adjust to your vostd checkout, features = ["full", "visit", "extra-traits"] }
+proc-macro2 = { version = "1", features = ["span-locations"] }
+quote = "1"
+serde_json = "1"
+walkdir = "2"

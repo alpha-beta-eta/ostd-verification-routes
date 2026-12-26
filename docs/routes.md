@@ -42,8 +42,8 @@ Anneal 的详细结果见[Anneal 报告](anneal.md)，本文只引用其中的�
   顶层定理，缺什么 OSTD 规约就补什么。附录 B 的
   [主定理](verus-ostd.md#主定理的形式化陈述)可以作为起点。
 
-还没有回答的：verusLens 没有公开资料，本文没有评估；unsafe-Verus 只做了下面
-五个函数的小实验，Verus 不支持哪些 OSTD 特性的系统盘点要等昱玮的调研。
+还没有回答的：verusLens 没有公开资料，本文没有评估。unsafe-Verus 的盘点见
+[单独的文档](unsafe-verus.md)。
 
 ## 公共基准：五个函数
 
@@ -245,8 +245,9 @@ agent 小时、约 37 亿输出 token。这只是粗估，而且偏低：
 - **Anneal**：见[Anneal 报告](anneal.md)。会上问的“unsafe-Anneal”，即自底向上地用
   Anneal 证 unsafe 代码，卡在三处：整数转指针、原子操作和别名模型不能同时使用；
   没有类型不变量；证明量比 Verus 大一到两个数量级。
-- **unsafe-Verus**：本文只有上面的五个函数。Verus 不支持原样解引用裸指针和
-  整数转原子指针，要改写成权限形式。系统的特性盘点要等昱玮的结果。
+- **unsafe-Verus**：见[单独的文档](unsafe-verus.md)。OSTD 的 1,265 处 unsafe 中，
+  Verus 原样能接受的占 44%，9% 完全不支持；vostd 含 unsafe 的 500 个函数只验证了
+  113 个，`arch` 一侧几乎没有。
 - **verusLens**：没有找到公开资料，没有评估。
 - **Rattle**：会上已基本放弃，没有评估。
 
