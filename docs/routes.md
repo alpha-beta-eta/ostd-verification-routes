@@ -206,6 +206,10 @@ Charon `bea3fcc27`（Aeneas `b8ec57b5` 的 `charon-pin` 指定的版本），在
 - 还没有 ELF 加载，也没有任何 OSTD 的证明。路线图的下一步 M0 是证明 `_start` 的
   第一条指令。
 
+后来 `ai-playground` 分支在约 50 小时内把 M0 从复位证到了帧元数据初始化中的
+`core::fmt::write`，覆盖 4,391 个 PC，平均每 PC 约 15 行 Lean。这只是一条执行
+路径，与下面按 xv6 的外推不可直接比较，见 [vostd-machcsl 的进展](vostd-machcsl.md)。
+
 ### 最小 OSTD 内核有多大
 
 按路线图 M0 的做法，用 OSDK 0.19.0 生成默认内核（只调用一次 `println!`），
@@ -251,7 +255,9 @@ agent 小时、约 37 亿输出 token。这只是粗估，而且偏低：
   分析，与 Google 的 unsafe-rust 审查技能相比漏了 45 项，主要是没把关键性质列为
   验证目标。OSTD 的 1,265 处 unsafe 中，
   Verus 原样能接受的占 44%，9% 完全不支持；vostd 含 unsafe 的 500 个函数只验证了
-  113 个，`arch` 一侧几乎没有。
+  113 个，`arch` 一侧几乎没有。我们在 `mm/heap` 上盲测了这个技能：它独立找到了
+  一个已知的契约违例，但因为抽取模型时改写了 `meta_mut()`，漏掉了已知的
+  use-after-free（asterinas#4252）。
 - **verusLens**：没有找到公开资料，没有评估。
 - **Rattle**：会上已基本放弃，没有评估。
 
@@ -295,3 +301,4 @@ aeneas -backend lean -dest out -split-files ostd.llbc
 
 - [文献调研](literature.md)：各工具的能力、OS 验证案例和 agent 驱动验证的成本。
 - [MachCSL 调研](machcsl.md)：论文的方法、成本，以及对 OSTD 的适用性。
+- [vostd-machcsl 的进展](vostd-machcsl.md)：M0 证到哪里、我们的复现。

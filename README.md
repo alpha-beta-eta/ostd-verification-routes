@@ -12,7 +12,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [路线对比](docs/routes.md) | Verus、Kani、Aeneas、MachCSL 的实测，五个函数的公共基准，结论与建议 |
-| [unsafe-Verus](docs/unsafe-verus.md) | 昱玮的 unsafe-verus 技能及其漏检分析、OSTD 的 unsafe 构造盘点、Verus 对每种构造的支持、vostd 实际验证了多少 unsafe 代码 |
+| [unsafe-Verus](docs/unsafe-verus.md) | 昱玮的 unsafe-verus 技能及其漏检分析、在 `mm/heap` 上的盲测、OSTD 的 unsafe 构造盘点、Verus 对每种构造的支持、vostd 实际验证了多少 unsafe 代码 |
 | [Anneal 报告](docs/anneal.md) | 在 MIR 层用 Anneal 验证 OSTD 的困难：51 个捕获探针、五个完整证明 |
 | [汇编的规约](docs/asm-spec.md) | 能否为 OSTD 的全部汇编写出规约：按规约所需概念分类，哪些需要 Iris，有哪些原则上的障碍 |
 | [任务切换的规约](docs/switch-spec.md) | RISC-V `context_switch` 的三层规约，Rust 一侧用 Verus 检查；调度器能否单独验证 |
@@ -21,6 +21,7 @@
 | [附录 A：内联汇编](docs/inline-asm.md) | OSTD 全部 `asm!` 和 `global_asm!` 的审查 |
 | [附录 B：Verus 与 vostd](docs/verus-ostd.md) | vostd 的 224 条未证明假设、顶层定理“用户程序破坏不了内核”、`page_keeper` 补证明 |
 | [MachCSL 调研](docs/machcsl.md) | MachCSL 论文的方法、成本，以及对 OSTD 的适用性 |
+| [vostd-machcsl 的进展](docs/vostd-machcsl.md) | `ai-playground` 分支的 M0：从复位证到 `core::fmt::write`，我们的构建与产物复现 |
 | [文献调研](docs/literature.md) | 各工具的能力、OS 验证案例、agent 驱动验证的成本 |
 
 ## 结论
@@ -28,10 +29,10 @@
 | 路线 | 实测结果 | 定位 |
 | --- | --- | --- |
 | Verus（vostd） | 五个函数每个只要 3 到 10 行规约和证明，约 2 秒检查完；原样的裸指针解引用和整数转指针不接受，要改写成权限形式。vostd 已覆盖 37.7% | 主线，由 agent 推进 |
-| unsafe-Verus | OSTD 的 1,265 处 unsafe 中，Verus 原样能接受 44%，改写后能用 11%，要新写可信规约 24%，完全不支持 9%；vostd 含 unsafe 的 500 个函数只验证了 113 个；该技能自报与 Google 的 unsafe-rust 审查技能相比漏了 45 项 | `mm` 可推进，`arch` 要靠机器码层；规约要拿独立审查结果查漏 |
+| unsafe-Verus | OSTD 的 1,265 处 unsafe 中，Verus 原样能接受 44%，改写后能用 11%，要新写可信规约 24%，完全不支持 9%；vostd 含 unsafe 的 500 个函数只验证了 113 个；该技能自报与 Google 的 unsafe-rust 审查技能相比漏了 45 项。在 `mm/heap` 上盲测约 30 分钟：在抽取模型上验证 17 条条款，独立找到一个已知的契约违例（#3920），漏了已知的 use-after-free（#4252），因为抽取模型时改写掉了出问题的 API | `mm` 可推进，`arch` 要靠机器码层；规约和抽取模型都要拿独立审查结果查漏 |
 | Kani | 打两处依赖补丁后整个 `ostd` 能编译；原样的 `page_size` 和 `VmReader::read` 几秒验证完；结论有界，不查别名 | 快速拿出有界的 No-UB 与 panic-free 报告 |
 | Anneal | 五个函数每个要 206 到 986 行证明；没有类型不变量；整数转指针、原子操作和别名模型不能同时使用 | 只适合抽出来的叶子函数 |
-| MachCSL | 仓库能构建，还没有 OSTD 证明；最小 OSTD 内核有 67,918 条 RV64 指令，是 xv6 的 7.8 倍 | 只用于汇编、页表切换和陷入 |
+| MachCSL | `ai-playground` 分支约 50 小时把 M0 从复位证到帧元数据初始化中的 `core::fmt::write`，覆盖 4,391 个 PC，约占 71,800 条指令的 6%，每 PC 约 15 行，但只是一条执行路径；证明绑定在作者机器上那份逐字节相同的 ELF，我们重新构建后检查失败 | 只用于汇编、启动、页表切换和陷入 |
 | Aeneas | Charon 能抽取整个 `ostd`，Aeneas 翻译时崩溃；裸指针和原子操作无法处理 | 不适合 OSTD |
 
 verusLens 没有公开资料，没有评估。

@@ -151,9 +151,11 @@ Rocq 总计 1,597,440 行，其中 331,166 行是生成的，1,266,274 行由 ag
 ## 4. 对 Asterinas OSTD 的适用性
 
 现状：`asterinas/vostd-machcsl` 从 xv6iris 的 Lean 分支移植了 MachCSL 框架，加入
-了 Sv48/Sv57 支持，但还没有 ELF 加载和任何 OSTD 证明。M0 的目标是从 ELF 推导出
-`_start` 处的指令字节并证明第一条指令；路线图共 M0–M7（见该仓库的 README 与
-`docs/ostd-roadmap.md`）。
+了 Sv48/Sv57 支持。`main` 分支还没有 OSTD 证明，`ai-playground` 分支已把 M0 从
+复位证到帧元数据初始化中对 `core::fmt::write` 的调用，详见
+[vostd-machcsl 的进展](vostd-machcsl.md)。路线图共 M0–M7（见该仓库的 README 与
+`docs/ostd-roadmap.md`）。下面几点是在 M0 之前写的，M0 的实测印证了第 2、3 点：
+证明对象是一份具体的 ELF，重新构建后地址一变就要重做。
 
 ### 4.1 会遇到的问题
 

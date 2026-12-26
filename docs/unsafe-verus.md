@@ -17,7 +17,10 @@
    漏检分析，对照 Google 的 unsafe-rust 审查技能在 OSTD 中报告的问题，它漏了
    45 项：34 项关键性质根本没有列为验证目标，11 项局部模型验证通过，但缺固件、
    设备、汇编与跨核同步、链接器或全局生命周期的证据。分析引用的报告没有提交进
-   仓库，这两个数我们无法核对。
+   仓库，这两个数我们无法核对。我们自己在 `mm/heap` 上
+   [盲测](#试用在-mmheap-上盲测)了一次：它独立发现了一个已知的契约违例，
+   却把另一个已知的 use-after-free（asterinas#4252）所破坏的不变量标成了已验证，
+   因为抽取模型时把出问题的 API 改写掉了。
 2. **Verus 按设计不验证 unsafe Rust。** 它的项目目标写着不打算“verify unsafe Rust
    code (instead, verification will rely on Rust's type safety)”
    （`source/docs/project-goals.md:13`）。unsafe 操作要改写成 vstd 里带 ghost 权限的
@@ -48,7 +51,7 @@
 
 ## unsafe-verus 技能
 
-以下根据该仓库 `f398ff6`（2026-12-25）中的材料，我们没有运行这个技能。
+前两节根据该仓库 `f398ff6`（2026-12-25）中的材料，第三节是我们的试用。
 
 ### 做法
 
@@ -101,6 +104,73 @@ OSTD 外部触发的 30 个另立了 issue。unsafe-verus 漏掉的 45 项分为
 案例页引用的 `comment-sources-40.md`、`unsafe-verus-vs-unsafe-rust-report.md`、
 `caller-recheck.md` 和 `ostd/` 下的验证文件都没有提交进仓库，所以上面的项数、
 对比的分母以及每项的验证结果都无法核对。
+
+### 试用：在 `mm/heap` 上盲测
+
+上面两节只读了材料。为了看这个技能实际产出什么，我们让一个 Claude agent 严格按
+`SKILL.md` 对 OSTD 的 `ostd/src/mm/heap`（`2912c5390`，四个文件共 532 行）跑了
+一遍。技能是为 Codex 写的，换成 Claude 执行，结果只能说明这套工作规范能引出什么，
+不代表 Codex 上的表现。试用前不让 agent 看 Asterinas 的 issue 和任何审查报告，
+事后再拿已知问题对照。产物在
+[`routes/unsafe-verus/trial`](../routes/unsafe-verus/trial)，报告是其中的
+[`REPORT.md`](../routes/unsafe-verus/trial/REPORT.md)。
+
+先在 Verus 0.2026.12.20.7c69201 上复现了技能自带的
+[`examples/lookup.rs`](https://github.com/Marsman1996/unsafe-verus/blob/f398ff6/examples/lookup.rs)，
+结果与 README 一致（2 verified）。技能调试用的 `966418d` 没有发布二进制，它是
+这个发布版加上一个未合并分支的 3 个提交；试用中没有遇到能归因于这个差别的问题。
+
+**过程。** 约 30 分钟，70 次工具调用，24 万 token，26 次 Verus 运行。
+agent 没能让 Verus 直接检查 OSTD crate：堆代码依赖帧分配器、帧元数据和宏，
+整体构建又超出了机器限制。所以它把四个文件转写成一个 1,238 行的抽取模型，其中约
+600 行是规约、证明和 7 条标明的可信契约，每处改写都按 KVerus 的规则保留了原文。
+最终一次全文件运行是 45 个验证通过、1 个失败，另用 5 个变异体确认检查不是空的。
+
+**登记的条款。** 29 条：17 条在模型上由 Verus 验证（多数还依赖可信契约），9 条
+只核查了源码或只能依赖可信契约（`Send`/`Sync`、外部符号、宏生成的代码等），
+2 条尚未验证，1 条是 `HeapSlot::new` 的 Safety 条款本身，agent 把它精确化成了
+规约。
+
+**结果与已知问题对照：**
+
+| 结果 | 对照 |
+| --- | --- |
+| F1：`AllocDispatch::alloc` 只比较 slot 的大小，不比较 `SlotInfo` 的种类，`dealloc` 却按 slot map 给出的种类重建 `HeapSlot`。遵守文档的 safe 分配器可以让 slab 中的 slot 以 `LargeSlot` 的身份回来，再经 `dealloc_large` 走到 `Segment::from_raw`，违反后者的 Safety 条款。Verus 在 `mod.rs:139` 处证不出前提，agent 写了见证引理并验证了修复 | 已知：[asterinas#3920](https://github.com/asterinas/asterinas/issues/3920) 的评论里有同一根因（方向相反的触发路径），判为 `CONTRACT-BROKEN`。我们核对了源码，结论成立 |
+| F2：用户分配器可能从 `GlobalAlloc` 中展开 | 已知：源码自带待办注释，另有 [asterinas#3910](https://github.com/asterinas/asterinas/issues/3910) |
+| B4：“空闲链只含本 Slab 的槽”标为已验证 | **漏检**：[asterinas#4252](https://github.com/asterinas/asterinas/issues/4252) 正是这条性质被 safe 代码破坏：通过公开的 `UniqueFrame::meta_mut()` 拿到两个 `&mut SlabMeta`，`mem::swap` 后其中一个 Slab 的页被释放，另一个的空闲链仍指向它 |
+
+漏检 #4252 的原因很具体：模型把 `slab.meta_mut()` 改写成直接访问字段
+（`REPORT.md` 第 8 节），并把 Slab 的基址放进了 `SlabMeta` 的不变量。原程序里
+`SlabMeta` 并不知道自己属于哪一页，也没有阻止它被换走，这正是缺陷所在。也就是说，
+抽取模型这一步把缺陷“建模”掉了，之后的验证都是在一个更安全的程序上做的。
+这与漏检分析里“普通注释已写明完整要求，漏掉的是状态变化后仍须成立”那 6 项是
+同一类：技能第 4 步要求追到“能改变条件的写入、移交和析构路径”，但没有要求检查
+**模型是否保留了这些路径**。
+
+**agent 指出的技能本身的问题：**
+
+- 技能要求补齐依赖、不得退到局部模型，但没有说明内核 crate 无法整体构建时怎么办。
+  agent 只好偏离，并在报告中写明。
+- KVerus 要求不新增 `panic!`，而 vstd 的 `panic!` 带 `requires false`，两条一起
+  执行，每个 panic 分支都成了证明义务，超出了 No-UB 的范围。agent 加了一个可信的
+  `diverge()`。
+- Safety 条款写得不全时（`HeapSlot::new` 没提 slot 的种类），技能没有说该按原文
+  还是按下游的依赖来写。agent 按依赖收紧了条款，F1 正是由此发现的。
+- 禁止 `assume` 和 `external_body` 与“目标之外的 OSTD 内部要建模”冲突，agent 把它们
+  写成标明来源的可信契约。
+
+**遇到的 Verus 限制**（都在这个版本上复现过）：`<*mut T>::is_null` 没有规约，
+自己写 `assume_specification` 时还要加 `#![feature(sized_hierarchy)]` 和
+`T: PointeeSized`；`assert_by_compute` 对 8..=4096 的线性递归超出递归深度，
+改成二分递归才行；`SlabMeta::alloc` 等三个函数超出 rlimit，要把链表的 `wf` 设为
+opaque；`const { assert! }`、`RangeInclusive::step_by`、`Range::contains`、
+`is_multiple_of`、`.cast().write()` 都要改写；`Send`/`Sync` 和展开都无法表达。
+
+**结论：** 这个技能能把 Safety 条款逐条落到规约上，也确实能从规约写不出来的地方
+发现真问题（F1）。但在 OSTD 上它的验证几乎都落在抽取模型上，而模型是 agent 自己
+写的，最危险的漏洞恰好可能藏在“怎么抽取”这一步。用它时至少要：把模型对原程序的
+每处改写当作待审查的假设单列；对每条字段不变量检查公开 API 能否拿到 `&mut` 并整体
+替换；拿独立审查的结果（如 #3920）对照。
 
 ### 与本文其余部分的关系
 
@@ -301,7 +371,8 @@ pub assume_specification<'a, T>[ core::slice::from_raw_parts::<'a, T> ](
 | vostd（对照对象） | `d31b644c7` |
 | Verus（探针）、`verus_syn` | asterinas/verus fork `68d80057`（0.2026.11.08） |
 | `syn`（`unsafe-inv`） | 2.0.111 |
-| unsafe-verus 技能（只读其材料） | Marsman1996/unsafe-verus `f398ff6`，KVerus `6f3257f` |
+| unsafe-verus 技能 | Marsman1996/unsafe-verus `f398ff6`，KVerus `6f3257f` |
+| Verus（试用） | 0.2026.12.20.7c69201 发布版，Rust 1.100.1 |
 
 ## 复现
 
@@ -316,3 +387,13 @@ python3 summary.py vostd-inv.jsonl
 
 cd ../probes && for f in *.rs; do verus --crate-type=lib $f; done
 ```
+
+试用的模型和变异体（Verus 0.2026.12.20.7c69201）：
+
+```bash
+cd routes/unsafe-verus/trial
+verus heap_model.rs --crate-type lib --triggers-mode silent   # 45 verified, 1 error（F1）
+for f in mutants/*.rs; do verus $f --crate-type lib --triggers-mode silent; done
+```
+
+试用的原始记录在 [`results/unsafe-verus-trial.jsonl`](../results/unsafe-verus-trial.jsonl)。

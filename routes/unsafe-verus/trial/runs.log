@@ -1,0 +1,22 @@
+# probe runs (NonNull/ptr API probing, probe.rs, deleted): 5 runs before this log was started
+2026-12-27T00:29:10+08:00 | verus heap_model.rs --crate-type lib  | error: aborting due to 1 previous error
+2026-12-27T00:29:27+08:00 | verus heap_model.rs --crate-type lib  | error: aborting due to 2 previous errors
+2026-12-27T00:29:34+08:00 | verus heap_model.rs --crate-type lib  | error: aborting due to 1 previous error
+2026-12-27T00:29:53+08:00 | verus heap_model.rs --crate-type lib  | error: aborting due to 1 previous error
+2026-12-27T00:30:01+08:00 | verus heap_model.rs --crate-type lib  | verification results:: 18 verified, 0 errors
+2026-12-27T00:32:17+08:00 | verus heap_model.rs --crate-type lib  | error: aborting due to 6 previous errors
+2026-12-27T00:32:26+08:00 | verus heap_model.rs --crate-type lib  | error: aborting due to 3 previous errors
+2026-12-27T00:32:32+08:00 | verus heap_model.rs --crate-type lib  | error: aborting due to 7 previous errors
+2026-12-27T00:32:45+08:00 | verus heap_model.rs --crate-type lib  | error: aborting due to 1 previous error
+2026-12-27T00:40:09+08:00 | verus heap_model.rs --crate-type lib  | error: aborting due to 5 previous errors
+2026-12-27T00:40:52+08:00 | verus heap_model.rs --crate-type lib --triggers-mode silent | error: aborting due to 3 previous errors
+2026-12-27T00:41:06+08:00 | verus heap_model.rs --crate-type lib --triggers-mode silent | error: aborting due to 1 previous error
+2026-12-27T00:41:17+08:00 | verus heap_model.rs --crate-type lib --triggers-mode silent --verify-root --verify-function dispatch_dealloc | error: aborting due to 1 previous error
+2026-12-27T00:41:18+08:00 | verus heap_model.rs --crate-type lib --triggers-mode silent --verify-root --verify-function dispatch_dealloc_fixed | verification results:: 1 verified, 0 errors (partial verification with `--verify-*`)
+2026-12-27T00:41:20+08:00 | verus heap_model.rs --crate-type lib --triggers-mode silent --verify-root --verify-function witness_kind_mismatch | verification results:: 1 verified, 0 errors (partial verification with `--verify-*`)
+2026-12-27T00:41:33+08:00 | verus mut_m1.rs --crate-type lib --triggers-mode silent | error: aborting due to 2 previous errors
+2026-12-27T00:41:46+08:00 | verus mut_m2.rs --crate-type lib --triggers-mode silent | error: aborting due to 3 previous errors
+2026-12-27T00:41:48+08:00 | verus mut_m3.rs --crate-type lib --triggers-mode silent | error: aborting due to 2 previous errors
+2026-12-27T00:41:51+08:00 | verus mut_m4.rs --crate-type lib --triggers-mode silent | error: aborting due to 2 previous errors
+2026-12-27T00:41:53+08:00 | verus mut_m5.rs --crate-type lib --triggers-mode silent | error: aborting due to 2 previous errors
+# note: for full-file runs the logged last line is the rustc "aborting" line; the final full-file run (00:41:06) printed "verification results:: 45 verified, 1 errors" (only error: dispatch_dealloc, HeapSlot::new precondition = finding F1). The 00:30:01 run (18 verified) was slot.rs+slot_list.rs only. Mutant runs each = baseline F1 error + the injected failure.
