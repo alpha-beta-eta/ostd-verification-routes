@@ -1,5 +1,11 @@
 # 能否为 OSTD 的全部汇编写出规约
 
+> **更正（2026-12-27）**：原来的清单漏了 15 处，OSTD 自己的汇编一共是 123 处，不是 108 处。
+> 其中 6 处写在 `macro_rules!` 里（RISC-V 的 `vm/csr.rs` 3 处，Arm 的 `power.rs` 1 处，
+> x86 的 `io_mem.rs` 2 处），9 处在 x86 的 `cpu/local.rs`。本文的统计仍按 108 处计算。
+> 补全后的清单是 [`results/asm-sites.jsonl`](../results/asm-sites.jsonl)，123 处的 Verus
+> 规约见[逐处规约](asm-verus.md)。
+
 问题：OSTD 的每一段汇编，能不能原则上都写出规约？如果要证明这些规约，是否需要
 Iris？本文盘点 Asterinas `2912c5390` 中 OSTD 的全部汇编，按“规约要用到什么
 概念”分类，再对照 Rust 参考手册和已有文献作答。[附录 A](inline-asm.md) 是此前

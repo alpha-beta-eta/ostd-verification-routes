@@ -1,5 +1,11 @@
 # Rust Reference 对汇编的要求
 
+> **更正（2026-12-27）**：原来的清单漏了 15 处，OSTD 自己的汇编一共是 123 处，不是 108 处。
+> 其中 6 处写在 `macro_rules!` 里（RISC-V 的 `vm/csr.rs` 3 处，Arm 的 `power.rs` 1 处，
+> x86 的 `io_mem.rs` 2 处），9 处在 x86 的 `cpu/local.rs`。本文的统计仍按 108 处计算。
+> 补全后的清单是 [`results/asm-sites.jsonl`](../results/asm-sites.jsonl)，123 处的 Verus
+> 规约见[逐处规约](asm-verus.md)。
+
 [全部汇编的规约](asm-spec-catalog.md)把每处汇编的规约分成三层：Rust 一侧、
 编译器约定、机器码一侧。中间一层的依据应当是 Rust Reference。本文先读了 Reference
 中“被视为未定义的行为”和“内联汇编”两章，整理它对汇编提了哪些要求、哪些没有

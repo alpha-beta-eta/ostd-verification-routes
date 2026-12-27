@@ -1,8 +1,14 @@
-# OSTD 全部汇编的规约
+# OSTD 汇编的三层规约
+
+> **更正（2026-12-27）**：原来的清单漏了 15 处，OSTD 自己的汇编一共是 123 处，不是 108 处。
+> 其中 6 处写在 `macro_rules!` 里（RISC-V 的 `vm/csr.rs` 3 处，Arm 的 `power.rs` 1 处，
+> x86 的 `io_mem.rs` 2 处），9 处在 x86 的 `cpu/local.rs`。本文的统计仍按 108 处计算。
+> 补全后的清单是 [`results/asm-sites.jsonl`](../results/asm-sites.jsonl)，123 处的 Verus
+> 规约见[逐处规约](asm-verus.md)。
 
 [汇编的规约](asm-spec.md)从原则上讨论了能否给 OSTD 的汇编写出规约，
 [任务切换的规约](switch-spec.md)实际写了一处。本文把 asterinas `2912c5390` 中
-OSTD 自己的 108 处汇编全部写了一遍：每处给出 Rust 一侧、编译器约定、机器码一侧
+OSTD 自己的 108 处汇编写了一遍：每处给出 Rust 一侧、编译器约定、机器码一侧
 三层规约，列出依赖的全局不变量和环境模型，并记下写规约时发现的问题。
 
 规约本身在 [`routes/asm-spec/specs/`](../routes/asm-spec/specs/)，每处一条 JSON
