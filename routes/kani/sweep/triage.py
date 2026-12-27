@@ -25,7 +25,7 @@ for h in j["harnesses"]:
             if ks[t]: k = t; break
         else: k = "mixed_other"
         p = next((p for p in f if cls(p) == k), None)
-        if p: first = {"d": p.get("description"), "loc": p.get("location") or p.get("source_location")}
+        if p: first = {"d": p.get("description"), "loc": f"{p.get('file')}:{p.get('line')}"}
     p = h["file"].split("/")
     i = p.index("src") + 1 if "src" in p else 0
     out.append({"fn": fn, "file": h["file"], "line": h["line"], "derived": last(fn) in DER, "bounded": h["is_bounded"],

@@ -300,15 +300,16 @@ while cur_unit_index < total_cluster_num {          // 上界是簇数
 | exFAT | 23 | 14（61%） | 3 | 1 | 0 | 2 | 3 |
 | 合计 | 3,234 | 2,090（65%） | 212 | 372 | 6 | 264 | 290 |
 
-没有通过的检查，原因同样集中，而且多数不是缺陷：
+没有通过的检查，原因同样集中，而且多数不是缺陷。因 panic、溢出或内存错误失败的 590 个已逐个定类，
+560 个是误报，没有发现新的、用户程序能触发的缺陷，见[判断报告](../routes/kani/sweep/TRIAGE.md)：
 
-- `unwrap` 遇到 `None` 有 220 个，看过的几处都是全局的 `Once` 没有初始化。
+- `unwrap` 遇到 `None` 有 220 个，绝大多数是全局的 `Once` 或当前任务没有初始化。
 - `field_ptr!` 这一个宏产生了 88 个溢出失败，也就是 virtio 失败多的原因。它生成的辅助
   函数接受任意偏移，而实际的偏移都是编译期常量。
 - 不支持的构造中有 208 个是 `caller_location`，补上它就能多出一批结果。
 - 从系统调用能直接到达的失败，我们看了六处：`clone3` 的栈范围、`mmap` 的地址提示、
   备用信号栈、ELF 重定位、socket 控制消息和 netlink 属性。它们的调用者都先做了检查，
-  不是缺陷。其余失败没有逐个判断。
+  不是缺陷。
 
 还有几点使用上的经验：
 
@@ -404,8 +405,8 @@ futex、管道和范围锁，共 3,965 行代码。一名 TLA+ 专家用了 4 �
 
 ## 建议的步骤
 
-1. **先交一份内核的 panic 扫描报告。** 扫描已经跑完，剩下约 590 个溢出、panic 和内存
-   失败要让 agent 逐条判断是缺陷还是缺前提，再把缺陷连同最小输入交给上游。脚本是
+1. **先交一份内核的 panic 扫描报告。** 扫描和 590 个失败项的
+   [判断](../routes/kani/sweep/TRIAGE.md)都已完成，真实的问题几乎都已在上游公开。脚本是
    [`run.sh`](../routes/kani/sweep/run.sh)，每次上游更新后可以重跑。这是见效最快的成果。
 2. **补一份内核常用的标准库规约。** 从 `BTreeMap`、`Weak`、`Option` 的组合子开始，
    集中放置，单独审查。它决定后面每个模块的成本。
@@ -428,7 +429,7 @@ futex、管道和范围锁，共 3,965 行代码。一名 TLA+ 专家用了 4 �
 - 三个样本都是抽取出来的，FAT 链还精简了位图和页缓存。抽取件与内核代码一致靠人工
   比对，没有证明。
 - issue 分类只看标题。
-- Kani 的失败项只逐个看过一部分，没有全部判断是不是缺陷。
+- Kani 的 590 个失败项靠人工阅读定类，不是证明；另有 554 个检查没有结论。
 - 没有测试 Creusot、Prusti、RefinedRust 和 VeriFast 在内核上的表现。
 
 ## 版本
@@ -483,8 +484,8 @@ python3 routes/anneal-kernel/probe.py
 ```
 
 原始记录：`results/` 下的 `kernel-inv.jsonl`、`issues-asterinas.jsonl`、
-`kani-sweep-ostd.jsonl`、`kani-sweep-ostd-model.jsonl`、`kani-sweep-kernel.jsonl` 和
-`anneal-kernel-probes.jsonl`。各样本的详细报告在各自目录的 `REPORT.md`。
+`kani-sweep-ostd.jsonl`、`kani-sweep-ostd-model.jsonl`、`kani-sweep-kernel.jsonl`、
+`kani-triage-kernel.jsonl` 和 `anneal-kernel-probes.jsonl`。各样本的详细报告在各自目录的 `REPORT.md`。
 
 [#3800]: https://github.com/asterinas/asterinas/issues/3800
 [#3891]: https://github.com/asterinas/asterinas/issues/3891
