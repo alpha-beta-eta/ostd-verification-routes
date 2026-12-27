@@ -1,0 +1,68 @@
+== debug
+test_fdatasync_file summary: 6 tests passed, 0 tests failed
+test_fsync_file summary: 6 tests passed, 0 tests failed
+R fdatasync exit 0
+test_empty_writes_preserve_metadata_and_position summary: 72 tests passed, 0 tests failed
+test_empty_writes_to_sysfs summary: 6 tests passed, 0 tests failed
+test_empty_writes_to_cgroupfs summary: 3 tests passed, 0 tests failed
+R empty_write exit 0
+test_empty_writes_preserve_metadata_and_position summary: 72 tests passed, 0 tests failed
+test_empty_writes_to_sysfs summary: 6 tests passed, 0 tests failed
+test_empty_writes_to_cgroupfs summary: 3 tests passed, 0 tests failed
+R empty_write_direct exit 0
+test_pread_across_eof_leaves_tail_untouched summary: 5 tests passed, 0 tests failed
+R read_eof exit 0
+R done
+R qemu-exit 33
+R fsck debug.img: clean. directories 1, files 0
+== release
+test_fdatasync_file summary: 6 tests passed, 0 tests failed
+test_fsync_file summary: 6 tests passed, 0 tests failed
+R fdatasync exit 0
+test_empty_writes_preserve_metadata_and_position summary: 72 tests passed, 0 tests failed
+test_empty_writes_to_sysfs summary: 6 tests passed, 0 tests failed
+test_empty_writes_to_cgroupfs summary: 3 tests passed, 0 tests failed
+R empty_write exit 0
+test_empty_writes_preserve_metadata_and_position summary: 72 tests passed, 0 tests failed
+test_empty_writes_to_sysfs summary: 6 tests passed, 0 tests failed
+test_empty_writes_to_cgroupfs summary: 3 tests passed, 0 tests failed
+R empty_write_direct exit 0
+test_pread_across_eof_leaves_tail_untouched summary: 5 tests passed, 0 tests failed
+R read_eof exit 0
+R done
+R qemu-exit 33
+R fsck release.img: clean. directories 1, files 0
+== fixed
+test_fdatasync_file summary: 6 tests passed, 0 tests failed
+test_fsync_file summary: 6 tests passed, 0 tests failed
+R fdatasync exit 0
+test_empty_writes_preserve_metadata_and_position summary: 72 tests passed, 0 tests failed
+test_empty_writes_to_sysfs summary: 6 tests passed, 0 tests failed
+test_empty_writes_to_cgroupfs summary: 3 tests passed, 0 tests failed
+R empty_write exit 0
+test_empty_writes_preserve_metadata_and_position summary: 72 tests passed, 0 tests failed
+test_empty_writes_to_sysfs summary: 6 tests passed, 0 tests failed
+test_empty_writes_to_cgroupfs summary: 3 tests passed, 0 tests failed
+R empty_write_direct exit 0
+test_pread_across_eof_leaves_tail_untouched summary: 5 tests passed, 0 tests failed
+R read_eof exit 0
+R done
+R qemu-exit 33
+R fsck fixed.img: clean. directories 1, files 0
+== fixed-release
+test_fdatasync_file summary: 6 tests passed, 0 tests failed
+test_fsync_file summary: 6 tests passed, 0 tests failed
+R fdatasync exit 0
+test_empty_writes_preserve_metadata_and_position summary: 72 tests passed, 0 tests failed
+test_empty_writes_to_sysfs summary: 6 tests passed, 0 tests failed
+test_empty_writes_to_cgroupfs summary: 3 tests passed, 0 tests failed
+R empty_write exit 0
+test_empty_writes_preserve_metadata_and_position summary: 72 tests passed, 0 tests failed
+test_empty_writes_to_sysfs summary: 6 tests passed, 0 tests failed
+test_empty_writes_to_cgroupfs summary: 3 tests passed, 0 tests failed
+R empty_write_direct exit 0
+test_pread_across_eof_leaves_tail_untouched summary: 5 tests passed, 0 tests failed
+R read_eof exit 0
+R done
+R qemu-exit 33
+R fsck fixed-release.img: clean. directories 1, files 0

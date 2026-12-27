@@ -5,7 +5,7 @@
 
 八个场景都有明确结果，debug 与 release 的现象一致（panic 的措辞不同）。同一个程序和同样的
 镜像在 Linux（WSL 内核 6.18.33.2）上全部正常；构造的坏镜像 `trunc` 没有在 Linux 上跑。
-`fix.patch` 是最小修复，应用后除 `b512` 之外的七项现象消失（只在 debug 构建上测过）。
+`fix.patch` 是最小修复，应用后除 `b512` 之外的七项现象消失（debug 与 release 构建都测过）。
 
 | 场景 | 操作 | 星绽的结果 | Linux | 修复后 |
 | --- | --- | --- | --- | --- |
@@ -51,22 +51,27 @@
 
 ## 上游 issue 草稿
 
-`issues/` 里每个缺陷一份，英文，按上游的 Bug Report 模板写。**都没有发布。** 草稿中的复现程序和
+`issues/` 里每个缺陷一份，英文，按上游的 Bug Report 模板写。**都没有发布，目前决定先不发（2026-12-27）。** 草稿中的复现程序和
 输出由 `check_issues.sh` 直接从草稿里抽取、运行并核对。第一行注释是标题，发布时去掉。
 
 ## 局限
 
-- 没有跑星绽自己的 exFAT 回归测试，`fix.patch` 只说明原因找对了，不是可以提交的补丁。
+- `regress.sh` 跑了星绽自己的回归测试中用到 `/exfat` 的四项（`fdatasync`、普通与 `O_DIRECT` 的
+  `empty_write`、`read_eof`），修复前后、debug 与 release 都通过，结果在 `results/regress.txt`。
+  它们本来就没有碰到这八个缺陷，所以只能说明修复没有弄坏这几项，覆盖面很小。
+- CI 还会在 exFAT 上跑 gVisor 等一致性测试，我们没有跑。`fix.patch` 也没有附带新的回归测试，
+  还不是可以提交的补丁。
 - 只测了 x86-64、单 CPU。没有测并发。
 
 ## 复现
 
-在 WSL 中，内核放在 `~/routes/night/q/k/{debug,release,fixed}.elf`：
+在 WSL 中，内核放在 `~/routes/night/q/k/{debug,release,fixed,fixed-release}.elf`：
 
 ```bash
 bash prep.sh          # 编译 init，生成镜像
 bash run.sh debug     # 八个场景并行，约 15 秒；换成 release 或 fixed 同理
 bash linux.sh         # Linux 对照
+bash regress.sh       # 星绽自己的四项 exFAT 回归测试
 ```
 
 内核用同一工作树里的 osdk 编译（`OSDK_LOCAL_DEV=1 cargo install --path osdk`），命令是
