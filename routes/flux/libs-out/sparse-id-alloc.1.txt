@@ -1,0 +1,34 @@
+error[E0999]: arithmetic operation may overflow
+  --> src/lib.rs:63:26
+   |
+63 |                 let id = end + 1;
+   |                          ^^^^^^^
+
+error[E0999]: refinement type error
+  --> src/lib.rs:68:18
+   |
+68 |                 *self.allocated_runs.get_mut(&start).unwrap() = new_end;
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a precondition cannot be proved
+   |
+note: this is the condition that cannot be proved
+  --> lib/flux-core/src/option.rs:46:23
+
+error[E0999]: refinement type error
+   --> src/lib.rs:103:14
+    |
+103 |             *self.allocated_runs.get_mut(&start).unwrap() = id - 1;
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a precondition cannot be proved
+    |
+note: this is the condition that cannot be proved
+   --> lib/flux-core/src/option.rs:46:23
+
+error[E0999]: arithmetic operation may overflow
+   --> src/lib.rs:103:13
+    |
+103 |             *self.allocated_runs.get_mut(&start).unwrap() = id - 1;
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: aborting due to 4 previous errors
+
+Error: process exited unsuccessfully: exit status: 1
+01:49:10 mode=strict rc=1 wall=.444887676s lib.rs --crate-name=sparse_id_alloc -Fcatch-bugs -Fstd-extern-specs errlines=5

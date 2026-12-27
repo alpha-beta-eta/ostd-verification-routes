@@ -1,0 +1,120 @@
+#![cfg_attr(flux, feature(allocator_ext))]
+#![cfg_attr(flux, flux::defs {
+    fn overlaps(a: FileRange, b: FileRange) -> bool { a.start < b.end && b.start < a.end }
+    fn touches(a: FileRange, b: FileRange) -> bool { a.start <= b.end && b.start <= a.end }
+    fn hull(a: FileRange, b: FileRange) -> FileRange {
+        FileRange { start: if b.start < a.start { b.start } else { a.start },
+                    end: if b.end > a.end { b.end } else { a.end } }
+    }
+    fn overlap_kind(o: OverlapWith, a: FileRange, b: FileRange) -> bool {
+        (o == OverlapWith::ToLeft <=> (a.start <= b.start && a.end < b.end)) &&
+        (o == OverlapWith::InMiddle <=> (a.start > b.start && a.end < b.end)) &&
+        (o == OverlapWith::ToRight <=> (a.start > b.start && a.end >= b.end)) &&
+        (o == OverlapWith::Includes <=> (a.start <= b.start && a.end >= b.end))
+    }
+    // Hints for loop-invariant inference; not assumptions.
+    qualifier NotUnlock(t: RangeLockType) { t != RangeLockType::Unlock }
+    qualifier LenLe1(m: int, n: int) { m <= n + 1 }
+    qualifier LenLe2(m: int, n: int) { m <= n + 2 }
+})]
+// ---- Flux prelude: assumed specs of std functions missing from flux-alloc / flux-core ----
+#[cfg(flux)]
+mod std_specs {
+    use std::alloc::Allocator;
+    #[flux_rs::extern_spec]
+    impl<T, A: Allocator> Vec<T, A> {
+        #[flux_rs::no_panic]
+        #[flux_rs::spec(fn(self: &mut Vec<T, A>[@n], index: usize{index <= n}, element: T) ensures self: Vec<T, A>[n + 1])]
+        fn insert(&mut self, index: usize, element: T);
+        #[flux_rs::no_panic]
+        #[flux_rs::spec(fn(self: &mut Vec<T, A>[@n], index: usize{index < n}) -> T ensures self: Vec<T, A>[n - 1])]
+        fn remove(&mut self, index: usize) -> T;
+    }
+    #[flux_rs::extern_spec(core::slice)]
+    impl<T> [T] {
+        #[flux_rs::no_panic]
+        #[flux_rs::spec(fn(&mut Self[@n], a: usize{a < n}, b: usize{b < n}))]
+        fn swap(&mut self, a: usize, b: usize);
+    }
+}
+// Derived impls: their bodies ARE checked against these specs.
+#[cfg_attr(flux, flux::specs {
+    impl std::clone::Clone for FileRange {
+        #[reft] fn cloned(old: FileRange, new: FileRange) -> bool { new == old }
+        fn clone(&FileRange[@r]) -> FileRange[r];
+    }
+    impl std::clone::Clone for RangeLockType {
+        #[reft] fn cloned(old: RangeLockType, new: RangeLockType) -> bool { new == old }
+        fn clone(&RangeLockType[@t]) -> RangeLockType[t];
+    }
+    impl std::clone::Clone for RangeLock {
+        #[reft] fn cloned(old: RangeLock, new: RangeLock) -> bool { new == old }
+        fn clone(&RangeLock[@l]) -> RangeLock[l];
+    }
+})]
+const _: () = ();
+// ---- end of prelude; below is ../range_lock_core.rs plus #[flux_rs::..] attributes ----
+@@ before pub struct FileRange
+#[flux_rs::refined_by(start: int, end: int)]
+#[flux_rs::invariant(start < end)]
+@@ field start: usize, end: usize }
+#[flux_rs::field(usize[start])]
+@@ field end: usize }
+#[flux_rs::field({usize[end] | start < end})]
+@@ before pub enum OverlapWith
+#[flux_rs::reflect]
+@@ before pub enum RangeLockType
+#[flux_rs::reflect]
+@@ before pub struct RangeLock {
+#[flux_rs::refined_by(ty: RangeLockType, range: FileRange)]
+@@ field type_: RangeLockType, range: FileRange }
+#[flux_rs::field(RangeLockType[ty])]
+@@ field range: FileRange }
+#[flux_rs::field(FileRange[range])]
+@@ before pub fn new(start: usize, end: usize) -> Result<Self, ()> {
+#[flux_rs::sig(fn(start: usize, end: usize) -> Result<FileRange[start, end], ()>[start < end])]
+@@ before pub fn len(&self) -> usize { self.end - self.start }
+#[flux_rs::sig(fn(&FileRange[@r]) -> usize[r.end - r.start])]
+@@ before pub fn start(&self) -> usize { self.start }
+#[flux_rs::sig(fn(&FileRange[@r]) -> usize[r.start])]
+@@ before pub fn end(&self) -> usize { self.end }
+#[flux_rs::sig(fn(&FileRange[@r]) -> usize[r.end])]
+@@ before pub fn set_start(&mut self, new_start: usize) -> Result<FileRangeChange, ()> {
+#[flux_rs::sig(fn(self: &mut FileRange[@r], new_start: usize) -> Result<FileRangeChange, ()>[new_start < r.end]
+    ensures self: FileRange[if new_start < r.end { new_start } else { r.start }, r.end])]
+@@ before pub fn set_end(&mut self, new_end: usize) -> Result<FileRangeChange, ()> {
+#[flux_rs::sig(fn(self: &mut FileRange[@r], new_end: usize) -> Result<FileRangeChange, ()>[r.start < new_end]
+    ensures self: FileRange[r.start, if r.start < new_end { new_end } else { r.end }])]
+@@ before pub fn overlap_with(&self, other: &Self) -> Option<OverlapWith> {\n        if self.start
+#[flux_rs::sig(fn(&FileRange[@a], &FileRange[@b]) -> Option<OverlapWith{o: overlap_kind(o, a, b)}>[overlaps(a, b)])]
+@@ before pub fn merge(&mut self, other: &Self)
+#[flux_rs::sig(fn(self: &mut FileRange[@a], &FileRange[@b]) -> Result<FileRangeChange, ()>[touches(a, b)]
+    ensures self: FileRange[if touches(a, b) { hull(a, b) } else { a }])]
+@@ before pub fn new(owner: RangeLockOwner,
+#[flux_rs::sig(fn(owner: RangeLockOwner, type_: RangeLockType, range: FileRange) -> RangeLock[type_, range])]
+@@ before pub fn type_(&self) -> RangeLockType { self.type_ }
+#[flux_rs::sig(fn(&RangeLock[@l]) -> RangeLockType[l.ty])]
+@@ before pub fn range(&self) -> FileRange { self.range }
+#[flux_rs::sig(fn(&RangeLock[@l]) -> FileRange[l.range])]
+@@ before pub fn start(&self) -> usize { self.range().start() }
+#[flux_rs::sig(fn(&RangeLock[@l]) -> usize[l.range.start])]
+@@ before pub fn end(&self) -> usize { self.range().end() }
+#[flux_rs::sig(fn(&RangeLock[@l]) -> usize[l.range.end])]
+@@ before pub fn overlap_with(&self, other: &Self) -> Option<OverlapWith> {\n        self.range()
+#[flux_rs::sig(fn(&RangeLock[@a], &RangeLock[@b]) -> Option<OverlapWith{o: overlap_kind(o, a.range, b.range)}>[overlaps(a.range, b.range)])]
+@@ before pub fn merge_with(&mut self, other: &Self) {
+#[flux_rs::sig(fn(self: &mut RangeLock[@a], &RangeLock[@b]) requires touches(a.range, b.range)
+    ensures self: RangeLock[a.ty, hull(a.range, b.range)])]
+@@ before pub fn set_start(&mut self, new_start: usize) {
+#[flux_rs::sig(fn(self: &mut RangeLock[@l], new_start: usize{new_start < l.range.end})
+    ensures self: RangeLock[l.ty, FileRange { start: new_start, end: l.range.end }])]
+@@ before pub fn set_end(&mut self, new_end: usize) {
+#[flux_rs::sig(fn(self: &mut RangeLock[@l], new_end: usize{l.range.start < new_end})
+    ensures self: RangeLock[l.ty, FileRange { start: l.range.start, end: new_end }])]
+@@ before pub fn insert_lock_into_list(
+// I1 is the struct invariant of FileRange; I4 is the element type of the Vec.
+#[flux_rs::sig(fn(list: &mut Vec<RangeLock{l: l.ty != RangeLockType::Unlock}>[@n], lock: &RangeLock{l: l.ty != RangeLockType::Unlock})
+    ensures list: Vec<RangeLock{l: l.ty != RangeLockType::Unlock}>{m: 1 <= m && m <= n + 2})]
+@@ before pub fn unlock(
+#[flux_rs::sig(fn(list: &mut Vec<RangeLock{l: l.ty != RangeLockType::Unlock}>[@n], lock: &RangeLock)
+    ensures list: Vec<RangeLock{l: l.ty != RangeLockType::Unlock}>{m: m <= n + 1})]

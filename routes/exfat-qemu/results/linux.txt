@@ -1,0 +1,88 @@
+== linux ls small
+R scenario ls
+R mount ok
+R entries 0
+R create ok
+R write-new ok
+R umount ok
+R done ls
+R fsck /dev/loop0: clean. directories 1, files 1
+== linux frag default
+R scenario frag
+R mount ok
+R files 997 (stopped by ENOSPC)
+R emptied 498
+R before-write 36864 bytes to F1
+R write 36864 ok
+R done frag
+R fsck /dev/loop0: clean. directories 1, files 998
+== linux tail default
+R scenario tail
+R mount ok
+R write-a ok
+R b-clusters 1019 (stopped by ENOSPC)
+R empty-a ok
+R append-b 4096 ok
+R append-a -1 ENOSPC
+R done tail
+R fsck /dev/loop0: clean. directories 1, files 2
+== linux mirror mirror
+R scenario mirror
+R mount ok
+R write-a ok
+R write-b ok
+R append-a ok
+R check B: 983040 bytes read, 0 wrong
+R umount ok
+R done mirror
+R fsck /dev/loop0: clean. directories 1, files 2
+R scenario mirror2
+R mount ok
+R check B: 983040 bytes read, 0 wrong
+R write-c ok
+R umount ok
+R mount ok
+R check B: 983040 bytes read, 0 wrong
+R check C: 24576 bytes read, 0 wrong
+R umount ok
+R done mirror2
+R fsck /dev/loop0: clean. directories 1, files 3
+== linux ls b512
+R scenario ls
+R mount ok
+R entry HELLO size 8192 mtime 1798336554
+R entries 1
+R check HELLO: 8192 bytes read, 0 wrong
+R create ok
+R write-new ok
+R umount ok
+R done ls
+R fsck /dev/loop0: clean. directories 1, files 2
+== linux ls tz
+R scenario ls
+R mount ok
+R entry T size 0 mtime 1699971200
+R entries 1
+R create ok
+R write-new ok
+R umount ok
+R done ls
+R fsck /dev/loop0: clean. directories 1, files 2
+== linux direct default
+R scenario direct
+R mount ok
+R write-keep ok
+R write-keep ok
+R write-keep ok
+R open ok
+R write-direct ok
+R read-direct 4096 first byte 68
+R umount ok
+R mount ok
+R check D: 4096 bytes read, 0 wrong
+R check KEEP: 819200 bytes read, 0 wrong
+R check KEEP: 819200 bytes read, 0 wrong
+R check KEEP: 819200 bytes read, 0 wrong
+R umount ok
+R done direct
+R fsck /dev/loop0: clean. directories 1, files 2

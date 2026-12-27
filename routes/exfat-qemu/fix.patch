@@ -1,0 +1,124 @@
+diff --git a/kernel/core/src/fs/fs_impls/exfat/bitmap.rs b/kernel/core/src/fs/fs_impls/exfat/bitmap.rs
+index 645e0449b..636c675f4 100644
+--- a/kernel/core/src/fs/fs_impls/exfat/bitmap.rs
++++ b/kernel/core/src/fs/fs_impls/exfat/bitmap.rs
+@@ -73,11 +73,13 @@ impl ExfatBitmap {
+     }
+ 
+     pub(super) fn set_used(&mut self, cluster: u32, sync: bool) -> Result<()> {
+-        self.set_range(cluster..cluster + 1, true, sync)
++        let end = cluster.checked_add(1).ok_or(errno!(EINVAL))?;
++        self.set_range(cluster..end, true, sync)
+     }
+ 
+     pub(super) fn set_unused(&mut self, cluster: u32, sync: bool) -> Result<()> {
+-        self.set_range(cluster..cluster + 1, false, sync)
++        let end = cluster.checked_add(1).ok_or(errno!(EINVAL))?;
++        self.set_range(cluster..end, false, sync)
+     }
+ 
+     pub(super) fn set_range_used(&mut self, clusters: Range<ClusterID>, sync: bool) -> Result<()> {
+@@ -160,10 +162,10 @@ impl ExfatBitmap {
+         bytes: &[BitStore],
+         mut cur_unit_index: u32,
+         mut cur_unit_offset: u32,
+-        total_cluster_num: u32,
++        _total_cluster_num: u32,
+     ) -> (u32, u32) {
+         let unit_size: u32 = (BITS_PER_BYTE * size_of::<BitStore>()) as u32;
+-        while cur_unit_index < total_cluster_num {
++        while (cur_unit_index as usize) < bytes.len() {
+             let leading_zeros = bytes[cur_unit_index as usize].leading_zeros();
+             if leading_zeros == 0 {
+                 // Fall over to the next unit, we need to continue checking.
+diff --git a/kernel/core/src/fs/fs_impls/exfat/fat.rs b/kernel/core/src/fs/fs_impls/exfat/fat.rs
+index 3736431c1..87319cbb0 100644
+--- a/kernel/core/src/fs/fs_impls/exfat/fat.rs
++++ b/kernel/core/src/fs/fs_impls/exfat/fat.rs
+@@ -315,7 +315,9 @@ impl ClusterAllocator for ExfatChain {
+             // If not, we can give up continuous allocation and turn to fat allocation.
+             let current_end = start_cluster + num_clusters;
+             let clusters = current_end..current_end + num_to_be_allocated;
+-            if bitmap.is_cluster_range_unused(clusters.clone())? {
++            if fs.is_cluster_range_valid(clusters.clone())
++                && bitmap.is_cluster_range_unused(clusters.clone())?
++            {
+                 // Considering that the following clusters may be out of range, we should deal with this error here(just turn to fat allocation)
+                 bitmap.set_range_used(clusters, sync)?;
+                 self.num_clusters += num_to_be_allocated;
+diff --git a/kernel/core/src/fs/fs_impls/exfat/fs.rs b/kernel/core/src/fs/fs_impls/exfat/fs.rs
+index 2b5981892..35a04a715 100644
+--- a/kernel/core/src/fs/fs_impls/exfat/fs.rs
++++ b/kernel/core/src/fs/fs_impls/exfat/fs.rs
+@@ -80,7 +80,7 @@ impl ExfatFs {
+     ) -> Result<Arc<Self>> {
+         // Load the super_block
+         let super_block = Self::read_super_block(block_device.as_ref())?;
+-        let fs_size = super_block.num_clusters as usize * super_block.cluster_size as usize;
++        let fs_size = Self::volume_size(&super_block);
+         let fs_error_record = Arc::new(ErrorRecord::default());
+         let exfat_fs = Arc::new_cyclic(|weak_self| ExfatFs {
+             block_device,
+@@ -345,7 +345,13 @@ impl ExfatFs {
+     }
+ 
+     pub(super) fn fs_size(&self) -> usize {
+-        self.super_block.cluster_size as usize * self.super_block.num_clusters as usize
++        Self::volume_size(&self.super_block)
++    }
++
++    /// The end of the data area, as an offset from the start of the volume.
++    fn volume_size(sb: &ExfatSuperBlock) -> usize {
++        sb.data_start_sector as usize * sb.sector_size as usize
++            + (sb.num_clusters - EXFAT_RESERVED_CLUSTERS) as usize * sb.cluster_size as usize
+     }
+ 
+     pub(super) fn lock(&self) -> MutexGuard<'_, ()> {
+diff --git a/kernel/core/src/fs/fs_impls/exfat/inode.rs b/kernel/core/src/fs/fs_impls/exfat/inode.rs
+index 7ff7bade6..de5243600 100644
+--- a/kernel/core/src/fs/fs_impls/exfat/inode.rs
++++ b/kernel/core/src/fs/fs_impls/exfat/inode.rs
+@@ -708,7 +708,7 @@ impl ExfatInode {
+         let mut cur_offset = start_pos.1;
+         for _ in Bid::from_offset(read_off)..Bid::from_offset(read_off + read_len) {
+             let physical_bid =
+-                Bid::from_offset(cur_cluster.cluster_id() as usize * cluster_size + cur_offset);
++                Bid::from_offset(cur_cluster.physical_cluster_start_offset() + cur_offset);
+             inner
+                 .fs()
+                 .block_device()
+@@ -830,7 +830,7 @@ impl ExfatInode {
+         for _ in Bid::from_offset(offset)..Bid::from_offset(end_offset) {
+             bio_segment.writer().unwrap().write_fallible(reader)?;
+             let physical_bid =
+-                Bid::from_offset(cur_cluster.cluster_id() as usize * cluster_size + cur_offset);
++                Bid::from_offset(cur_cluster.physical_cluster_start_offset() + cur_offset);
+             let fs = inner.fs();
+             fs.block_device()
+                 .write_blocks(physical_bid, vec![bio_segment.clone()])?;
+diff --git a/kernel/core/src/fs/fs_impls/exfat/super_block.rs b/kernel/core/src/fs/fs_impls/exfat/super_block.rs
+index 345932c9e..88cb837b4 100644
+--- a/kernel/core/src/fs/fs_impls/exfat/super_block.rs
++++ b/kernel/core/src/fs/fs_impls/exfat/super_block.rs
+@@ -79,7 +79,7 @@ impl TryFrom<ExfatBootSector> for ExfatSuperBlock {
+             used_clusters: EXFAT_CLUSTERS_UNTRACKED,
+         };
+ 
+-        if block.num_fat_sectors == 2 {
++        if sector.num_fats == 2 {
+             block.fat2_start_sector += block.num_fat_sectors as u64;
+         }
+ 
+diff --git a/kernel/core/src/fs/fs_impls/exfat/utils.rs b/kernel/core/src/fs/fs_impls/exfat/utils.rs
+index 7bd89266f..7159b1a43 100644
+--- a/kernel/core/src/fs/fs_impls/exfat/utils.rs
++++ b/kernel/core/src/fs/fs_impls/exfat/utils.rs
+@@ -159,7 +159,7 @@ impl DosTimestamp {
+ 
+     fn adjust_time_zone(sec: u64, time_zone: u8) -> u64 {
+         if time_zone <= 0x3F {
+-            sec + Self::time_zone_sec(time_zone)
++            sec.saturating_sub(Self::time_zone_sec(time_zone))
+         } else {
+             sec + Self::time_zone_sec(0x80_u8 - time_zone)
+         }

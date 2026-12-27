@@ -1,0 +1,131 @@
+error[E0999]: call to core[223e]::panicking::panic_fmt may panic: MightPanic(NoMIRAvailable)
+  --> src/lib.rs:38:9
+   |
+38 |         assert!(min <= max, "min must be <= max");
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0999]: arithmetic operation may overflow
+  --> src/lib.rs:63:26
+   |
+63 |                 let id = end + 1;
+   |                          ^^^^^^^
+
+error[E0999]: call to alloc[2c3a]::collections::btree::map::{impl#20}::first_key_value may panic: MightPanic(Transitive)
+  --> src/lib.rs:50:21
+   |
+50 |           let first = self
+   |  _____________________^
+51 | |             .allocated_runs
+52 | |             .first_key_value()
+   | |______________________________^
+
+error[E0999]: refinement type error
+  --> src/lib.rs:68:18
+   |
+68 |                 *self.allocated_runs.get_mut(&start).unwrap() = new_end;
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a precondition cannot be proved
+   |
+note: this is the condition that cannot be proved
+  --> lib/flux-core/src/option.rs:46:23
+
+error[E0999]: call to alloc[2c3a]::collections::btree::map::{impl#20}::remove may panic: MightPanic(Transitive)
+  --> src/lib.rs:66:44
+   |
+66 |                     .and_then(|next_start| self.allocated_runs.remove(&next_start))
+   |                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0999]: call to alloc[2c3a]::collections::btree::map::{impl#20}::insert may panic: MightPanic(Transitive)
+  --> src/lib.rs:78:17
+   |
+78 |                 self.allocated_runs.insert(id, end);
+   |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0999]: call to alloc[2c3a]::collections::btree::map::{impl#20}::remove may panic: MightPanic(Transitive)
+  --> src/lib.rs:76:44
+   |
+76 |                     .and_then(|next_start| self.allocated_runs.remove(&next_start))
+   |                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0999]: call to alloc[2c3a]::collections::btree::map::{impl#20}::get_mut may panic: MightPanic(Transitive)
+  --> src/lib.rs:68:18
+   |
+68 |                 *self.allocated_runs.get_mut(&start).unwrap() = new_end;
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0999]: call to alloc[2c3a]::collections::btree::map::{impl#20}::range may panic: MightPanic(Transitive)
+  --> src/lib.rs:91:19
+   |
+91 |           let run = self
+   |  ___________________^
+92 | |             .allocated_runs
+93 | |             .range(..=id)
+   | |_________________________^
+
+error[E0999]: call to alloc[2c3a]::collections::btree::map::{impl#82}::next_back may panic: MightPanic(Transitive)
+  --> src/lib.rs:91:19
+   |
+91 |           let run = self
+   |  ___________________^
+92 | |             .allocated_runs
+93 | |             .range(..=id)
+94 | |             .next_back()
+   | |________________________^
+
+error[E0999]: call to alloc[2c3a]::collections::btree::map::{impl#20}::get_mut may panic: MightPanic(Transitive)
+   --> src/lib.rs:103:14
+    |
+103 |             *self.allocated_runs.get_mut(&start).unwrap() = id - 1;
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0999]: refinement type error
+   --> src/lib.rs:103:14
+    |
+103 |             *self.allocated_runs.get_mut(&start).unwrap() = id - 1;
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a precondition cannot be proved
+    |
+note: this is the condition that cannot be proved
+   --> lib/flux-core/src/option.rs:46:23
+
+error[E0999]: arithmetic operation may overflow
+   --> src/lib.rs:103:13
+    |
+103 |             *self.allocated_runs.get_mut(&start).unwrap() = id - 1;
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0999]: call to alloc[2c3a]::collections::btree::map::{impl#20}::remove may panic: MightPanic(Transitive)
+   --> src/lib.rs:101:13
+    |
+101 |             self.allocated_runs.remove(&start);
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0999]: call to alloc[2c3a]::collections::btree::map::{impl#20}::insert may panic: MightPanic(Transitive)
+   --> src/lib.rs:106:13
+    |
+106 |             self.allocated_runs.insert(id + 1, end);
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0999]: call to core[223e]::panicking::panic_fmt may panic: MightPanic(NoMIRAvailable)
+  --> src/lib.rs:97:13
+   |
+97 |             panic!("free({id}) of unallocated ID");
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0999]: call to alloc[2c3a]::collections::btree::map::{impl#2}::clone may panic: MightPanic(Transitive)
+  --> src/lib.rs:27:5
+   |
+21 | #[derive(Clone, Debug)]
+   |          ----- in this derive macro expansion
+...
+27 |     allocated_runs: BTreeMap<u32, u32>,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0999]: call to core[223e]::fmt::{impl#13}::debug_struct_field3_finish may panic: MightPanic(NoMIRAvailable)
+  --> src/lib.rs:21:17
+   |
+21 | #[derive(Clone, Debug)]
+   |                 ^^^^^
+
+error: aborting due to 18 previous errors
+
+Error: process exited unsuccessfully: exit status: 1
+01:49:11 mode=strict rc=1 wall=.698560488s lib.rs --crate-name=sparse_id_alloc -Fcatch-bugs -Fstd-extern-specs -Fno-panic errlines=19

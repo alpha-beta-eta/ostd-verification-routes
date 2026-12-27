@@ -1,0 +1,20 @@
+ORIGINAL native: exit=0 [(0, 0, 0, 1)] op (1, 2, 2, 3) | [(0, 0, 0, 1)] op (1, 2, 2, 4) | [(0, 0, 0, 1)] op (1, 2, 3, 4) | OK states=12961 calls=777660
+== m1_merge_le: verification results:: 47 verified, 1 errors [('loop invariant not satisfied', '290'), ('loop invariant not satisfied', '290')]
+   native: exit=3 [(1, 1, 3, 4)] op (1, 1, 0, 1) | [(1, 1, 3, 4)] op (1, 1, 0, 2) | [(1, 1, 3, 4)] op (1, 1, 0, 3) | WRONG result [(1, 1, 0, 3), (1, 1, 3, 4)]
+== m2_no_swap: verification results:: 47 verified, 1 errors [('assertion failed', '294')]
+   native: exit=3 [(1, 1, 1, 2), (1, 1, 3, 4)] op (1, 1, 2, 3) | [(1, 1, 1, 2), (1, 1, 3, 4)] op (1, 1, 2, 4) | [(1, 1, 1, 2), (1, 1, 3, 4)] op (1, 1, 3, 4) | WRONG result [(1, 1, 3, 4), (1, 1, 1, 2), (1, 1, 3, 4)]
+== m3_split_bound: verification results:: 47 verified, 1 errors [('precondition not satisfied', '345'), ('precondition not satisfied', '346')]
+   native: exit=3 [(1, 1, 0, 1), (1, 0, 1, 4), (0, 1, 2, 4)] op (1, 1, 1, 3) | [(1, 1, 0, 1), (1, 0, 1, 4), (0, 1, 2, 4)] op (1, 1, 1, 4) | [(1, 1, 0, 1), (1, 0, 1, 4), (0, 1, 2, 4)] op (1, 1, 2, 3) | WRONG result [(1, 1, 0, 1), (1, 0, 1, 2), (1, 1, 2, 3), (1, 0, 2, 4), (0, 1, 2, 4)]
+== m4_skip_remove: verification results:: 47 verified, 1 errors [('assertion failed', '365')]
+   native: exit=124 [(1, 1, 3, 4)] op (1, 0, 0, 1) | [(1, 1, 3, 4)] op (1, 0, 0, 2) | [(1, 1, 3, 4)] op (1, 0, 0, 3) | [(1, 1, 3, 4)] op (1, 0, 0, 4)
+== m5_unlock_skip_one: verification results:: 47 verified, 1 errors [('decreases not satisfied at end of loop', '386'), ('invariant not satisfied at end of loop body', '401'), ('invariant not satisfied at end of loop body', '404'), ('while loop: resource limit (rlimit) exceeded; consider rerunning with `--profile` for more details', '386')]
+   native: exit=3 [(1, 1, 1, 2), (1, 1, 3, 4)] op (1, 2, 0, 2) | [(1, 1, 1, 2), (1, 1, 3, 4)] op (1, 2, 0, 3) | [(1, 1, 1, 2), (1, 1, 3, 4)] op (1, 2, 0, 4) | WRONG result [(1, 1, 3, 4)]
+== m6_unlock_set_end: verification results:: 47 verified, 1 errors [('invariant not satisfied at end of loop body', '404'), ('precondition not satisfied', '452')]
+   native: exit=3 [(1, 1, 1, 3), (1, 0, 3, 4)] op (1, 2, 1, 3) | [(1, 1, 1, 3), (1, 0, 3, 4)] op (1, 2, 1, 4) | [(1, 1, 1, 3), (1, 0, 3, 4)] op (1, 2, 2, 3) | WRONG result [(1, 1, 1, 3), (1, 0, 3, 4)]
+== m7_merge_end: verification results:: 47 verified, 1 errors [('postcondition not satisfied', '154')]
+   native: exit=3 [(1, 1, 3, 4)] op (1, 1, 0, 1) | [(1, 1, 3, 4)] op (1, 1, 0, 2) | [(1, 1, 3, 4)] op (1, 1, 0, 3) | WRONG result [(1, 1, 0, 3)]
+== m8_difftype_lt: verification results:: 47 verified, 1 errors [('precondition not satisfied', '323'), ('precondition not satisfied', '351'), ('precondition not satisfied', '365')]
+   native: exit=101  | thread 'main' (56940) panicked at /tmp/tmp218y0g5e/m8_difftype_lt.rs:182:69: | called `Option::unwrap()` on a `None` value | note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+== m9_overlap_gt: verification results:: 47 verified, 1 errors [('postcondition not satisfied', '134')]
+   native: exit=0 [(0, 0, 0, 1)] op (1, 2, 2, 3) | [(0, 0, 0, 1)] op (1, 2, 2, 4) | [(0, 0, 0, 1)] op (1, 2, 3, 4) | OK states=12961 calls=777660
+== m10_wrong_expectation: verification results:: 47 verified, 1 errors [('assertion failed', '775')]

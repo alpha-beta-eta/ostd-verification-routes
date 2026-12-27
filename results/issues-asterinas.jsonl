@@ -1,0 +1,214 @@
+{"n": 4608, "class": "panic_other", "state": "open", "date": "2026-12-24", "title": "panic: IP version mismatch: src=Ipv4(IP) dst=Ipv6(IPV6ADDR) at src/wire/ip.rs:LINE"}
+{"n": 4555, "class": "arith", "state": "open", "date": "2026-12-18", "title": "panic: overflow when adding durations at core/src/time.rs:LINE"}
+{"n": 4554, "class": "unwrap", "state": "open", "date": "2026-12-18", "title": "panic: called `Option::unwrap()` on a `None` value at kernel/core/src/fs/fs_impls/ramfs/fs.rs:1502"}
+{"n": 4553, "class": "arith", "state": "open", "date": "2026-12-18", "title": "panic: attempt to subtract with overflow at kernel/core/src/fs/fs_impls/exfat/inode.rs:622"}
+{"n": 4552, "class": "assert", "state": "open", "date": "2026-12-18", "title": "panic: assertion failed: res.is_ok() at kernel/libs/aster-bigtcp/src/socket/bound/tcp_conn.rs:340"}
+{"n": 4551, "class": "alloc", "state": "open", "date": "2026-12-18", "title": "panic: capacity overflow at src/raw_vec/mod.rs:LINE"}
+{"n": 4549, "class": "assert", "state": "open", "date": "2026-12-18", "title": "panic: assertion failed: (addr & (mem::align_of::<T>() - 1)) == 0 at zero-0.1.3/src/lib.rs:42"}
+{"n": 4534, "class": "arith", "state": "open", "date": "2026-12-17", "title": "Coeff::mul overflows u64 even when rhs <= max_multiplier"}
+{"n": 4533, "class": "arith", "state": "open", "date": "2026-12-17", "title": "Coeff::new can divide by zero and overflow on its u64 arguments"}
+{"n": 4532, "class": "arith", "state": "open", "date": "2026-12-17", "title": "SafePtr::byte_offset underflows for negative offsets and panics on isize::MIN"}
+{"n": 4527, "class": "alloc", "state": "open", "date": "2026-12-17", "title": "panic: called `Result::unwrap()` on an `Err` value: NoMemory at ring-buffer/src/lib.rs:LINE"}
+{"n": 4495, "class": "hang", "state": "closed", "date": "2026-12-16", "title": "[Bug] epoll_ctl(EPOLL_CTL_ADD) lacks cycle and nesting-depth validation — unprivileged 5-syscall kernel deadlock (DoS)"}
+{"n": 4448, "class": "panic_other", "state": "open", "date": "2026-12-08", "title": "procfs: openat can panic when a directory's filesystem reference has expired"}
+{"n": 4436, "class": "arith", "state": "open", "date": "2026-12-08", "title": "panic: attempt to subtract sequence numbers with underflow at src/wire/tcp.rs:LINE"}
+{"n": 4434, "class": "panic_other", "state": "open", "date": "2026-12-08", "title": "vmar panic for user-space page fault in network path under spinlock"}
+{"n": 4432, "class": "hang", "state": "open", "date": "2026-12-07", "title": "exFAT: mounting an image with a circular root FAT chain hangs the kernel in `ExfatChain::count_clusters`"}
+{"n": 4416, "class": "arith", "state": "open", "date": "2026-12-05", "title": "panic: attempt to subtract with overflow at block/src/partition.rs:LINE"}
+{"n": 4414, "class": "panic_other", "state": "open", "date": "2026-12-05", "title": "vfs: cross-directory rename panics when two distinct directory dentries have the same key"}
+{"n": 4412, "class": "panic_other", "state": "open", "date": "2026-12-05", "title": "vfs: umount panics when the target's parent mount has already been released"}
+{"n": 4410, "class": "panic_other", "state": "open", "date": "2026-12-05", "title": "ext2: mkdir panics when the parent directory's link count is already at its maximum"}
+{"n": 4406, "class": "panic_other", "state": "open", "date": "2026-12-05", "title": "vfs: getcwd panics after a mount namespace change leaves the working directory on a detached mount"}
+{"n": 4404, "class": "panic_other", "state": "open", "date": "2026-12-05", "title": "ext2: mkdir panics when the parent directory size is not block-aligned"}
+{"n": 4401, "class": "panic_other", "state": "closed", "date": "2026-12-05", "title": "vfs: bind mount panics when the target is an anonymous dentry"}
+{"n": 4398, "class": "panic_other", "state": "open", "date": "2026-12-05", "title": "ext2: rmdir panics when the directory entry and the VFS child refer to different inodes"}
+{"n": 4389, "class": "assert", "state": "open", "date": "2026-12-05", "title": "panic: not implemented at fs_impls/exfat/inode.rs:LINE"}
+{"n": 4388, "class": "unwrap", "state": "open", "date": "2026-12-05", "title": "panic: called `Result::unwrap()` on an `Err` value: SizeError at block/src/partition.rs:LINE"}
+{"n": 4387, "class": "arith", "state": "open", "date": "2026-12-05", "title": "panic: attempt to subtract with overflow at fs_impls/exfat/fat.rs:LINE"}
+{"n": 4386, "class": "unwrap", "state": "open", "date": "2026-12-05", "title": "panic: called `Result::unwrap()` on an `Err` value: InvalidArgs at block/src/partition.rs:LINE"}
+{"n": 4385, "class": "alloc", "state": "open", "date": "2026-12-05", "title": "Block device reads panic when the byte capacity overflows"}
+{"n": 4384, "class": "arith", "state": "open", "date": "2026-12-05", "title": "panic: attempt to add with overflow at fs_impls/exfat/super_block.rs:LINE"}
+{"n": 4383, "class": "arith", "state": "open", "date": "2026-12-05", "title": "panic: attempt to add with overflow at fs_impls/exfat/fs.rs:LINE"}
+{"n": 4382, "class": "arith", "state": "open", "date": "2026-12-05", "title": "panic: attempt to add with overflow at block/src/partition.rs:LINE"}
+{"n": 4376, "class": "arith", "state": "open", "date": "2026-12-04", "title": "panic: attempt to multiply with overflow at block/src/partition.rs:LINE"}
+{"n": 4375, "class": "arith", "state": "open", "date": "2026-12-04", "title": "panic: attempt to divide by zero at block/src/partition.rs:LINE"}
+{"n": 4352, "class": "unwrap", "state": "open", "date": "2026-12-02", "title": "panic: called `Result::unwrap()` on an `Err` value at ext2/impl_for_vfs/fs.rs:LINE"}
+{"n": 4342, "class": "panic_other", "state": "closed", "date": "2026-12-01", "title": "x86-64 DMAR parser panics on a valid 20-byte RHSA record"}
+{"n": 4339, "class": "assert", "state": "open", "date": "2026-12-01", "title": "Reachable `assert!` panic in `handle_single_page_fault` via `PTRACE_PEEKDATA`"}
+{"n": 4313, "class": "assert", "state": "closed", "date": "2026-11-26", "title": "panic: assertion failed: addr.is_unicast() at src/iface/route.rs:LINE"}
+{"n": 4311, "class": "hang", "state": "closed", "date": "2026-11-26", "title": "Self-deadlock in `ptrace(PTRACE_TRACEME)` when tracer lacks `CAP_SYS_PTRACE` under Yama relational mode"}
+{"n": 4299, "class": "hang", "state": "open", "date": "2026-11-25", "title": "Re-entrant `early_print!` (e.g. from a `Display` impl) deadlocks on `SERIAL_PORT`"}
+{"n": 4298, "class": "index", "state": "closed", "date": "2026-11-25", "title": "`VmIoOnce::read_once`/`write_once` panic on an out-of-range offset instead of returning `Err`"}
+{"n": 4297, "class": "panic_other", "state": "closed", "date": "2026-11-25", "title": "Calling `timer::register_callback_on_cpu` from inside a timer callback panics (`RefCell already borrowed`)"}
+{"n": 4296, "class": "assert", "state": "closed", "date": "2026-11-25", "title": "Calling `Task::run` again on an exited task panics with `entered unreachable code`"}
+{"n": 4295, "class": "panic_other", "state": "open", "date": "2026-11-25", "title": "Safe `Frame::from_unused` can claim a page that sits in the global frame allocator's free pool; the next allocation panics with `InUse`"}
+{"n": 4294, "class": "hang", "state": "closed", "date": "2026-11-25", "title": "Self-deadlock when an IRQ callback owns an `IrqLine` of the same line and is unregistered"}
+{"n": 4293, "class": "panic_other", "state": "open", "date": "2026-11-25", "title": "Mapping a page with `CachePolicy::WriteProtected` panics on x86_64"}
+{"n": 4292, "class": "panic_other", "state": "closed", "date": "2026-11-25", "title": "`IrqLine::alloc_specific` panics on IRQ numbers below `IRQ_NUM_MIN`"}
+{"n": 4270, "class": "soundness", "state": "closed", "date": "2026-11-23", "title": "`UniqueFrame::try_from` takes exclusive ownership with a `Relaxed` CAS: earlier metadata writes by other CPUs race with `meta_mut()` (data race in safe code)"}
+{"n": 4265, "class": "soundness", "state": "closed", "date": "2026-11-22", "title": "`CpuLocalCell<T>` is `Sync` and has safe `load`/`store` without `T: Send`: a `!Send` value such as `&Cell<u64>` can be handed between tasks on different CPUs (data race in safe code)"}
+{"n": 4253, "class": "soundness", "state": "closed", "date": "2026-11-20", "title": "`VmSpace::activate` is not IRQ-safe: a timer callback that activates another `VmSpace` causes a double `Arc::from_raw` (use-after-free in safe code)"}
+{"n": 4252, "class": "soundness", "state": "open", "date": "2026-11-20", "title": "Swapping two slabs' `SlabMeta` via `meta_mut()` frees a page that is still on a free list (use-after-free in safe code)"}
+{"n": 4192, "class": "hang", "state": "open", "date": "2026-11-09", "title": "Logging an invalid virtio console used-ring entry re-enters the console device lock and deadlocks the CPU with IRQs disabled"}
+{"n": 4190, "class": "hang", "state": "open", "date": "2026-11-09", "title": "An epoll file can watch itself or form a cycle, and the next readiness notification deadlocks the kernel"}
+{"n": 4148, "class": "hang", "state": "closed", "date": "2026-11-03", "title": "`bind`, `connect`, or `close` on an `AF_VSOCK` socket can deadlock the CPU in the receive softirq"}
+{"n": 4147, "class": "hang", "state": "closed", "date": "2026-11-03", "title": "`/proc/loadavg` and `sysinfo` readers can deadlock the CPU against the loadavg timer IRQ writer"}
+{"n": 4128, "class": "assert", "state": "open", "date": "2026-10-30", "title": "A crafted ext2 indirect block panics the kernel on write: `assertion failed: !range.is_empty()` in `allocate_range_blocks`"}
+{"n": 4115, "class": "arith", "state": "open", "date": "2026-10-30", "title": "ext2 `setxattr` accepts more than one block of attributes: the overflow surfaces at `umount` as `ENOSPC`, with nothing written"}
+{"n": 4105, "class": "alloc", "state": "open", "date": "2026-10-29", "title": "Writing to the tmpfs root until `write` returns `ENOMEM` panics the kernel"}
+{"n": 4081, "class": "panic_other", "state": "closed", "date": "2026-10-26", "title": "A `pwrite` past the file size limit plus `fallocate(PUNCH_HOLE)` panics the kernel on ramfs"}
+{"n": 4021, "class": "panic_other", "state": "open", "date": "2026-10-14", "title": "Malformed GPT headers and undersized block devices can panic the kernel during partition scanning"}
+{"n": 3962, "class": "assert", "state": "closed", "date": "2026-10-06", "title": "`set_tid_address` panics the whole kernel `(todo!())` when `clear_child_tid` is already set (e.g. any glibc `fork()` child)"}
+{"n": 3926, "class": "unwrap", "state": "open", "date": "2026-09-23", "title": "Reachable unwrap panic in `BioSegment::alloc_inner` via block-device `pread64`"}
+{"n": 3917, "class": "soundness", "state": "closed", "date": "2026-09-22", "title": "Linux Boot Protocol command-line parsing treats `cmdline_size` as the backing allocation length"}
+{"n": 3914, "class": "soundness", "state": "closed", "date": "2026-09-22", "title": "Linux `boot_params` uses a restricted Rust enum that makes the protocol-required zero state invalid"}
+{"n": 3913, "class": "soundness", "state": "closed", "date": "2026-09-22", "title": "PVH accepts ABI-valid unaligned boot records and forms invalid Rust references"}
+{"n": 3909, "class": "soundness", "state": "closed", "date": "2026-09-22", "title": "Lock-guard `Sync` impls erase the custom guardian's `Sync` requirement and let safe code create a cross-CPU data race"}
+{"n": 3900, "class": "soundness", "state": "closed", "date": "2026-09-22", "title": "LoongArch leaves a live UEFI DTB in allocator-visible RAM"}
+{"n": 3899, "class": "soundness", "state": "closed", "date": "2026-09-22", "title": "RISC-V keeps a global zero-copy FDT borrow while leaving the DTB backing memory allocatable"}
+{"n": 3892, "class": "soundness", "state": "closed", "date": "2026-09-22", "title": "Empty `Segment` values retain a physical address without owning a frame, and safe conversions can read or race that frame's metadata"}
+{"n": 3891, "class": "soundness", "state": "closed", "date": "2026-09-22", "title": "CPU-local atomic-mode guards can be shared across CPUs and used as authority for the wrong CPU"}
+{"n": 3887, "class": "soundness", "state": "closed", "date": "2026-09-21", "title": "Unsigned underflow in `MemoryRegion::as_aligned` on sub-page unaligned `Usable` regions"}
+{"n": 3882, "class": "soundness", "state": "open", "date": "2026-09-20", "title": "LoongArch: FUTEX_WAIT_PRIVATE on unmapped user memory reaches UB in `__atomic_load_fallible`"}
+{"n": 3881, "class": "soundness", "state": "open", "date": "2026-09-20", "title": "LoongArch: fallible userspace copy calls `ptr::copy` on faultable addresses"}
+{"n": 3871, "class": "soundness", "state": "closed", "date": "2026-09-20", "title": "x86: userspace entry writes to immutable BSP `LOCAL_TSS`"}
+{"n": 3866, "class": "unwrap", "state": "open", "date": "2026-09-18", "title": "Reachable unwrap panic in <Ext2 as FileSystem>::root_inode via ext2 mount"}
+{"n": 3830, "class": "unwrap", "state": "closed", "date": "2026-09-10", "title": "Reachable unwrap panic in `TcpListener::accept` via loopback `accept`"}
+{"n": 3823, "class": "panic_other", "state": "closed", "date": "2026-09-09", "title": "`timerfd_create` accepts unsupported CPU clocks and panics on dynamic clock IDs"}
+{"n": 3805, "class": "arith", "state": "open", "date": "2026-09-06", "title": "Reachable arithmetic underflow panic in `BlockGroup::load` via ext2 `mount`"}
+{"n": 3803, "class": "arith", "state": "open", "date": "2026-09-06", "title": "Reachable arithmetic underflow panic in `cluster_to_off` via exFAT `read`"}
+{"n": 3802, "class": "index", "state": "open", "date": "2026-09-06", "title": "Reachable index-out-of-bounds panic in `ExfatBitmap::load_bitmap_from_dentry` via exFAT `mount`"}
+{"n": 3801, "class": "arith", "state": "open", "date": "2026-09-06", "title": "Reachable arithmetic underflow panic in `ExfatChain::physical_cluster_start_offset` via exFAT `mount`"}
+{"n": 3800, "class": "arith", "state": "open", "date": "2026-09-06", "title": "Reachable arithmetic overflow panic in `ExfatSuperBlock::try_from` via exFAT `mount`"}
+{"n": 3799, "class": "arith", "state": "open", "date": "2026-09-06", "title": "Reachable arithmetic overflow panic in `read_super_block` via exFAT `mount`"}
+{"n": 3798, "class": "unwrap", "state": "closed", "date": "2026-09-06", "title": "Reachable unwrap panic in `RamInode::link` via `link`"}
+{"n": 3797, "class": "unwrap", "state": "closed", "date": "2026-09-06", "title": "Reachable expect panic in `RamInode::create_impl` via `lchown`"}
+{"n": 3796, "class": "unwrap", "state": "closed", "date": "2026-09-06", "title": "Reachable unwrap panic in `OverlayInode::rmdir` via `rmdir`"}
+{"n": 3794, "class": "unwrap", "state": "closed", "date": "2026-09-06", "title": "Reachable unwrap panic in `PathResolver::resolve_parent` via `open`"}
+{"n": 3793, "class": "unwrap", "state": "closed", "date": "2026-09-06", "title": "Reachable unwrap panic in `PathResolver::resolve_name` via `getcwd`"}
+{"n": 3792, "class": "index", "state": "closed", "date": "2026-09-06", "title": "Reachable slice index-out-of-bounds panic in `UnixSocketAddr::into_c_bytes_and` via `getsockname`"}
+{"n": 3781, "class": "soundness", "state": "closed", "date": "2026-09-03", "title": "x86: rt_sigreturn can restore user-controlled IOPL"}
+{"n": 3731, "class": "panic_other", "state": "closed", "date": "2026-08-17", "title": "Page-table cursor panics for exact huge-page ranges"}
+{"n": 3670, "class": "panic_other", "state": "closed", "date": "2026-07-31", "title": "Panic: `VT_MANAGER` is not initialized"}
+{"n": 3642, "class": "panic_other", "state": "open", "date": "2026-07-23", "title": "Flaky uncaught panic error in  x86-64 `conformance-test (gvisor, multiboot2-smp4)` test job"}
+{"n": 3392, "class": "panic_other", "state": "closed", "date": "2026-06-14", "title": "Concurrent umount on parent/child mounts causes kernel panic"}
+{"n": 3335, "class": "panic_other", "state": "closed", "date": "2026-06-05", "title": "Reachable Panic in `RTM_GETLINK` handler on non-UTF-8 `IFLA_IFNAME`"}
+{"n": 3257, "class": "hang", "state": "open", "date": "2026-05-22", "title": "Locking same page in `Vmo::write` and page fault handler will deadlock"}
+{"n": 3205, "class": "unwrap", "state": "closed", "date": "2026-05-10", "title": "Reachable unwrap panic caused by `mount` ID allocator"}
+{"n": 3165, "class": "arith", "state": "closed", "date": "2026-04-21", "title": "Integer overflow in `Segment::slice`"}
+{"n": 3162, "class": "alloc", "state": "open", "date": "2026-04-20", "title": "Reachable panic caused by `expect` on `Err(NoMemory)` in page table node allocation"}
+{"n": 3161, "class": "alloc", "state": "open", "date": "2026-04-20", "title": "Panic due to NoMemory errors"}
+{"n": 3159, "class": "arith", "state": "open", "date": "2026-04-20", "title": "Can `CursorMut::unmap` silently become a no-op in release builds on overflow?"}
+{"n": 3112, "class": "unwrap", "state": "closed", "date": "2026-04-09", "title": "Reachable unwrap panic caused by invalid exit signal in `clone` and `clone3`"}
+{"n": 3102, "class": "hang", "state": "closed", "date": "2026-04-08", "title": "`PADDR_REF_CNTS` can deadlock DMA allocation/free in softirq and IRQ contexts"}
+{"n": 2977, "class": "arith", "state": "closed", "date": "2026-02-25", "title": "Theoretical overflow in `RwLock::try_read` under extreme concurrency"}
+{"n": 2921, "class": "panic_other", "state": "closed", "date": "2026-01-23", "title": "Kernel panic: \"Debug cannot be handled via signals\" when Trap Flag (TF) is set in user-space RFLAGS"}
+{"n": 2917, "class": "unwrap", "state": "closed", "date": "2026-01-22", "title": "Reachable unwrap panic in vmar protect when merging mappings"}
+{"n": 2910, "class": "assert", "state": "closed", "date": "2026-01-20", "title": "Panic in sys_rt_sigreturn due to failed assertion sig_context_addr == user_ctx.stack_pointer()"}
+{"n": 2905, "class": "arith", "state": "closed", "date": "2026-01-20", "title": "Panic in sys_dup3 due to arithmetic overflow in SlotVec::put_at when new_fd is usize::MAX"}
+{"n": 2876, "class": "panic_other", "state": "closed", "date": "2026-01-13", "title": "Panic in OverlayFsType::create when mounting overlayfs with non-existent lowerdir"}
+{"n": 2875, "class": "panic_other", "state": "closed", "date": "2026-01-13", "title": "Panic in OverlayFsType::create when mounting overlayfs with non-existent lowerdir"}
+{"n": 2868, "class": "arith", "state": "closed", "date": "2026-01-09", "title": "vm: arithmetic overflow panic in mremap (alloc_free_region_exact) with large size"}
+{"n": 2862, "class": "arith", "state": "closed", "date": "2026-01-08", "title": "Kernel panic (arithmetic overflow) in InitStackWriter::write_bytes during execve with large environment"}
+{"n": 2861, "class": "unwrap", "state": "closed", "date": "2026-01-08", "title": "Panic in timer_manager.rs due to unwrap() on failed ID allocation"}
+{"n": 2851, "class": "hang", "state": "closed", "date": "2026-01-06", "title": "fcntl(F_SETOWN) may hang indefinitely under concurrent forked calls"}
+{"n": 2826, "class": "arith", "state": "closed", "date": "2025-12-31", "title": "Integer overflow panic in fcntl F_SETLK/F_SETLKW"}
+{"n": 2817, "class": "hang", "state": "closed", "date": "2025-12-29", "title": "System hangs when shrinking a file using `ftruncate` (inconsist with Linux)"}
+{"n": 2781, "class": "alloc", "state": "closed", "date": "2025-12-22", "title": "Capacity overflow in `sys_madvise` when large `len` given"}
+{"n": 2780, "class": "unwrap", "state": "closed", "date": "2025-12-22", "title": "Reachable unwrap panic in `sys_arch_prctl` when invalid `code` given"}
+{"n": 2779, "class": "unwrap", "state": "closed", "date": "2025-12-22", "title": "Reachable unwrap panic in `align_up` caused by large size in `mremap` and `msync`"}
+{"n": 2776, "class": "panic_other", "state": "closed", "date": "2025-12-20", "title": "Remove a formatted disk image file in ext2 fs will cause kernel panic"}
+{"n": 2709, "class": "panic_other", "state": "closed", "date": "2025-12-09", "title": "Unexpected panic at `Cursor::pop_level`"}
+{"n": 2667, "class": "hang", "state": "closed", "date": "2025-12-03", "title": "Overlayfs infinite loop on `ls` command"}
+{"n": 2536, "class": "arith", "state": "closed", "date": "2025-10-28", "title": "Unsigned overflow caused by a previous wrap-around in mlsdisk/layers/0-bio/block_set.rs"}
+{"n": 2535, "class": "arith", "state": "closed", "date": "2025-10-28", "title": "Panic due to arithmetic overflow in mlsdisk/layers/5-disk/mlsdisk.rs"}
+{"n": 2534, "class": "arith", "state": "closed", "date": "2025-10-28", "title": "Panic due to arithmetic overflow in mlsdisk/layers/0-bio/block_set.rs"}
+{"n": 2533, "class": "arith", "state": "closed", "date": "2025-10-28", "title": "Panic due to arithmetic overflow in mlsdisk/layers/0-bio/block_buf.rs"}
+{"n": 2236, "class": "assert", "state": "closed", "date": "2025-07-03", "title": "Debug assertion failed when a file-backed `VmMapping` is shrinked, enlarged, and occurs pagefault."}
+{"n": 2235, "class": "arith", "state": "closed", "date": "2025-07-03", "title": "Integer overflow in fair scheduler when rapidly changing nice values"}
+{"n": 2225, "class": "unwrap", "state": "closed", "date": "2025-07-01", "title": "Reachable unwrap panic in `FsResolver::lookup_dir_and_base_name` when calling `rmdir` to remove the root directory"}
+{"n": 2217, "class": "hang", "state": "closed", "date": "2025-06-27", "title": "SMP LTP hangs"}
+{"n": 2209, "class": "arith", "state": "closed", "date": "2025-06-26", "title": "Integer Underflow in `vm_mapping::try_merge` on `mmap` with inverted file offsets"}
+{"n": 2208, "class": "arith", "state": "closed", "date": "2025-06-25", "title": "Integer Overflow in Fair Scheduler on Priority Change"}
+{"n": 2197, "class": "unwrap", "state": "closed", "date": "2025-06-21", "title": "Reachable unwrap panic in `Vmar_::remap` when `mremap` exceed total_range"}
+{"n": 2194, "class": "unwrap", "state": "closed", "date": "2025-06-21", "title": "Reachable unwrap panic in `ProcessVmarGuard::unwrap` when race condition"}
+{"n": 2188, "class": "arith", "state": "closed", "date": "2025-06-20", "title": "Integer overflow in `FutexWakeOpEncode::calculate_new_val` when call futex with large value"}
+{"n": 2179, "class": "unwrap", "state": "closed", "date": "2025-06-18", "title": "Reachable unwrap panic in `FdDirOps::new_inode` when accessing an exiting process's file descriptors"}
+{"n": 2142, "class": "assert", "state": "closed", "date": "2025-06-09", "title": "Reachable unreachable panic in `sys_timerfd_settime` when invalid flag given"}
+{"n": 2136, "class": "assert", "state": "closed", "date": "2025-06-07", "title": "Reachable assert panic in `push_char` when given a long string to output"}
+{"n": 2134, "class": "unwrap", "state": "closed", "date": "2025-06-06", "title": "Reachable unwrap panic in `get_fs` for when mount with invalid file system type"}
+{"n": 2039, "class": "alloc", "state": "closed", "date": "2025-04-25", "title": "Benchmark fails due to heap allocation error on ramfs"}
+{"n": 1975, "class": "hang", "state": "closed", "date": "2025-04-01", "title": "The multithreaded test items in lmbench and UnixBench freeze/hang"}
+{"n": 1914, "class": "panic_other", "state": "closed", "date": "2025-03-19", "title": "Kernel panics when setting up boot page table if booting with qemu-direct in x86_64 arch"}
+{"n": 1806, "class": "hang", "state": "closed", "date": "2025-01-17", "title": "Introduce compile-time deadlock detection"}
+{"n": 1760, "class": "hang", "state": "closed", "date": "2024-12-26", "title": "Allocator Hangs When Reusing Page"}
+{"n": 1758, "class": "unwrap", "state": "closed", "date": "2024-12-25", "title": "Reachable unwrap panic in `lookup_child` for `/proc/x/task`"}
+{"n": 1615, "class": "hang", "state": "closed", "date": "2024-11-16", "title": "Deadlock in bigtcp SMP=2"}
+{"n": 1607, "class": "hang", "state": "closed", "date": "2024-11-14", "title": "Syscall test hangs randomly"}
+{"n": 1606, "class": "arith", "state": "closed", "date": "2024-11-14", "title": "Shift overflow in `CpuSet` (`bit_idx` out of range) "}
+{"n": 1602, "class": "hang", "state": "closed", "date": "2024-11-13", "title": "Deadlock when locking `FLUSH_OPS`"}
+{"n": 1595, "class": "hang", "state": "closed", "date": "2024-11-12", "title": "[TDX] Syscall test hangs randomly"}
+{"n": 1591, "class": "panic_other", "state": "closed", "date": "2024-11-12", "title": "mkdir triggers panic"}
+{"n": 1589, "class": "alloc", "state": "closed", "date": "2024-11-11", "title": "Heap allocation failed due to find_free_region"}
+{"n": 1588, "class": "hang", "state": "closed", "date": "2024-11-11", "title": "Deadlock in `line_discipline.rs`"}
+{"n": 1584, "class": "assert", "state": "closed", "date": "2024-11-11", "title": "`assert_eq!()` hangs on failure/panic in ktest"}
+{"n": 1568, "class": "unwrap", "state": "closed", "date": "2024-11-07", "title": "Reachable unwrap panic in `user_task_entry()`"}
+{"n": 1541, "class": "panic_other", "state": "closed", "date": "2024-11-01", "title": "Reachable panic in `handle_page_fault()` due to page_fault"}
+{"n": 1540, "class": "hang", "state": "closed", "date": "2024-11-01", "title": "Deadlock in `print_stack_trace()` and Reachable assert in `handle_kernel_page_fault()` when multiple `fork` called"}
+{"n": 1539, "class": "unwrap", "state": "closed", "date": "2024-11-01", "title": "Deadlock in `drop_as_last()` & Unwrap panic in `PageTableNode::alloc()` caused by multiple `fork`"}
+{"n": 1535, "class": "hang", "state": "closed", "date": "2024-10-31", "title": "Program hangs when triggering page fault (inconsistent with Linux)"}
+{"n": 1534, "class": "panic_other", "state": "closed", "date": "2024-10-31", "title": "Deadlock in `Logger::log` & Panic in `handle_user_page_fault` when triggering multiple times of page fault"}
+{"n": 1511, "class": "panic_other", "state": "closed", "date": "2024-10-27", "title": "FileHandle::metadata should not have a default implementation that panics"}
+{"n": 1467, "class": "hang", "state": "open", "date": "2024-10-17", "title": "Add deadlock detection for `range_lock`"}
+{"n": 1459, "class": "hang", "state": "closed", "date": "2024-10-16", "title": "Kernel hangs when pressing `<ArrowUp>` key in the shell"}
+{"n": 1458, "class": "hang", "state": "closed", "date": "2024-10-16", "title": "Syscall test MMAP ProtWriteOnly hangs"}
+{"n": 1392, "class": "arith", "state": "closed", "date": "2024-09-29", "title": "Integer overflow in `use_alternate_signal_stack()`"}
+{"n": 1381, "class": "hang", "state": "closed", "date": "2024-09-26", "title": "Hang-up on recent futex_test "}
+{"n": 1367, "class": "alloc", "state": "closed", "date": "2024-09-23", "title": "Hang by heap allocation in rescue with log print."}
+{"n": 1349, "class": "panic_other", "state": "closed", "date": "2024-09-18", "title": "Reachable Panic in `set_timeout()` by negative `tv_sec` value"}
+{"n": 1348, "class": "assert", "state": "closed", "date": "2024-09-18", "title": "Reachable Assertion Panic in `timespec_t::from()` by negative `tv_sec` value"}
+{"n": 1338, "class": "alloc", "state": "closed", "date": "2024-09-13", "title": "Capacity overflow in `sys_getrandom()`"}
+{"n": 1329, "class": "arith", "state": "closed", "date": "2024-09-12", "title": "Integer overflow in `RobustListHead::futex_addr()`"}
+{"n": 1327, "class": "alloc", "state": "closed", "date": "2024-09-12", "title": "Reachable panic caused by Heap allocation error through `recvmsg`"}
+{"n": 1326, "class": "alloc", "state": "closed", "date": "2024-09-12", "title": "Capacity overflow in `sys_getdents()`"}
+{"n": 1324, "class": "alloc", "state": "closed", "date": "2024-09-11", "title": "Capacity overflow in `create_message_buffer()`"}
+{"n": 1316, "class": "arith", "state": "closed", "date": "2024-09-10", "title": "Integer overflow in `handle_page_faults_around()`"}
+{"n": 1298, "class": "panic_other", "state": "closed", "date": "2024-09-06", "title": "Kernel panic and terminal hang with TTY Input (Ctrl+Arrow key)"}
+{"n": 1297, "class": "hang", "state": "closed", "date": "2024-09-05", "title": "`RwLock.read()` and `RwLock.downgrade()` may cause contention, leading to performance degradation or livelock"}
+{"n": 1288, "class": "unwrap", "state": "closed", "date": "2024-09-03", "title": "Reachable unwrap panic in `VsockStreamSocket::drop`"}
+{"n": 1285, "class": "arith", "state": "closed", "date": "2024-09-03", "title": "Integer overflow in `Cursor::new()`"}
+{"n": 1253, "class": "hang", "state": "closed", "date": "2024-08-28", "title": "LmBench-Pipe hang on the `main` branch"}
+{"n": 1248, "class": "hang", "state": "closed", "date": "2024-08-27", "title": "Deadlock in `print_stack_trace()`"}
+{"n": 1245, "class": "alloc", "state": "closed", "date": "2024-08-26", "title": "Reachable panic caused by Heap allocation error through `preadv`/`readv` by large `iov_len`"}
+{"n": 1244, "class": "unwrap", "state": "closed", "date": "2024-08-26", "title": "Reachable unwrap panic in `read_clock()`"}
+{"n": 1216, "class": "panic_other", "state": "closed", "date": "2024-08-21", "title": "Reachable panic in `sys_waitid()` caused by invalid `options`"}
+{"n": 1214, "class": "unwrap", "state": "closed", "date": "2024-08-21", "title": "Reachable unwrap panic in `align_up` caused by large `size`"}
+{"n": 1213, "class": "arith", "state": "closed", "date": "2024-08-21", "title": "Several Integer overflow problems in syscall `mmap`/`munmap`/`mprotect`/`madvise` caused by large `size`"}
+{"n": 1203, "class": "unwrap", "state": "closed", "date": "2024-08-18", "title": "Reachable unwrap panic in `sys_mmap()` caused by invalid `perms`"}
+{"n": 1200, "class": "unwrap", "state": "closed", "date": "2024-08-18", "title": "Reachable unwrap panic in `check_sem()`"}
+{"n": 1199, "class": "unwrap", "state": "closed", "date": "2024-08-18", "title": "Reachable unwrap panic in `sys_timer_create()`"}
+{"n": 1197, "class": "unwrap", "state": "closed", "date": "2024-08-18", "title": "Reachable unwrap panic in `ProcessFilter::from_which_and_id()`"}
+{"n": 1194, "class": "unwrap", "state": "closed", "date": "2024-08-18", "title": "Reachable unwrap panic in `do_exit()`"}
+{"n": 1193, "class": "panic_other", "state": "closed", "date": "2024-08-17", "title": "Reachable panic in `FileLike::metadata()`"}
+{"n": 1167, "class": "arith", "state": "closed", "date": "2024-08-15", "title": "Subtract with overflow in print_stack_trace()"}
+{"n": 1160, "class": "arith", "state": "closed", "date": "2024-08-13", "title": "Chance of subtraction overflow in clocksource"}
+{"n": 1120, "class": "soundness", "state": "open", "date": "2024-08-02", "title": "`SpinLock::irq_disabled` may handle irq disable state incorrectly"}
+{"n": 1057, "class": "alloc", "state": "closed", "date": "2024-07-16", "title": "Extra heap allocations and memory copies during read and write syscall"}
+{"n": 945, "class": "hang", "state": "closed", "date": "2024-06-18", "title": "TDX get report hang when using DMA in ioctl."}
+{"n": 871, "class": "panic_other", "state": "closed", "date": "2024-05-23", "title": "\"[ERROR]: Uncaught panic!\" when running the 100-line kernel example in the asterinas book."}
+{"n": 870, "class": "panic_other", "state": "closed", "date": "2024-05-23", "title": "[ERROR]: Uncaught panic! panicked at coeff.rs"}
+{"n": 866, "class": "alloc", "state": "closed", "date": "2024-05-22", "title": "iperf3 get heap allocation error because of big backlog "}
+{"n": 794, "class": "panic_other", "state": "closed", "date": "2024-04-26", "title": "[Bug] Bootup with `SCHEME=microvm` often triggers a panic."}
+{"n": 779, "class": "hang", "state": "closed", "date": "2024-04-22", "title": "The CI `osdk-doc-env-test` randomly hangs"}
+{"n": 762, "class": "hang", "state": "closed", "date": "2024-04-18", "title": "[BUG] Resizing vmo of page cache hangs"}
+{"n": 719, "class": "hang", "state": "closed", "date": "2024-03-28", "title": "Using the ls command after executing TDX get quote will cause the OS to hang."}
+{"n": 673, "class": "arith", "state": "closed", "date": "2024-03-11", "title": "Guard against integer overflow"}
+{"n": 666, "class": "panic_other", "state": "closed", "date": "2024-03-06", "title": "[BUG] Uncaught panic happened in heap_allocator"}
+{"n": 547, "class": "assert", "state": "open", "date": "2023-12-13", "title": "Debug assertion failed during the multiplication in `cycles_to_nanos`"}
+{"n": 478, "class": "panic_other", "state": "closed", "date": "2023-11-08", "title": "[Preemption] A Destined Panic in `preempt()`?"}
+{"n": 435, "class": "panic_other", "state": "closed", "date": "2023-10-13", "title": "Unexpected kernel page fault which panics jinux"}
+{"n": 430, "class": "hang", "state": "closed", "date": "2023-10-11", "title": "Ci may hang up at syscall test PtyTest.TermiosPollReplica"}
+{"n": 413, "class": "arith", "state": "closed", "date": "2023-09-14", "title": "How to deal with possible address overflow?"}
+{"n": 380, "class": "hang", "state": "open", "date": "2023-08-16", "title": "Is `spin::Once` vulnerable to deadlock"}
+{"n": 263, "class": "hang", "state": "closed", "date": "2023-06-19", "title": "How to fix deadlock in irq handler? "}
+{"n": 162, "class": "alloc", "state": "closed", "date": "2023-03-21", "title": "Nomemory problem when running a long task"}

@@ -1,0 +1,39 @@
+fix | F1 u8 sum | stage_a.rs | rejected | 89 verified, 1 errors | postcondition not satisfied; possible arithmetic underflow/overflow
+fix | F2 cluster_count + 2 | stage_a.rs | rejected | 89 verified, 1 errors | postcondition not satisfied; possible arithmetic underflow/overflow
+fix | F3 write_next_fat validity check | fat.rs | rejected | 105 verified, 1 errors | assertion failed; precondition not satisfied
+fix | F4 cluster_to_off underflow | stage_a.rs | rejected | 89 verified, 1 errors | requires not satisfied; possible arithmetic underflow/overflow
+fix | F5 <= in is_valid_cluster | stage_a.rs | rejected | 89 verified, 1 errors | postcondition not satisfied
+fix | F6 contiguous range check in new | stage_a.rs | rejected | 89 verified, 1 errors | postcondition not satisfied
+fix | F7 physical offset underflow | stage_a.rs | rejected | 89 verified, 1 errors | possible arithmetic underflow/overflow
+fix | F8 steps as u32 | fat.rs | rejected | 105 verified, 1 errors | postcondition not satisfied
+fix | F9 cyclic FAT | stage_a.rs | rejected | 89 verified, 1 errors | decreases not satisfied at end of loop; invariant not satisfied at end of loop body
+fix | F10 mirror condition | stage_a.rs | rejected | 89 verified, 1 errors | postcondition not satisfied
+fix | F11 cache updated last | fat.rs | rejected | 105 verified, 1 errors | postcondition not satisfied
+fix | F12 error for range past the heap | fat.rs | rejected | 105 verified, 1 errors | postcondition not satisfied
+fix | F13 current_end + num | fat.rs | rejected | 105 verified, 1 errors | possible arithmetic underflow/overflow
+fix | F14 returned cluster | fat.rs | rejected | 105 verified, 1 errors | postcondition not satisfied
+fix | F15 set_unused(0xFFFFFFFF) | stage_a.rs | rejected | 89 verified, 1 errors | precondition not satisfied
+fix | F13 current_end + num | stage_a.rs | rejected | 89 verified, 1 errors | possible arithmetic underflow/overflow
+mut | read position 8*c | fat.rs | rejected | 105 verified, 1 errors | assertion failed
+mut | read_next_fat caches value 0 | fat.rs | rejected | 105 verified, 1 errors | precondition not satisfied
+mut | write_next_fat does not update cache | fat.rs | rejected | 105 verified, 1 errors | precondition not satisfied
+mut | count starts at 0 | fat.rs | rejected | 105 verified, 1 errors | invariant not satisfied before loop
+mut | walk one step short | fat.rs | rejected | 105 verified, 1 errors | postcondition not satisfied; invariant not satisfied before loop
+mut | walk keeps num_clusters | fat.rs | rejected | 105 verified, 1 errors | postcondition not satisfied
+mut | alloc: prev_cluster not advanced | fat.rs | rejected | 105 verified, 1 errors | invariant not satisfied at end of loop body
+mut | alloc: no end marker | fat.rs | rejected | 105 verified, 1 errors | assertion failed
+mut | alloc: bitmap not marked | fat.rs | rejected | 105 verified, 1 errors | precondition not satisfied
+mut | extend: no ENOSPC check | stage_a.rs | rejected | 89 verified, 1 errors | precondition not satisfied
+mut | extend: flag not changed after break | fat.rs | rejected | 105 verified, 1 errors | assertion failed
+mut | extend: tail = walk(0) | fat.rs | rejected | 105 verified, 1 errors | postcondition not satisfied; precondition not satisfied
+mut | remove: no end marker on new tail | fat.rs | rejected | 105 verified, 1 errors | postcondition not satisfied
+mut | remove: num_clusters unchanged | fat.rs | rejected | 105 verified, 1 errors | postcondition not satisfied
+mut | remove: early end accepted | fat.rs | SURVIVED | 106 verified, 0 errors | 
+mut | read_next_fat never releases lock | fat.rs | SURVIVED | 106 verified, 0 errors | 
+mut | mirror FAT not written | fat.rs | SURVIVED | 106 verified, 0 errors | 
+mut | write_next_fat never flushes | fat.rs | SURVIVED | 106 verified, 0 errors | 
+vac | assert(false) at end of sat | fat.rs | rejected | 105 verified, 1 errors | assertion failed
+vac | assert(false) in extend after linking | fat.rs | rejected | 105 verified, 1 errors | assertion failed
+vac | assert(false) in alloc loop | fat.rs | rejected | 105 verified, 1 errors | assertion failed
+vac | assert(false) at end of remove | fat.rs | rejected | 105 verified, 1 errors | assertion failed
+vac | assert(false) at end of write_next_fat | fat.rs | rejected | 105 verified, 1 errors | assertion failed

@@ -1,0 +1,12 @@
+// Flux forgets the value behind a `&mut` that points into a Vec, so the element is copied to a
+// local, changed there, and written back. RangeLock has no Drop and no shared state here.
+let pre_lock = &mut left[pre_idx]; ==> let pre_lock = &mut left[pre_idx].clone();
+let next_lock = &mut right[0]; ==> let next_lock = &mut right[0].clone();
+next_lock.merge_with(pre_lock);\n ==> next_lock.merge_with(pre_lock);\n                right[0] = next_lock.clone();\n
+next_lock.set_start(pre_lock.end());\n ==> next_lock.set_start(pre_lock.end());\n                        right[0] = next_lock.clone();\n
+next_lock.set_end(pre_lock.start());\n                        list.swap(pre_idx, next_idx);\n                        list.insert ==> next_lock.set_end(pre_lock.start());\n                        right[0] = next_lock.clone();\n                        list.swap(pre_idx, next_idx);\n                        list.insert
+next_lock.set_end(pre_lock.start());\n                        list.swap(pre_idx, next_idx);\n                        pre_idx += 1; ==> next_lock.set_end(pre_lock.start());\n                        right[0] = next_lock.clone();\n                        list.swap(pre_idx, next_idx);\n                        pre_idx += 1;
+let existing_lock = &mut list[idx]; ==> let existing_lock = &mut list[idx].clone();
+existing_lock.set_start(lock.end());\n ==> existing_lock.set_start(lock.end());\n                list[idx] = existing_lock.clone();\n
+existing_lock.set_end(lock.start());\n                list.insert ==> existing_lock.set_end(lock.start());\n                list[idx] = existing_lock.clone();\n                list.insert
+existing_lock.set_end(lock.start());\n                skipped ==> existing_lock.set_end(lock.start());\n                list[idx] = existing_lock.clone();\n                skipped

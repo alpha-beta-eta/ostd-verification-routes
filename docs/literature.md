@@ -142,6 +142,22 @@
   对确定性程序可找出"所有 de-facto UB"，但只覆盖实际执行到的路径，不是证明
   （https://research.ralfj.de/papers/2026-popl-miri.pdf ）。
 
+### 1.7 Flux
+- Flux：给安全 Rust 加细化类型，用 SMT 自动推断循环不变量，适合查下标和溢出。
+  TickTock（SOSP 2025）用它验证了 Tock 的进程隔离
+  （https://css.csail.mit.edu/6.858/2026/readings/ticktock.pdf ）。我们的实测见
+  [Flux 实测](../routes/flux/REPORT.md)。
+
+### 1.8 已经用在星绽上的其他工作
+- Converos（USENIX ATC 2025）：用 PlusCal 和 TLC 检查 12 个并发模块，找到 20 个
+  缺陷，约 4 人月
+  （https://www.usenix.org/conference/atc25/presentation/tang ）。
+- KernMiri：给 Miri 加上物理内存和页表的模拟，在 OSTD 的 `mm` 上跑测试并找到
+  UB（https://arxiv.org/html/2506.03876v1 ）。
+- CortenMM（SOSP 2025）：用 Verus 证明页表锁协议和页表操作，约 8 人月，证明与
+  代码之比为 5.2
+  （https://zhou-diyu.github.io/files/cortenmm-sosp25.pdf ）。
+
 ## 2. 对照系：经典 OS 验证
 - seL4：约 8,700 行 C 加 600 行汇编，Isabelle 证明约 20 万行；总计约 25 人年，
   其中内核验证本身约 12 人年；作者估计如果重做可降到 8-10 人年

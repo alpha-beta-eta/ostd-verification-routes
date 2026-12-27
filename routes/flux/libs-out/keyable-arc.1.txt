@@ -1,0 +1,2 @@
+summary. 29 functions processed: 29 checked; 0 trusted; 0 ignored. 0 constraints solved. Finished in 97.21ms
+01:49:11 mode=strict rc=0 wall=.154668164s lib.rs --crate-name=keyable_arc -Fcatch-bugs -Fstd-extern-specs errlines=0

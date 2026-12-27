@@ -1,0 +1,65 @@
+01:43:03 mode=strict rc=1 wall=.743772054s bench.rs  errlines=3
+01:43:03 mode=none rc=1 wall=.148586741s bench.rs  errlines=2
+01:43:09 mode=strict rc=1 wall=.377632327s bench.rs -Fstd-extern-specs errlines=4
+01:43:22 mode=strict rc=0 wall=.100458231s base_deref.rs  errlines=0
+01:43:22 mode=strict rc=0 wall=.083634283s base_deref.rs -Fallow-raw-deref=ok errlines=0
+01:43:35 mode=strict rc=0 wall=.210143031s paddr_to_vaddr.rs -Fstd-extern-specs -Fno-panic errlines=0
+01:43:35 mode=strict rc=1 wall=.195599161s next_free.rs -Fstd-extern-specs -Fno-panic errlines=2
+01:43:35 mode=strict rc=0 wall=.136499127s cpu_id.rs -Fstd-extern-specs -Fno-panic errlines=0
+01:43:35 mode=strict rc=0 wall=.096023513s write_pte_ptr.rs -Fstd-extern-specs -Fno-panic errlines=0
+01:43:35 mode=strict rc=1 wall=.098073806s inc_count.rs -Fstd-extern-specs -Fno-panic errlines=2
+01:43:54 mode=strict rc=0 wall=.167404975s next_free.rs -Fstd-extern-specs -Fno-panic errlines=0
+01:43:54 mode=strict rc=0 wall=.103089465s write_pte_ptr_checked.rs -Fstd-extern-specs -Fno-panic errlines=0
+01:43:54 mode=strict rc=0 wall=.081638335s inc_count.rs -Fstd-extern-specs errlines=0
+01:43:55 mode=strict rc=1 wall=.158630258s cpu_id_le.rs -Fstd-extern-specs errlines=4
+01:43:55 mode=strict rc=1 wall=.118084518s next_free_le.rs -Fstd-extern-specs errlines=2
+01:43:55 mode=strict rc=0 wall=.094374019s null_write.rs -Fstd-extern-specs errlines=0
+01:43:55 mode=strict rc=1 wall=.108060334s paddr_wide.rs -Fstd-extern-specs errlines=2
+01:43:55 mode=strict rc=1 wall=.126815707s write_pte_checked_off1.rs -Fstd-extern-specs errlines=2
+01:43:55 mode=strict rc=1 wall=.118046606s write_pte_far.rs -Fstd-extern-specs errlines=2
+01:43:55 mode=strict rc=0 wall=.096478926s write_pte_off1.rs -Fstd-extern-specs errlines=0
+01:45:01 mode=strict rc=1 wall=.708441162s range_lock_core.rs -Fstd-extern-specs errlines=6
+01:45:30 mode=strict rc=1 wall=5.637229767s range_lock_flux.rs -Fstd-extern-specs errlines=15
+01:46:15 mode=strict rc=1 wall=.274547404s range_lock_flux.rs -Fstd-extern-specs errlines=1
+01:46:15 mode=strict rc=1 wall=.095087161s range_lock_flux_rw.rs -Fstd-extern-specs errlines=1
+01:46:32 mode=strict rc=1 wall=12.003617850s range_lock_flux.rs -Fstd-extern-specs errlines=11
+01:46:37 mode=strict rc=0 wall=5.050813665s range_lock_flux_rw.rs -Fstd-extern-specs errlines=0
+01:47:02 mode=strict rc=0 wall=4.830624034s A1_no_adjacent_merge.rs -Fstd-extern-specs errlines=0
+01:47:07 mode=strict rc=0 wall=5.127623085s A2_skip_after_remove.rs -Fstd-extern-specs errlines=0
+01:47:13 mode=strict rc=0 wall=6.080199037s A3_wrong_cut.rs -Fstd-extern-specs errlines=0
+01:47:20 mode=strict rc=1 wall=6.238570732s R1_overlap_boundary.rs -Fstd-extern-specs errlines=2
+01:47:25 mode=strict rc=1 wall=5.428664218s R2_loop_guard.rs -Fstd-extern-specs errlines=2
+01:47:25 mode=strict rc=1 wall=.117753504s R3_swap_arms.rs -Fstd-extern-specs errlines=2
+01:47:32 mode=strict rc=1 wall=6.219870703s R4_remove_next.rs -Fstd-extern-specs errlines=2
+01:47:41 mode=strict rc=1 wall=9.139753309s R5_push_unlock.rs -Fstd-extern-specs errlines=2
+01:47:46 mode=strict rc=1 wall=5.358937678s R6_wrong_order.rs -Fstd-extern-specs errlines=2
+01:47:52 mode=strict rc=1 wall=5.720273457s R7_disjoint_test.rs -Fstd-extern-specs errlines=2
+01:47:57 mode=strict rc=1 wall=5.485015381s range_lock_flux_rw.rs -Fstd-extern-specs -Fno-panic errlines=9
+01:48:03 mode=none rc=0 wall=4.959934927s range_lock_flux_rw.rs -Fstd-extern-specs errlines=0
+01:48:50 mode=strict rc=1 wall=5.001678649s R3_swap_arms.rs -Fstd-extern-specs errlines=2
+01:48:57 mode=strict rc=1 wall=6.867745622s p3_unlock_attempt.rs -Fstd-extern-specs errlines=3
+01:49:08 mode=strict rc=1 wall=.668836007s lib.rs --crate-name=jhash -Fcatch-bugs errlines=31
+01:49:08 mode=strict rc=1 wall=.847624640s lib.rs --crate-name=jhash -Fcatch-bugs -Fstd-extern-specs errlines=31
+01:49:09 mode=strict rc=1 wall=.980216422s lib.rs --crate-name=jhash -Fcatch-bugs -Fstd-extern-specs -Fno-panic errlines=44
+01:49:10 mode=strict rc=1 wall=.274007927s lib.rs --crate-name=sparse_id_alloc -Fcatch-bugs errlines=3
+01:49:10 mode=strict rc=1 wall=.444887676s lib.rs --crate-name=sparse_id_alloc -Fcatch-bugs -Fstd-extern-specs errlines=5
+01:49:11 mode=strict rc=1 wall=.698560488s lib.rs --crate-name=sparse_id_alloc -Fcatch-bugs -Fstd-extern-specs -Fno-panic errlines=19
+01:49:11 mode=strict rc=0 wall=.129285399s lib.rs --crate-name=keyable_arc -Fcatch-bugs errlines=0
+01:49:11 mode=strict rc=0 wall=.154668164s lib.rs --crate-name=keyable_arc -Fcatch-bugs -Fstd-extern-specs errlines=0
+01:49:12 mode=strict rc=1 wall=.522733558s lib.rs --crate-name=keyable_arc -Fcatch-bugs -Fstd-extern-specs -Fno-panic errlines=16
+01:49:27 mode=strict rc=0 wall=.189921157s panic_silent.rs -Fstd-extern-specs errlines=0
+01:49:28 mode=strict rc=1 wall=.317319318s panic_silent.rs -Fstd-extern-specs -Fno-panic errlines=6
+01:50:04 mode=strict rc=0 wall=.440492740s diverge.rs -Fstd-extern-specs errlines=0
+01:50:04 mode=none rc=0 wall=.112154011s paddr_wide.rs -Fstd-extern-specs errlines=0
+01:50:05 mode=none rc=1 wall=1.352291115s next_free_le.rs -Fstd-extern-specs errlines=2
+01:50:07 mode=strict rc=0 wall=1.496375330s lib.rs -Fstd-extern-specs errlines=0
+01:50:09 mode=strict rc=0 wall=1.778791385s lib_nolen.rs -Fstd-extern-specs errlines=0
+01:50:26 mode=strict rc=1 wall=.582978561s cast.rs -Fstd-extern-specs errlines=3
+01:50:28 mode=strict rc=1 wall=1.467626270s jhash_weak_inv.rs -Fstd-extern-specs errlines=16
+01:50:54 mode=strict rc=0 wall=1.286267312s lib.rs -Fstd-extern-specs errlines=0
+01:50:55 mode=strict rc=1 wall=1.286717727s jhash_weak_inv.rs -Fstd-extern-specs errlines=16
+01:51:06 mode=strict rc=1 wall=10.849050271s lib.rs -Fstd-extern-specs -Fscrape-quals errlines=31
+01:51:06 mode=strict rc=1 wall=.150846320s cast.rs -Fstd-extern-specs errlines=3
+01:51:11 mode=strict rc=0 wall=4.489189085s range_lock_flux_rw.rs -Fstd-extern-specs -Ftimings errlines=0
+02:14:20 mode=strict rc=1 wall=9.704491158s range_lock_flux.rs -Fstd-extern-specs errlines=11
+02:14:24 mode=strict rc=0 wall=3.666081691s range_lock_flux_rw.rs -Fstd-extern-specs errlines=0

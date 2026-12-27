@@ -1,0 +1,94 @@
+error[E0999]: call to alloc[2c3a]::rcs::arc::{impl#16}::new may panic: MightPanic(Transitive)
+   --> src/lib.rs:129:14
+    |
+129 |         Self(Arc::new(data))
+    |              ^^^^^^^^^^^^^^
+
+error[E0999]: call to alloc[2c3a]::rcs::arc::{impl#25}::downgrade may panic: MightPanic(UnresolvedCall(DefId(1:3729 ~ core[223e]::clone::Clone::clone)))
+   --> src/lib.rs:143:9
+    |
+143 |         Arc::downgrade(&this.0).into()
+    |         ^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0999]: call to core[223e]::convert::{impl#3}::into may panic: MightPanic(UnresolvedCall(DefId(1:4081 ~ core[223e]::convert::From::from)))
+   --> src/lib.rs:143:9
+    |
+143 |         Arc::downgrade(&this.0).into()
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0999]: call to alloc[2c3a]::rcs::arc::{impl#25}::strong_count may panic: MightPanic(Transitive)
+   --> src/lib.rs:149:9
+    |
+149 |         Arc::strong_count(&this.0)
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0999]: call to alloc[2c3a]::rcs::arc::{impl#25}::weak_count may panic: MightPanic(Transitive)
+   --> src/lib.rs:155:9
+    |
+155 |         Arc::weak_count(&this.0)
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0999]: call to core[223e]::hash::impls::{impl#7}::hash may panic: MightPanic(UnresolvedCall(DefId(1:14193 ~ core[223e]::hash::Hasher::write_usize)))
+   --> src/lib.rs:220:9
+    |
+220 |         Arc::as_ptr(&self.0).hash(s)
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0999]: call to alloc[2c3a]::rcs::arc::{impl#32}::clone may panic: MightPanic(UnresolvedCall(DefId(1:3729 ~ core[223e]::clone::Clone::clone)))
+   --> src/lib.rs:226:14
+    |
+226 |         Self(self.0.clone())
+    |              ^^^^^^^^^^^^^^
+
+error[E0999]: call to core[223e]::fmt::Debug::fmt may panic: MightPanic(NotInCallGraph)
+   --> src/lib.rs:232:9
+    |
+232 |         fmt::Debug::fmt(&**self, f)
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0999]: call to core[223e]::convert::{impl#3}::into may panic: MightPanic(UnresolvedCall(DefId(1:4081 ~ core[223e]::convert::From::from)))
+   --> src/lib.rs:273:36
+    |
+273 |         self.0.upgrade().map(|arc| arc.into())
+    |                                    ^^^^^^^^^^
+
+error[E0999]: call to alloc[2c3a]::rcs::arc::{impl#48}::upgrade may panic: MightPanic(UnresolvedCall(DefId(1:3729 ~ core[223e]::clone::Clone::clone)))
+   --> src/lib.rs:273:9
+    |
+273 |         self.0.upgrade().map(|arc| arc.into())
+    |         ^^^^^^^^^^^^^^^^
+
+error[E0999]: call to alloc[2c3a]::rcs::arc::{impl#48}::strong_count may panic: MightPanic(Transitive)
+   --> src/lib.rs:279:9
+    |
+279 |         self.0.strong_count()
+    |         ^^^^^^^^^^^^^^^^^^^^^
+
+error[E0999]: call to alloc[2c3a]::rcs::arc::{impl#48}::weak_count may panic: MightPanic(Transitive)
+   --> src/lib.rs:285:9
+    |
+285 |         self.0.weak_count()
+    |         ^^^^^^^^^^^^^^^^^^^
+
+error[E0999]: call to core[223e]::hash::impls::{impl#7}::hash may panic: MightPanic(UnresolvedCall(DefId(1:14193 ~ core[223e]::hash::Hasher::write_usize)))
+   --> src/lib.rs:314:9
+    |
+314 |         self.0.as_ptr().hash(s)
+    |         ^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0999]: call to alloc[2c3a]::rcs::arc::{impl#49}::clone may panic: MightPanic(UnresolvedCall(DefId(1:3729 ~ core[223e]::clone::Clone::clone)))
+   --> src/lib.rs:333:14
+    |
+333 |         Self(self.0.clone())
+    |              ^^^^^^^^^^^^^^
+
+error[E0999]: call to core[223e]::fmt::{impl#13}::write_fmt may panic: MightPanic(Transitive)
+   --> src/lib.rs:339:9
+    |
+339 |         write!(f, "(KeyableWeak)")
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: aborting due to 15 previous errors
+
+Error: process exited unsuccessfully: exit status: 1
+01:49:12 mode=strict rc=1 wall=.522733558s lib.rs --crate-name=keyable_arc -Fcatch-bugs -Fstd-extern-specs -Fno-panic errlines=16

@@ -1,0 +1,16 @@
+error[E0999]: arithmetic operation may overflow
+  --> src/lib.rs:63:26
+   |
+63 |                 let id = end + 1;
+   |                          ^^^^^^^
+
+error[E0999]: arithmetic operation may overflow
+   --> src/lib.rs:103:13
+    |
+103 |             *self.allocated_runs.get_mut(&start).unwrap() = id - 1;
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: aborting due to 2 previous errors
+
+Error: process exited unsuccessfully: exit status: 1
+01:49:10 mode=strict rc=1 wall=.274007927s lib.rs --crate-name=sparse_id_alloc -Fcatch-bugs errlines=3

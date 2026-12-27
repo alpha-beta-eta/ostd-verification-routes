@@ -1,0 +1,8 @@
+对 exhaustive 检查器的敏感性测试 (2026-12-27, n <= 2, 每个限 10 秒)
+33 个系统生成的变异: 每个比较符 < <= > >= 换成相邻的一个 (24 个), 删去一次 swap/remove (7 个中 drop0-6), overlap 边界 2 个.
+20 个被发现 (结果错误, panic 或超时), 其余 13 个存活:
+  L30 L40 L46 (new/set_start/set_end 在端点相等时的分支, 两个主函数不会走到)
+  L47 L54 L60 L61 (只影响返回的 FileRangeChange, 两个主函数不使用)
+  L68 两处与 overlap_ge (相接的区间视为重叠, 不改变最终结果; 与 Verus 的 m9 相同)
+  L73 (该情形已由前一个分支处理)  L88 L92 (取等时结果相同)
+行号指 range_lock_core.rs.

@@ -11,6 +11,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [OSTD 与内核的可行性](docs/feasibility.md) | 各路线分别对 OSTD 和星绽内核是否可行：内核盘点、缺陷分类、三个内核样本的证明、Kani 全内核扫描、建议的分工和步骤 |
 | [路线对比](docs/routes.md) | Verus、Kani、Aeneas、MachCSL 的实测，五个函数的公共基准，结论与建议 |
 | [unsafe-Verus](docs/unsafe-verus.md) | 昱玮的 unsafe-verus 技能及其漏检分析、在 `mm/heap` 上的盲测、OSTD 的 unsafe 构造盘点、Verus 对每种构造的支持、vostd 实际验证了多少 unsafe 代码 |
 | [Anneal 报告](docs/anneal.md) | 在 MIR 层用 Anneal 验证 OSTD 的困难：51 个捕获探针、五个完整证明 |
@@ -26,14 +27,19 @@
 
 ## 结论
 
+内核与 OSTD 应当分开处理：内核没有 `unsafe`，要证的主要是 panic-free 和功能正确，
+顺序代码用 Verus 已经能完整证明。理由和数据见
+[OSTD 与内核的可行性](docs/feasibility.md)。下表主要针对 OSTD。
+
 | 路线 | 实测结果 | 定位 |
 | --- | --- | --- |
 | Verus（vostd） | 五个函数每个只要 3 到 10 行规约和证明，约 2 秒检查完；原样的裸指针解引用和整数转指针不接受，要改写成权限形式。vostd 已覆盖 37.7% | 主线，由 agent 推进 |
 | unsafe-Verus | OSTD 的 1,265 处 unsafe 中，Verus 原样能接受 44%，改写后能用 11%，要新写可信规约 24%，完全不支持 9%；vostd 含 unsafe 的 500 个函数只验证了 113 个；该技能自报与 Google 的 unsafe-rust 审查技能相比漏了 45 项。在 `mm/heap` 上盲测约 30 分钟：在抽取模型上验证 17 条条款，独立找到一个已知的契约违例（#3920），漏了已知的 use-after-free（#4252），因为抽取模型时改写掉了出问题的 API | `mm` 可推进，`arch` 要靠机器码层；规约和抽取模型都要拿独立审查结果查漏 |
 | Kani | 打两处依赖补丁后整个 `ostd` 能编译；原样的 `page_size` 和 `VmReader::read` 几秒验证完；结论有界，不查别名 | 快速拿出有界的 No-UB 与 panic-free 报告 |
-| Anneal | 五个函数每个要 206 到 986 行证明；没有类型不变量；整数转指针、原子操作和别名模型不能同时使用 | 只适合抽出来的叶子函数 |
+| Anneal | 五个函数每个要 206 到 986 行证明；没有类型不变量；整数转指针、原子操作和别名模型不能同时使用 | 只适合抽出来的叶子函数；内核样本的 15 个函数能捕获 9 个，主函数都不行 |
 | MachCSL | `ai-playground` 分支约 50 小时把 M0 从复位证到帧元数据初始化中的 `core::fmt::write`，覆盖 4,391 个 PC，约占 71,800 条指令的 6%，每 PC 约 15 行，但只是一条执行路径；证明绑定在作者机器上那份逐字节相同的 ELF，我们重新构建后检查失败 | 只用于汇编、启动、页表切换和陷入 |
-| Aeneas | Charon 能抽取整个 `ostd`，Aeneas 翻译时崩溃；裸指针和原子操作无法处理 | 不适合 OSTD |
+| Aeneas | Charon 能抽取整个 `ostd`，Aeneas 翻译时崩溃；裸指针和原子操作无法处理 | 不适合 OSTD；抽成独立 crate 的内核安全算法可行，范围锁已完整证明 |
+| Flux | 在范围锁上证明了不越界、不溢出和部分不变量，约 4 秒检查完；写不出相邻元素的关系，默认设置会漏报 `panic!` | 只用来查内核的下标和算术 |
 
 verusLens 没有公开资料，没有评估。
 
@@ -41,7 +47,7 @@ verusLens 没有公开资料，没有评估。
 
 | 目录 | 内容 |
 | --- | --- |
-| `routes/` | Verus、Kani、Aeneas、MachCSL、unsafe-Verus、汇编盘点和任务切换模型的实验文件 |
+| `routes/` | Verus、Kani、Aeneas、MachCSL、Flux、unsafe-Verus、汇编盘点和任务切换模型的实验文件；内核的盘点（`kernel-inv/`）、issue 分类（`issues.py`）、Kani 扫描（`kani/sweep/`）、三个样本（`range-lock/`、`exfat-bitmap/`、`exfat-fat/`）、exFAT 缺陷在 QEMU 中的复现（`exfat-qemu/`）和 Anneal 捕获探测（`anneal-kernel/`） |
 | `probes/`、`proofs/` | Anneal 的捕获探针和五个证明 |
 | `asm/` | 内联汇编实验 |
 | `theorem/`、`patches/`、`vostd/` | 附录 B 的顶层定理、vostd 补丁和假设盘点 |

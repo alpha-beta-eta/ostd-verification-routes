@@ -1,0 +1,15 @@
+{"file": "range-lock/range_lock_core.rs", "fn": "insert_lock_into_list", "status": "unsupported", "reasons": ["bb2: closure value escapes into a call of FnDef(DefId(2:10351 ~ core[3475]::iter::traits::iterator::Iterator::position), [std::slice::Iter<'{erased}, RangeLock>, Closure(DefId(0:41 ~ probe[f5f6]::insert_lock_into_list::{closure#0}), [i16, Binder { value: extern \"RustCall\" fn((&'{erased} RangeLock,)) -> bool, bound_vars: [] }, (&'{erased} RangeLock,)])])"]}
+{"file": "range-lock/range_lock_core.rs", "fn": "unlock", "status": "unsupported", "reasons": ["bb4: closure value escapes into a call of FnDef(DefId(2:10351 ~ core[3475]::iter::traits::iterator::Iterator::position), [std::iter::Skip<std::slice::Iter<'{erased}, RangeLock>>, Closure(DefId(0:43 ~ probe[f5f6]::unlock::{closure#0}), [i16, Binder { value: extern \"RustCall\" fn((&'{erased} RangeLock,)) -> bool, bound_vars: [] }, (&'{erased} RangeLock,)])])"]}
+{"file": "range-lock/range_lock_core.rs", "fn": "FileRange::new", "status": "captured", "reasons": []}
+{"file": "range-lock/range_lock_core.rs", "fn": "FileRange::set_start", "status": "captured", "reasons": []}
+{"file": "range-lock/range_lock_core.rs", "fn": "FileRange::set_end", "status": "captured", "reasons": []}
+{"file": "range-lock/range_lock_core.rs", "fn": "FileRange::overlap_with", "status": "captured", "reasons": []}
+{"file": "range-lock/range_lock_core.rs", "fn": "FileRange::merge", "status": "captured", "reasons": []}
+{"file": "range-lock/range_lock_core.rs", "fn": "RangeLock::merge_with", "status": "unsupported", "reasons": ["bb2 terminator: unsupported core/alloc call `core::result::Result::<T, E>::expect`"]}
+{"file": "range-lock/range_lock_core.rs", "fn": "RangeLock::set_start", "status": "unsupported", "reasons": ["bb1 terminator: unsupported core/alloc call `core::result::Result::<T, E>::expect`"]}
+{"file": "exfat-bitmap/bitmap.rs", "fn": "ExfatBitmap::find_next_unused_cluster_range", "status": "unsupported", "reasons": ["bb0 terminator: unsupported core/alloc call `<I as core::iter::traits::collect::IntoIterator>::into_iter`"]}
+{"file": "exfat-bitmap/bitmap.rs", "fn": "ExfatBitmap::find_next_unused_cluster_range_by_bits", "status": "captured", "reasons": []}
+{"file": "exfat-bitmap/bitmap.rs", "fn": "ExfatBitmap::adjust_head_pos", "status": "captured", "reasons": []}
+{"file": "exfat-bitmap/bitmap.rs", "fn": "ExfatBitmap::check_mid_units", "status": "unsupported", "reasons": ["bb0 terminator: unsupported core/alloc call `<I as core::iter::traits::collect::IntoIterator>::into_iter`"]}
+{"file": "exfat-bitmap/bitmap.rs", "fn": "ExfatBitmap::make_range", "status": "captured", "reasons": []}
+{"file": "exfat-bitmap/bitmap.rs", "fn": "ExfatBitmap::is_used", "status": "captured", "reasons": []}

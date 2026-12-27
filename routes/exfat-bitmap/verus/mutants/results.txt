@@ -1,0 +1,46 @@
+ORIGINAL native: exit=0 calls=512753652 bad=2355712
+     panic: 2355712, first: clusters=16 used=0b1000000000000000 extra=None start=2 want=16 got=Err(Any { .. }) brute=None
+FIXED native: exit=0 calls=512753652 bad=0
+FIXED native, length 0 included: exit=0 calls=541065204 bad=13500931
+     misses a free range: 131582, first: clusters=8 used=0b0 extra=Some(255) start=10 want=0 got=Ok(Err(())) brute=Some(10)
+     not the first free range: 13237767, first: clusters=1 used=0b1 extra=None start=2 want=0 got=Ok(Ok(3..3)) brute=Some(2)
+     panic: 131582, first: clusters=8 used=0b0 extra=None start=10 want=0 got=Err(Any { .. }) brute=Some(10)
+== m1_tail_compare: verification results:: 34 verified, 1 errors
+   verus: ('assertion failed', 439, 'assert((tail_byte >> j) & 1u8 == 0u8);')
+   verus: ('assertion failed', 444, 'assert((tail_byte >> j) & 1u8 == 0u8);')
+   native: exit=0 calls=512753652 bad=166671
+     beyond the valid clusters: 46869, first: clusters=9 used=0b1 extra=None start=2 want=9 got=Ok(Ok(3..12)) brute=None
+     returns used clusters: 119802, first: clusters=9 used=0b100000000 extra=None start=2 want=9 got=Ok(Ok(2..11)) brute=None
+== m2_mid_loop_short: verification results:: 34 verified, 1 errors
+   verus: ('postcondition not satisfied', 294, 'r == cur_unit_index ==> forall|k: int|')
+   verus: ('invariant not satisfied before loop', 303, 'forall|k: int| 8 * cur_unit_index + 8 <= k < 8 * (cur_unit_index + i) ==> !#[trigger] used')
+   native: exit=0 calls=512753652 bad=8616960
+     returns used clusters: 8616960, first: clusters=16 used=0b100000000 extra=None start=2 want=16 got=Ok(Ok(2..18)) brute=None
+== m3_no_tail_mask: verification results:: 34 verified, 1 errors
+   verus: ('assertion failed', 416, '((#[trigger] (tail_byte >> (j as u8)) & 1u8 == 0u8) <==> (tail + j < t && !used(b, tail + ')
+   native: exit=0 calls=512753652 bad=2316834
+     beyond the valid clusters: 2316834, first: clusters=9 used=0b1 extra=None start=2 want=9 got=Ok(Ok(3..12)) brute=None
+== m4_skip_one_start: verification results:: 34 verified, 1 errors
+   verus: ('loop invariant not satisfied', 434, 'continue;')
+   verus: ('loop invariant not satisfied', 434, 'continue;')
+   native: exit=0 calls=512753652 bad=1344
+     misses a free range: 1344, first: clusters=18 used=0b100000000 extra=None start=2 want=9 got=Ok(Err(())) brute=Some(11)
+== m5_break_late: verification results:: 34 verified, 1 errors
+   verus: ('precondition not satisfied', 384, 'let ret = self.check_mid_units(bytes, cur_unit_index, mid_unit_num);')
+   verus: ('assertion failed', 398, 'assert(fits(b, t, pos, n));')
+   verus: ('assertion failed', 416, '((#[trigger] (tail_byte >> (j as u8)) & 1u8 == 0u8) <==> (tail + j < t && !used(b, tail + ')
+   native: exit=0 calls=512753652 bad=42945843
+     beyond the valid clusters: 41996457, first: clusters=9 used=0b1000000 extra=None start=2 want=9 got=Ok(Ok(9..18)) brute=None
+     panic: 949386, first: clusters=16 used=0b10000000 extra=None start=2 want=16 got=Err(Any { .. }) brute=None
+== m6_bits_end: verification results:: 34 verified, 1 errors
+   verus: ('invariant not satisfied before loop', 205, 'end_index == self.num_clusters - 2, search_end_index == end_index - n + 1,')
+   native: exit=0 calls=512753652 bad=5481144
+     misses a free range: 5481144, first: clusters=1 used=0b0 extra=None start=2 want=1 got=Ok(Err(())) brute=Some(2)
+== m7_no_max: verification results:: 34 verified, 1 errors
+   verus: ('loop invariant not satisfied', 282, 'break;')
+   native: exit=0 calls=512753652 bad=93690
+     starts before search_start: 93690, first: clusters=10 used=0b0 extra=None start=3 want=9 got=Ok(Ok(2..11)) brute=Some(3)
+== m8_no_advance: verification results:: 34 verified, 1 errors
+   verus: ('decreases not satisfied at end of loop', 252, 'while cur_unit_index < total_cluster_num / unit_size')
+   verus: ('invariant not satisfied at end of loop body', 260, 'from <= 8 * cur_unit_index + cur_unit_offset,')
+   native: exit=124 
