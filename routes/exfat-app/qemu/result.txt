@@ -1,0 +1,108 @@
+rmdir: failed to remove '/tmp/tmp.dDvrEsK10n': Device or resource busy
+rmdir: failed to remove '/tmp/tmp.jl1fQqLcUn': Device or resource busy
+rmdir: failed to remove '/tmp/tmp.LQ1uWua62p': Device or resource busy
+== release eoc
+R mount ok
+R setup 4096
+R setup 4096
+R setup 4096
+R direct-read-first ask 4096 at 0 got 4096 ok: 4096*\0
+R direct-read-whole ask 8192 at 0 got -1 EIO:
+R direct-write-last -1 EIO
+R direct-append -1 EIO
+R size 8192 (12288 expected)
+R buffered-read ask 12288 at 0 got 8192 ok: 8192*'a'
+R done eoc
+R qemu-exit 33
+== release part
+R mount ok
+R size 5120
+R direct-read ask 8192 at 0 got 5120 ok: 4096*\0 1024*'#'
+R direct-read-tail ask 4096 at 4096 got 1024 ok: 1024*'#'
+R buffered-read ask 8192 at 0 got 5120 ok: 5120*'p'
+R size 4196
+R direct-read ask 8192 at 0 got 4096 ok: 4096*\0
+R direct-read-tail ask 4096 at 4096 got 0 ok:
+R buffered-read ask 8192 at 0 got 4196 ok: 4196*'p'
+R done part
+R qemu-exit 33
+== release hole
+R mount ok
+R unlink ok
+R write 1
+R buffered-hole ask 61440 at 0 got 61440 ok: 61440*\0
+R write-direct 4096
+R direct-hole ask 61440 at 0 got 61440 ok: 61440*\0
+R ftruncate ok
+R truncate-hole ask 61440 at 0 got 0 ok:
+R done hole
+R qemu-exit 33
+== fixed eoc
+R mount ok
+R setup 4096
+R setup 4096
+R setup 4096
+R direct-read-first ask 4096 at 0 got 4096 ok: 4096*'a'
+R direct-read-whole ask 8192 at 0 got -1 EIO:
+R direct-write-last -1 EIO
+R direct-append -1 EIO
+R size 8192 (12288 expected)
+R buffered-read ask 12288 at 0 got 8192 ok: 4096*'A' 4096*'a'
+R done eoc
+R qemu-exit 33
+== fixed part
+R mount ok
+R size 5120
+R direct-read ask 8192 at 0 got 5120 ok: 1024*'#' 4096*'p'
+R direct-read-tail ask 4096 at 4096 got 1024 ok: 1024*'#'
+R buffered-read ask 8192 at 0 got 5120 ok: 5120*'p'
+R size 4196
+R direct-read ask 8192 at 0 got 4096 ok: 4096*'p'
+R direct-read-tail ask 4096 at 4096 got 0 ok:
+R buffered-read ask 8192 at 0 got 4196 ok: 4196*'p'
+R done part
+R qemu-exit 33
+== fixed hole
+R mount ok
+R unlink ok
+R write 1
+R buffered-hole ask 61440 at 0 got 61440 ok: 61440*\0
+R write-direct 4096
+R direct-hole ask 61440 at 0 got 61440 ok: 61440*\0
+R ftruncate ok
+R truncate-hole ask 61440 at 0 got 0 ok:
+R done hole
+R qemu-exit 33
+== linux eoc
+R mount ok
+R setup 4096
+R setup 4096
+R setup 4096
+R direct-read-first ask 4096 at 0 got 4096 ok: 4096*'a'
+R direct-read-whole ask 8192 at 0 got 8192 ok: 8192*'a'
+R direct-write-last 4096 ok
+R direct-append 4096 ok
+R size 12288 (12288 expected)
+R buffered-read ask 12288 at 0 got 12288 ok: 4096*'A' 4096*'Z' 4096*'a'
+R done eoc
+== linux part
+R mount ok
+R size 5120
+R direct-read ask 8192 at 0 got 5120 ok: 5120*'p'
+R direct-read-tail ask 4096 at 4096 got 1024 ok: 1024*'p'
+R buffered-read ask 8192 at 0 got 5120 ok: 5120*'p'
+R size 4196
+R direct-read ask 8192 at 0 got 4196 ok: 4196*'p'
+R direct-read-tail ask 4096 at 4096 got 100 ok: 100*'p'
+R buffered-read ask 8192 at 0 got 4196 ok: 4196*'p'
+R done part
+== linux hole
+R mount ok
+R unlink ok
+R write 1
+R buffered-hole ask 61440 at 0 got 61440 ok: 61440*\0
+R write-direct 4096
+R direct-hole ask 61440 at 0 got 61440 ok: 61440*\0
+R ftruncate ok
+R truncate-hole ask 61440 at 0 got 61440 ok: 61440*\0
+R done hole

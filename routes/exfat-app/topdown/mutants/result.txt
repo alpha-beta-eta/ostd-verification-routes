@@ -1,0 +1,121 @@
+undo-1                       REJECTED 152 verified, 2 errors
+    possible arithmetic underflow/overflow @2699: let physical_bid = (cur_cluster.cluster_id() as usize * cluster_size + cur_offset) / BLOCK_SIZE;
+    possible arithmetic underflow/overflow @2699: let physical_bid = (cur_cluster.cluster_id() as usize * cluster_size + cur_offset) / BLOCK_SIZE;
+    precondition not satisfied @2701: let r = dev.write_block(physical_bid, &bio_segment, Tracked(&mut *data));
+    precondition not satisfied @2703: lemma_block_frame(&**k, own.bits@, s2, dd, data.bytes(), _i as int);
+    assertion failed @2710: assert(phys(sb, s2, _i * 4096 + y) == physical_bid * 4096 + y);
+    possible arithmetic underflow/overflow @2515: let physical_bid = (cur_cluster.cluster_id() as usize * cluster_size + cur_offset) / BLOCK_SIZE;
+    possible arithmetic underflow/overflow @2515: let physical_bid = (cur_cluster.cluster_id() as usize * cluster_size + cur_offset) / BLOCK_SIZE;
+    precondition not satisfied @2516: dev.read_block(physical_bid, &mut bio_segment, Tracked(data))?;
+    assertion failed @2523: assert(phys(k.super_block, s, _i * 4096 + x) == physical_bid * 4096 + x);
+undo-2                       REJECTED 152 verified, 2 errors
+    postcondition not satisfied @2614: dev.healthy() && k.meta_cache.healthy() && old(self).page_cache.healthy() && old(reader).mapped()
+    invariant not satisfied at end of loop body @2682: cursor(**k, own.fat(), s2, cur_cluster, cur_offset as int, _i as int, q),
+    precondition not satisfied @2687: lemma_cursor_here(&**k, own.fat(), own.bits@, s2, cur_cluster, cur_offset as int, _i as int, q);
+    postcondition not satisfied @2455: dev.healthy() && k.meta_cache.healthy() && self.page_cache.healthy() && old(writer).mapped() ==> r is Ok,
+    invariant not satisfied at end of loop body @2499: cursor(**k, own.fat(), s, cur_cluster, cur_offset as int, _i as int, q),
+    precondition not satisfied @2506: lemma_cursor_here(&**k, own.fat(), own.bits@, s, cur_cluster, cur_offset as int, _i as int, q);
+undo-3                       REJECTED 153 verified, 1 errors
+    postcondition not satisfied @2453: r is Ok ==> r->Ok_0 == final(writer)@.len() && final(writer)@
+    possible arithmetic underflow/overflow @2468: (start, end - start)
+    assertion failed @2476: assert(writer@ =~= slice(cont, offset as int, avail));
+    precondition not satisfied @2484: lemma_cursor_start(&**k, own.fat(), own.bits@, s, self.start_chain, read_off as int);
+    invariant not satisfied before loop @2496: read_off % 4096 == 0, 0 < read_len, end == read_off + read_len, end <= self.size, read_len <= avail,
+    invariant not satisfied before loop @2496: read_off % 4096 == 0, 0 < read_len, end == read_off + read_len, end <= self.size, read_len <= avail,
+    invariant not satisfied before loop @2498: _i * 4096 < end + 4096, read_off <= _i * 4096, ceil(end, 4096) * 4096 < end + 4096,
+    invariant not satisfied before loop @2500: writer@ == cont.subrange(read_off as int, if _i * 4096 < end { _i * 4096 } else { end }),
+    assertion failed @2530: assert(writer@ =~= slice(cont, offset as int, avail));
+undo-4                       REJECTED 153 verified, 1 errors
+    precondition not satisfied @2480: lemma_cursor_start(&**k, own.fat(), own.bits@, s, self.start_chain, read_off as int);
+    invariant not satisfied before loop @2492: read_off % 4096 == 0, 0 < read_len, end == read_off + read_len, end <= self.size, read_len <= avail,
+    invariant not satisfied before loop @2492: read_off % 4096 == 0, 0 < read_len, end == read_off + read_len, end <= self.size, read_len <= avail,
+    invariant not satisfied before loop @2494: _i * 4096 < end + 4096, read_off <= _i * 4096, ceil(end, 4096) * 4096 < end + 4096,
+    invariant not satisfied before loop @2496: writer@ == cont.subrange(read_off as int, if _i * 4096 < end { _i * 4096 } else { end }),
+undo-5                       REJECTED 153 verified, 1 errors
+    assertion failed @2724: assert forall|p: int| 0 <= p < self.size implies #[trigger] c1[p] == splice(c0, offset as int, d)[p] by {
+undo-6                       REJECTED 153 verified, 1 errors
+    postcondition not satisfied @2398: exists|s2: Seq<u32>| #[trigger] grown(**k, *old(own), *final(own), s, s2) && final(self).wf(**k, *final(own), s2),
+    postcondition not satisfied @2398: exists|s2: Seq<u32>| #[trigger] grown(**k, *old(own), *final(own), s, s2) && final(self).wf(**k, *final(own), s2),
+original                     REJECTED 149 verified, 5 errors
+    postcondition not satisfied @2398: exists|s2: Seq<u32>| #[trigger] grown(**k, *old(own), *final(own), s, s2) && final(self).wf(**k, *final(own), s2),
+    postcondition not satisfied @2398: exists|s2: Seq<u32>| #[trigger] grown(**k, *old(own), *final(own), s, s2) && final(self).wf(**k, *final(own), s2),
+    postcondition not satisfied @2607: dev.healthy() && k.meta_cache.healthy() && old(self).page_cache.healthy() && old(reader).mapped()
+    invariant not satisfied at end of loop body @2672: cursor(**k, own.fat(), s2, cur_cluster, cur_offset as int, _i as int, q),
+    precondition not satisfied @2677: lemma_cursor_here(&**k, own.fat(), own.bits@, s2, cur_cluster, cur_offset as int, _i as int, q);
+    possible arithmetic underflow/overflow @2681: let physical_bid = (cur_cluster.cluster_id() as usize * cluster_size + cur_offset) / BLOCK_SIZE;
+    possible arithmetic underflow/overflow @2681: let physical_bid = (cur_cluster.cluster_id() as usize * cluster_size + cur_offset) / BLOCK_SIZE;
+    precondition not satisfied @2683: let r = dev.write_block(physical_bid, &bio_segment, Tracked(&mut *data));
+    precondition not satisfied @2685: lemma_block_frame(&**k, own.bits@, s2, dd, data.bytes(), _i as int);
+    assertion failed @2692: assert(phys(sb, s2, _i * 4096 + y) == physical_bid * 4096 + y);
+    assertion failed @2713: assert forall|p: int| 0 <= p < self.size implies #[trigger] c1[p] == splice(c0, offset as int, d)[p] by {
+    postcondition not satisfied @2450: r is Ok ==> r->Ok_0 == final(writer)@.len() && final(writer)@
+    postcondition not satisfied @2452: dev.healthy() && k.meta_cache.healthy() && self.page_cache.healthy() && old(writer).mapped() ==> r is Ok,
+    possible arithmetic underflow/overflow @2465: (start, end - start)
+    precondition not satisfied @2477: lemma_cursor_start(&**k, own.fat(), own.bits@, s, self.start_chain, read_off as int);
+    invariant not satisfied before loop @2489: read_off % 4096 == 0, 0 < read_len, end == read_off + read_len, end <= self.size, read_len <= avail,
+    invariant not satisfied before loop @2489: read_off % 4096 == 0, 0 < read_len, end == read_off + read_len, end <= self.size, read_len <= avail,
+    invariant not satisfied before loop @2489: read_off % 4096 == 0, 0 < read_len, end == read_off + read_len, end <= self.size, read_len <= avail,
+    invariant not satisfied at end of loop body @2492: cursor(**k, own.fat(), s, cur_cluster, cur_offset as int, _i as int, q),
+    precondition not satisfied @2499: lemma_cursor_here(&**k, own.fat(), own.bits@, s, cur_cluster, cur_offset as int, _i as int, q);
+    possible arithmetic underflow/overflow @2502: let physical_bid = (cur_cluster.cluster_id() as usize * cluster_size + cur_offset) / BLOCK_SIZE;
+    possible arithmetic underflow/overflow @2502: let physical_bid = (cur_cluster.cluster_id() as usize * cluster_size + cur_offset) / BLOCK_SIZE;
+    precondition not satisfied @2503: dev.read_block(physical_bid, &mut bio_segment, Tracked(data))?;
+    assertion failed @2510: assert(phys(k.super_block, s, _i * 4096 + x) == physical_bid * 4096 + x);
+    assertion failed @2521: assert(writer@ =~= slice(cont, offset as int, avail));
+m01-write-cursor-step        REJECTED 153 verified, 1 errors
+    invariant not satisfied at end of loop body @2684: cursor(**k, own.fat(), s2, cur_cluster, cur_offset as int, _i as int, q),
+m02-write-cluster-end        REJECTED 153 verified, 1 errors
+    precondition not satisfied @2695: lemma_cursor_here(&**k, own.fat(), own.bits@, s2, cur_cluster, cur_offset as int, _i as int, q);
+m03-write-walk-2             REJECTED 153 verified, 1 errors
+    postcondition not satisfied @2616: dev.healthy() && k.meta_cache.healthy() && old(self).page_cache.healthy() && old(reader).mapped()
+    precondition not satisfied @2695: lemma_cursor_here(&**k, own.fat(), own.bits@, s2, cur_cluster, cur_offset as int, _i as int, q);
+m04-write-size-end           REJECTED 153 verified, 1 errors
+    assertion failed @2735: assert(c1 =~= splice(c0, offset as int, d));
+m05-write-size-kept          REJECTED 153 verified, 1 errors
+    assertion failed @2735: assert(c1 =~= splice(c0, offset as int, d));
+m06-write-start              REJECTED 153 verified, 1 errors
+    invariant not satisfied before loop @2684: cursor(**k, own.fat(), s2, cur_cluster, cur_offset as int, _i as int, q),
+m07-write-first-block-lost   REJECTED 153 verified, 1 errors
+    invariant not satisfied before loop @2682: reader@ == d.skip(_i * 4096 - offset), reader.mapped() == old(reader).mapped(),
+    invariant not satisfied before loop @2684: cursor(**k, own.fat(), s2, cur_cluster, cur_offset as int, _i as int, q),
+    invariant not satisfied before loop @2685: forall|p: int| 0 <= p < s2.len() * cluster_size ==> #[trigger] data.bytes()[phys(sb, s2, p)]
+m08-write-last-block-lost    REJECTED 153 verified, 1 errors
+    assertion failed @2728: assert(data.bytes()[phys(sb, s2, p)] == (if offset <= p < end_offset { d[p - offset] } else { d1[phys(sb, s2, p)] }));
+m09-write-no-extend          REJECTED 153 verified, 1 errors
+    precondition not satisfied @2670: proof { lemma_cursor_start(&**k, own.fat(), own.bits@, s2, self.start_chain, offset as int); }
+    invariant not satisfied before loop @2680: offset % 4096 == 0, end_offset % 4096 == 0, end_offset == offset + d.len(), d.len() == write_len, end_offset <= s2.len() * cluster_size,
+    assertion failed @2724: assert(safe(*self, **k, *old(own), *own, d0, data.bytes(), s, s2));
+m10-resize-round-down        REJECTED 153 verified, 1 errors
+    postcondition not satisfied @2398: exists|s2: Seq<u32>| #[trigger] grown(**k, *old(own), *final(own), s, s2) && final(self).wf(**k, *final(own), s2),
+    postcondition not satisfied @2398: exists|s2: Seq<u32>| #[trigger] grown(**k, *old(own), *final(own), s, s2) && final(self).wf(**k, *final(own), s2),
+m11-resize-alloc-one-less    REJECTED 153 verified, 1 errors
+    postcondition not satisfied @2398: exists|s2: Seq<u32>| #[trigger] grown(**k, *old(own), *final(own), s, s2) && final(self).wf(**k, *final(own), s2),
+    precondition not satisfied @2416: let r = self.start_chain.extend_clusters(new_num_clusters - num_clusters - 1, false, Tracked(k), Tracked(own), Ghost(s));
+    assertion failed @2424: assert forall|i: int| s.len() <= i < s2.len() implies 2 <= #[trigger] s2[i] < b0.len() + 2 && !used(b0, s2[i] as int) by {
+m12-resize-size-first        REJECTED 153 verified, 1 errors
+    postcondition not satisfied @2397: final(self).size == old(self).size, final(self).page_cache == old(self).page_cache,
+m13-read-past-end            REJECTED 153 verified, 1 errors
+    precondition not satisfied @2484: lemma_cursor_start(&**k, own.fat(), own.bits@, s, self.start_chain, read_off as int);
+    invariant not satisfied before loop @2496: read_off % 4096 == 0, 0 < read_len, end == read_off + read_len, end <= self.size, read_len <= avail,
+    invariant not satisfied before loop @2496: read_off % 4096 == 0, 0 < read_len, end == read_off + read_len, end <= self.size, read_len <= avail,
+    invariant not satisfied before loop @2496: read_off % 4096 == 0, 0 < read_len, end == read_off + read_len, end <= self.size, read_len <= avail,
+    invariant not satisfied before loop @2498: _i * 4096 < end + 4096, read_off <= _i * 4096, ceil(end, 4096) * 4096 < end + 4096,
+    invariant not satisfied before loop @2500: writer@ == cont.subrange(read_off as int, if _i * 4096 < end { _i * 4096 } else { end }),
+m14-read-cursor-step         REJECTED 153 verified, 1 errors
+    invariant not satisfied at end of loop body @2499: cursor(**k, own.fat(), s, cur_cluster, cur_offset as int, _i as int, q),
+m15-read-returns-avail       REJECTED 153 verified, 1 errors
+    postcondition not satisfied @2453: r is Ok ==> r->Ok_0 == final(writer)@.len() && final(writer)@
+m16-write-returns-0          REJECTED 153 verified, 1 errors
+    postcondition not satisfied @2612: r is Ok ==> r->Ok_0 == old(reader)@.len(),
+m17-zero-too-late            REJECTED 153 verified, 1 errors
+    invariant not satisfied before loop @2580: forall|y: int| 0 <= y < 4096 ==> #[trigger] buf@[y] == (if from - _i * 4096 <= y < x { 0u8 } else { b0[y] }),
+v1-false-after-write         REJECTED 153 verified, 1 errors
+    assertion failed @2737: assert(false);
+v2-false-after-read          REJECTED 153 verified, 1 errors
+    assertion failed @2531: assert(false);
+v3-false-end-of-application  REJECTED 153 verified, 1 errors
+    assertion failed @2780: assert(false);
+v4-false-in-save-and-load    REJECTED 153 verified, 1 errors
+    assertion failed @2015: assert(false);
+probe-walk-past-end          ACCEPTED 157 verified, 0 errors
+

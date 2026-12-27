@@ -1,0 +1,31 @@
+mut | state machine: first entry need not be File | rejected | 157 verified, 1 errors | postcondition not satisfied
+mut | state machine: second entry Name, not Stream | rejected | 157 verified, 1 errors | postcondition not satisfied
+mut | validate: "dentries not enough" dropped | rejected | 157 verified, 1 errors | postcondition not satisfied; precondition not satisfied
+mut | read_from_iterator: end not checked | rejected | 157 verified, 1 errors | precondition not satisfied
+mut | read_from: end not checked | rejected | 157 verified, 1 errors | precondition not satisfied
+mut | iterator new: size alignment not checked | rejected | 157 verified, 1 errors | constructed value may fail to meet its declared type invariant
+mut | iterator next: size 0 not checked | rejected | 157 verified, 1 errors | possible arithmetic underflow/overflow
+mut | iterator next: end of cache not checked | rejected | 157 verified, 1 errors | postcondition not satisfied; value may fail to meet its declared type invariant after assignment
+mut | iterator next: entry not advanced | rejected | 157 verified, 1 errors | postcondition not satisfied
+mut | to_le_bytes: one entry too far | rejected | 157 verified, 1 errors | precondition not satisfied
+mut | to_dentries: end not clipped | rejected | 157 verified, 1 errors | precondition not satisfied
+mut | to_dentries: copy length | rejected | 157 verified, 1 errors | precondition not satisfied
+mut | to_dentries: start not advanced | rejected | 157 verified, 1 errors | decreases not satisfied at end of loop; invariant not satisfied at end of loop body
+mut | checksum_16: + instead of wrapping_add | rejected | 157 verified, 1 errors | possible arithmetic underflow/overflow
+mut | as_duration: month not checked | rejected | 157 verified, 1 errors | precondition not satisfied
+mut | as_duration: day not checked | rejected | 157 verified, 1 errors | precondition not satisfied; possible arithmetic underflow/overflow
+mut | as_duration: time not checked | rejected | 157 verified, 1 errors | precondition not satisfied
+mut | adjust_time_zone: 0x40 - tz | rejected | 157 verified, 1 errors | possible arithmetic underflow/overflow
+mut | MONTH_RANGE reversed | rejected | 157 verified, 1 errors | precondition not satisfied
+mut | upcase: minimum size halved | rejected | 157 verified, 1 errors | invariant not satisfied before loop
+mut | upcase: table index 2i+2 | rejected | 157 verified, 1 errors | precondition not satisfied
+mut | char_to_upcase: <= 128 | rejected | 157 verified, 1 errors | precondition not met: index in bounds for this access
+mut | boot sector: cluster bits up to 40 | rejected | 157 verified, 1 errors | precondition not satisfied
+mut | boot sector: minimum sector bits 4 | rejected | 157 verified, 1 errors | precondition not satisfied
+mut | boot sector: cluster_count limit one too high | rejected | 157 verified, 1 errors | precondition not satisfied
+vac | end of sat | rejected | 157 verified, 1 errors | assertion failed
+vac | end of as_duration | rejected | 157 verified, 1 errors | assertion failed
+vac | iterator next, after the read | rejected | 157 verified, 1 errors | assertion failed
+vac | upcase table loop | rejected | 157 verified, 1 errors | assertion failed
+vac | validate, after the loop | rejected | 157 verified, 1 errors | assertion failed
+vac | end of read_super_block | rejected | 157 verified, 1 errors | assertion failed

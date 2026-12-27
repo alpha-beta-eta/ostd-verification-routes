@@ -1,0 +1,138 @@
+rejected  undo_1: 146 verified, 2 errors
+            read_direct_at: possible arithmetic underflow/overflow, line 2408: let physical_bid = (cur_cluster.cluster_id() as usize * cluster_size + cur_offset) / BLOCK_SIZE; // FIX 1: was
+            read_direct_at: possible arithmetic underflow/overflow, line 2408: let physical_bid = (cur_cluster.cluster_id() as usize * cluster_size + cur_offset) / BLOCK_SIZE; // FIX 1: was
+            read_direct_at: assertion failed, line 2409: assert(physical_bid * 4096 == k.pos(s, b * 4096));
+            write_direct_at: possible arithmetic underflow/overflow, line 2570: let physical_bid = (cur_cluster.cluster_id() as usize * cluster_size + cur_offset) / BLOCK_SIZE; // FIX 1
+            write_direct_at: possible arithmetic underflow/overflow, line 2570: let physical_bid = (cur_cluster.cluster_id() as usize * cluster_size + cur_offset) / BLOCK_SIZE; // FIX 1
+            write_direct_at: assertion failed, line 2571: assert(physical_bid * 4096 == k.pos(s2, b * 4096));
+rejected  undo_2: 147 verified, 1 errors
+            resize: postcondition not satisfied, line 2191: new_size >= old(self).size_allocated ==> {
+            resize: assertion failed, line 2237: assert(self.inv(**k, *own, s2));
+rejected  undo_3: 146 verified, 2 errors
+            read_direct_at: possible arithmetic underflow/overflow, line 2366: (start, end - start)
+            read_direct_at: invariant not satisfied before loop, line 2394: m == data.bytes(), read_off == offset, offset % 4096 == 0, avail % 4096 == 0, 0 < self.size, self.size <= s.le
+            read_direct_at: invariant not satisfied before loop, line 2395: read_len == (if self.size - offset < avail { self.size - offset } else { avail as int }),
+            read_direct_at: invariant not satisfied before loop, line 2396: end_block == ceil_div(read_off + read_len, 4096), offset / 4096 <= _i,
+            read_direct_at: invariant not satisfied before loop, line 2396: end_block == ceil_div(read_off + read_len, 4096), offset / 4096 <= _i,
+            read_direct_at: invariant not satisfied before loop, line 2398: _i < end_block ==> cursor(cur_cluster, **k, fat, bits, s, _i as int, cur_offset as int),
+            read_direct_at: invariant not satisfied before loop, line 2400: writer.spec_avail() == avail - (_i * 4096 - offset),
+            read_direct_at: invariant not satisfied before loop, line 2401: writer@ == w0 + Seq::new((_i * 4096 - offset) as nat, bytes),
+            read_direct_at: assertion failed, line 2416: assert forall|i: int| 0 <= i < 4096 implies #[trigger] bio_segment@[i] == bytes(n1 + i) by {
+rejected  undo_4: 145 verified, 3 errors
+            read_direct_at: precondition not satisfied, line 2377: self.start_chain.lemma_repr_at(&**k, fat, bits, s, read_off as int / cs);
+            read_direct_at: invariant not satisfied before loop, line 2390: m == data.bytes(), read_off == offset, offset % 4096 == 0, avail % 4096 == 0, 0 < self.size, self.size <= s.le
+            read_direct_at: invariant not satisfied before loop, line 2390: m == data.bytes(), read_off == offset, offset % 4096 == 0, avail % 4096 == 0, 0 < self.size, self.size <= s.le
+            read_direct_at: invariant not satisfied before loop, line 2390: m == data.bytes(), read_off == offset, offset % 4096 == 0, avail % 4096 == 0, 0 < self.size, self.size <= s.le
+            read_direct_at: invariant not satisfied before loop, line 2391: read_len == (if self.size - offset < avail { self.size - offset } else { avail as int }),
+            read_direct_at: invariant not satisfied before loop, line 2392: end_block == ceil_div(read_off + read_len, 4096), offset / 4096 <= _i,
+            read_direct_at: invariant not satisfied before loop, line 2394: _i < end_block ==> cursor(cur_cluster, **k, fat, bits, s, _i as int, cur_offset as int),
+            read_direct_at: invariant not satisfied before loop, line 2396: writer.spec_avail() == avail - (_i * 4096 - offset),
+            read_direct_at: invariant not satisfied before loop, line 2397: writer@ == w0 + Seq::new((_i * 4096 - offset) as nat, bytes),
+            read_direct_at: precondition not satisfied, line 2427: cur_cluster.lemma_repr_at(&**k, fat, bits, s.skip(b * 4096 / cs), 1);
+            write_direct_at: precondition not satisfied, line 2592: cur_cluster.lemma_repr_at(&**k, fat, bits, s2.skip(b * 4096 / cs), 1);
+rejected  undo_5: 147 verified, 1 errors
+            resize: assertion failed, line 2240: assert(self.inv(**k, *own, s2));
+rejected  undo_6: 147 verified, 1 errors
+            write_direct_at: invariant not satisfied before loop, line 2554: forall|p: int| 0 <= p < s2.len() * cs ==> #[trigger] data.bytes()[k.pos(s2, p)]
+rejected  original: 143 verified, 5 errors
+            resize: postcondition not satisfied, line 2191: new_size >= old(self).size_allocated ==> {
+            resize: assertion failed, line 2236: assert(self.inv(**k, *own, s2));
+            read_direct_at: possible arithmetic underflow/overflow, line 2358: (start, end - start)
+            read_direct_at: precondition not satisfied, line 2373: self.start_chain.lemma_repr_at(&**k, fat, bits, s, read_off as int / cs);
+            read_direct_at: invariant not satisfied before loop, line 2386: m == data.bytes(), read_off == offset, offset % 4096 == 0, avail % 4096 == 0, 0 < self.size, self.size <= s.le
+            read_direct_at: invariant not satisfied before loop, line 2386: m == data.bytes(), read_off == offset, offset % 4096 == 0, avail % 4096 == 0, 0 < self.size, self.size <= s.le
+            read_direct_at: invariant not satisfied before loop, line 2386: m == data.bytes(), read_off == offset, offset % 4096 == 0, avail % 4096 == 0, 0 < self.size, self.size <= s.le
+            read_direct_at: invariant not satisfied before loop, line 2387: read_len == (if self.size - offset < avail { self.size - offset } else { avail as int }),
+            read_direct_at: invariant not satisfied before loop, line 2388: end_block == ceil_div(read_off + read_len, 4096), offset / 4096 <= _i,
+            read_direct_at: invariant not satisfied before loop, line 2388: end_block == ceil_div(read_off + read_len, 4096), offset / 4096 <= _i,
+            read_direct_at: invariant not satisfied before loop, line 2390: _i < end_block ==> cursor(cur_cluster, **k, fat, bits, s, _i as int, cur_offset as int),
+            read_direct_at: invariant not satisfied before loop, line 2392: writer.spec_avail() == avail - (_i * 4096 - offset),
+            read_direct_at: invariant not satisfied before loop, line 2393: writer@ == w0 + Seq::new((_i * 4096 - offset) as nat, bytes),
+            read_direct_at: possible arithmetic underflow/overflow, line 2401: let physical_bid = (cur_cluster.cluster_id() as usize * cluster_size + cur_offset) / BLOCK_SIZE;
+            read_direct_at: possible arithmetic underflow/overflow, line 2401: let physical_bid = (cur_cluster.cluster_id() as usize * cluster_size + cur_offset) / BLOCK_SIZE;
+            read_direct_at: assertion failed, line 2402: assert(physical_bid * 4096 == k.pos(s, b * 4096));
+            read_direct_at: assertion failed, line 2408: assert forall|i: int| 0 <= i < 4096 implies #[trigger] bio_segment@[i] == bytes(n1 + i) by {
+            read_direct_at: precondition not satisfied, line 2420: cur_cluster.lemma_repr_at(&**k, fat, bits, s.skip(b * 4096 / cs), 1);
+            write_direct_at: invariant not satisfied before loop, line 2544: forall|p: int| 0 <= p < s2.len() * cs ==> #[trigger] data.bytes()[k.pos(s2, p)]
+            write_direct_at: possible arithmetic underflow/overflow, line 2555: let physical_bid = (cur_cluster.cluster_id() as usize * cluster_size + cur_offset) / BLOCK_SIZE;
+            write_direct_at: possible arithmetic underflow/overflow, line 2555: let physical_bid = (cur_cluster.cluster_id() as usize * cluster_size + cur_offset) / BLOCK_SIZE;
+            write_direct_at: assertion failed, line 2556: assert(physical_bid * 4096 == k.pos(s2, b * 4096));
+            write_direct_at: precondition not satisfied, line 2580: cur_cluster.lemma_repr_at(&**k, fat, bits, s2.skip(b * 4096 / cs), 1);
+rejected  m01 read: no alignment check of the buffer: 147 verified, 1 errors
+            read_direct_at: postcondition not satisfied, line 2341: !self.is_directory && (offset % 4096 != 0 || old(writer).spec_avail() % 4096 != 0) ==> r == Err::<usize, Error
+            read_direct_at: postcondition not satisfied, line 2341: !self.is_directory && (offset % 4096 != 0 || old(writer).spec_avail() % 4096 != 0) ==> r == Err::<usize, Error
+            read_direct_at: postcondition not satisfied, line 2341: !self.is_directory && (offset % 4096 != 0 || old(writer).spec_avail() % 4096 != 0) ==> r == Err::<usize, Error
+            read_direct_at: invariant not satisfied before loop, line 2393: m == data.bytes(), read_off == offset, offset % 4096 == 0, avail % 4096 == 0, 0 < self.size, self.size <= s.le
+rejected  m02 read: no directory check: 147 verified, 1 errors
+            read_direct_at: postcondition not satisfied, line 2340: self.is_directory ==> r == Err::<usize, Error>(Error::EISDIR),
+            read_direct_at: postcondition not satisfied, line 2340: self.is_directory ==> r == Err::<usize, Error>(Error::EISDIR),
+            read_direct_at: postcondition not satisfied, line 2340: self.is_directory ==> r == Err::<usize, Error>(Error::EISDIR),
+            read_direct_at: postcondition not satisfied, line 2340: self.is_directory ==> r == Err::<usize, Error>(Error::EISDIR),
+            read_direct_at: invariant not satisfied before loop, line 2398: !self.is_directory, avail == old(writer).spec_avail(), writer.mapped() == old(writer).mapped(),
+rejected  m03 read: offset > size for >=: 147 verified, 1 errors
+            read_direct_at: precondition not satisfied, line 2380: self.start_chain.lemma_repr_at(&**k, fat, bits, s, read_off as int / cs);
+            read_direct_at: invariant not satisfied before loop, line 2393: m == data.bytes(), read_off == offset, offset % 4096 == 0, avail % 4096 == 0, 0 < self.size, self.size <= s.le
+            read_direct_at: invariant not satisfied before loop, line 2393: m == data.bytes(), read_off == offset, offset % 4096 == 0, avail % 4096 == 0, 0 < self.size, self.size <= s.le
+rejected  m04 read: cur_offset not reset: 147 verified, 1 errors
+            read_direct_at: invariant not satisfied at end of loop body, line 2397: _i < end_block ==> cursor(cur_cluster, **k, fat, bits, s, _i as int, cur_offset as int),
+rejected  m05 read: next cluster only if cur_offset > cluster_size: 147 verified, 1 errors
+            read_direct_at: invariant not satisfied at end of loop body, line 2397: _i < end_block ==> cursor(cur_cluster, **k, fat, bits, s, _i as int, cur_offset as int),
+rejected  m06 read: walk(1) -> walk(0): 147 verified, 1 errors
+            read_direct_at: precondition not satisfied, line 2433: proof { lemma_next(cur_cluster, next, &**k, fat, bits, s, b * 4096 / cs); }
+rejected  m07 read: one block too few: 147 verified, 1 errors
+            read_direct_at: invariant not satisfied before loop, line 2395: end_block == ceil_div(read_off + read_len, 4096), offset / 4096 <= _i,
+            read_direct_at: invariant not satisfied before loop, line 2397: _i < end_block ==> cursor(cur_cluster, **k, fat, bits, s, _i as int, cur_offset as int),
+            read_direct_at: invariant not satisfied before loop, line 2399: writer.spec_avail() == avail - (_i * 4096 - offset),
+            read_direct_at: invariant not satisfied before loop, line 2400: writer@ == w0 + Seq::new((_i * 4096 - offset) as nat, bytes),
+rejected  m08 read: tail not zeroed: 147 verified, 1 errors
+            read_direct_at: assertion failed, line 2418: assert forall|i: int| 0 <= i < 4096 implies #[trigger] bio_segment@[i] == bytes(n1 + i) by {
+SURVIVES  m09 read: no flush of the page cache: 148 verified, 0 errors
+rejected  m10 read: end from size_allocated: 147 verified, 1 errors
+            read_direct_at: invariant not satisfied before loop, line 2394: read_len == (if self.size - offset < avail { self.size - offset } else { avail as int }),
+rejected  m11 write: size not updated: 147 verified, 1 errors
+            write_direct_at: postcondition not satisfied, line 2459: exists|s2: Seq<u32>| {
+rejected  m12 write: size = end_offset: 147 verified, 1 errors
+            write_direct_at: postcondition not satisfied, line 2459: exists|s2: Seq<u32>| {
+rejected  m13 write: always resize: 147 verified, 1 errors
+            write_direct_at: postcondition not satisfied, line 2459: exists|s2: Seq<u32>| {
+            write_direct_at: postcondition not satisfied, line 2472: others_kept(old(own).fat(), final(own).fat(), old(own).bits@, s), grown(old(own).bits@, final(own).bits@),
+            write_direct_at: postcondition not satisfied, line 2472: others_kept(old(own).fat(), final(own).fat(), old(own).bits@, s), grown(old(own).bits@, final(own).bits@),
+            write_direct_at: postcondition not satisfied, line 2472: others_kept(old(own).fat(), final(own).fat(), old(own).bits@, s), grown(old(own).bits@, final(own).bits@),
+            write_direct_at: postcondition not satisfied, line 2472: others_kept(old(own).fat(), final(own).fat(), old(own).bits@, s), grown(old(own).bits@, final(own).bits@),
+            write_direct_at: postcondition not satisfied, line 2472: others_kept(old(own).fat(), final(own).fat(), old(own).bits@, s), grown(old(own).bits@, final(own).bits@),
+            write_direct_at: postcondition not satisfied, line 2472: others_kept(old(own).fat(), final(own).fat(), old(own).bits@, s), grown(old(own).bits@, final(own).bits@),
+            write_direct_at: postcondition not satisfied, line 2472: others_kept(old(own).fat(), final(own).fat(), old(own).bits@, s), grown(old(own).bits@, final(own).bits@),
+            write_direct_at: postcondition not satisfied, line 2472: others_kept(old(own).fat(), final(own).fat(), old(own).bits@, s), grown(old(own).bits@, final(own).bits@),
+            write_direct_at: postcondition not satisfied, line 2475: r is Err ==> match r->Err_0 {
+            write_direct_at: precondition not satisfied, line 2516: lemma_ceil_mono(file_allocated_size as int, end_offset as int, k.super_block.cluster_size as int);
+            write_direct_at: invariant not satisfied before loop, line 2553: others_kept(f0, fat, b0, s), grown(b0, bits),
+            write_direct_at: invariant not satisfied before loop, line 2553: others_kept(f0, fat, b0, s), grown(b0, bits),
+rejected  m14 write: resize only beyond size + 1 block: 147 verified, 1 errors
+            write_direct_at: precondition not satisfied, line 2533: self.start_chain.lemma_repr_at(&**k, fat, bits, s2, offset as int / cs);
+            write_direct_at: invariant not satisfied before loop, line 2550: grown_file(b0, s, s2), file_size <= s.len() * cs, file_size <= s2.len() * cs, end_offset <= s2.len() * cs,
+            write_direct_at: assertion failed, line 2606: assert(self.inv(**k, *own, s2));
+SURVIVES  m15 write: no invalidate_range: 148 verified, 0 errors
+SURVIVES  m16 write: no evict_range: 148 verified, 0 errors
+rejected  m17 write: walk to file_size: 147 verified, 1 errors
+            write_direct_at: precondition not satisfied, line 2546: proof { lemma_walked(self.start_chain, cur_cluster, &**k, fat, bits, s2, offset as int / cs); }
+            write_direct_at: invariant not satisfied before loop, line 2556: _i < end_offset / BLOCK_SIZE ==> cursor(cur_cluster, **k, fat, bits, s2, _i as int, cur_offset as int),
+            write_direct_at: postcondition not satisfied, line 2475: r is Err ==> match r->Err_0 {
+rejected  m18 write: cur_offset dropped from the block number: 147 verified, 1 errors
+            write_direct_at: assertion failed, line 2571: assert(physical_bid * 4096 == k.pos(s2, b * 4096));
+rejected  m19 write: gap zeroed one block short: 147 verified, 1 errors
+            write_direct_at: precondition not satisfied, line 2536: let z = self.zero_range(file_size, offset - BLOCK_SIZE, dev, Tracked(k), Tracked(&*own), Tracked(data), Ghost(
+            write_direct_at: invariant not satisfied before loop, line 2559: forall|p: int| 0 <= p < s2.len() * cs ==> #[trigger] data.bytes()[k.pos(s2, p)]
+rejected  m20 write: error of write_block ignored: 147 verified, 1 errors
+            write_direct_at: assertion failed, line 2583: assert(data.bytes()[physical_bid * BLOCK_SIZE + i] == bio_segment@[i]);
+rejected  m21 write: returns end_offset: 147 verified, 1 errors
+            write_direct_at: postcondition not satisfied, line 2456: r is Ok ==> r->Ok_0 == old(reader)@.len() && final(reader)@.len() == 0,
+rejected  m22 resize: size_allocated not updated: 147 verified, 1 errors
+            resize: postcondition not satisfied, line 2179: r is Ok ==> {
+            resize: assertion failed, line 2241: assert(self.inv(**k, *own, s2));
+rejected  m23 resize: align_down for align_up: 147 verified, 1 errors
+            resize: postcondition not satisfied, line 2191: new_size >= old(self).size_allocated ==> {
+            resize: assertion failed, line 2241: assert(self.inv(**k, *own, s2));
+            resize: function body check: resource limit (rlimit) exceeded; consider rerunning with `--profile` for more details, line 2174: fn resize(&mut self, new_size: usize, Tracked(k): Tracked<&Arc<ExfatFs>>, Tracked(own): Tracked<&mut FatOwn>, 
+rejected  m24 write: size updated before the loop: 147 verified, 1 errors
+            write_direct_at: postcondition not satisfied, line 2459: exists|s2: Seq<u32>| {
+            write_direct_at: invariant not satisfied before loop, line 2553: self.size == file_size, self.page_cache == old(self).page_cache, !old(self).is_directory,

@@ -1,0 +1,78 @@
+--- /root/routes/night/q/tree/kernel/core/src/fs/fs_impls/exfat/inode.rs	2026-12-27 09:55:03.945505953 +0800
++++ kernel/core/src/fs/fs_impls/exfat/inode.rs	2026-12-27 15:39:44.113238269 +0800
+@@ -685,17 +685,17 @@
+             return Err(errno!(EINVAL, "not block-aligned"));
+         }
+ 
+-        let sector_size = inner.fs().sector_size();
+-
+         let (read_off, read_len) = {
+             let file_size = inner.size;
+-            let start = file_size.min(offset).align_down(sector_size);
+-            let end = file_size
+-                .min(offset + writer.avail())
+-                .align_down(sector_size);
++            let start = file_size.min(offset);
++            let end = file_size.min(offset + writer.avail());
+             (start, end - start)
+         };
+ 
++        if read_len == 0 {
++            return Ok(0);
++        }
++
+         inner
+             .page_cache
+             .flush_range(read_off..read_off + read_len)?;
+@@ -706,20 +706,23 @@
+         let cluster_size = inner.fs().cluster_size();
+         let mut cur_cluster = start_pos.0.clone();
+         let mut cur_offset = start_pos.1;
+-        for _ in Bid::from_offset(read_off)..Bid::from_offset(read_off + read_len) {
++        let mut remaining = read_len;
++        for _ in Bid::from_offset(read_off)..Bid::from_offset((read_off + read_len).align_up(BLOCK_SIZE)) {
++            if cur_offset >= cluster_size {
++                cur_cluster = cur_cluster.walk(1)?;
++                cur_offset = 0;
++            }
+             let physical_bid =
+                 Bid::from_offset(cur_cluster.physical_cluster_start_offset() + cur_offset);
+             inner
+                 .fs()
+                 .block_device()
+                 .read_blocks(physical_bid, vec![bio_segment.clone()])?;
+-            bio_segment.reader().unwrap().read_fallible(writer)?;
++            let len = remaining.min(BLOCK_SIZE);
++            bio_segment.reader().unwrap().limit(len).read_fallible(writer)?;
++            remaining -= len;
+ 
+             cur_offset += BLOCK_SIZE;
+-            if cur_offset >= cluster_size {
+-                cur_cluster = cur_cluster.walk(1)?;
+-                cur_offset %= BLOCK_SIZE;
+-            }
+         }
+ 
+         inner.upgrade().update_atime()?;
+@@ -828,6 +831,10 @@
+         let mut cur_cluster = start_pos.0.clone();
+         let mut cur_offset = start_pos.1;
+         for _ in Bid::from_offset(offset)..Bid::from_offset(end_offset) {
++            if cur_offset >= cluster_size {
++                cur_cluster = cur_cluster.walk(1)?;
++                cur_offset = 0;
++            }
+             bio_segment.writer().unwrap().write_fallible(reader)?;
+             let physical_bid =
+                 Bid::from_offset(cur_cluster.physical_cluster_start_offset() + cur_offset);
+@@ -836,10 +843,6 @@
+                 .write_blocks(physical_bid, vec![bio_segment.clone()])?;
+ 
+             cur_offset += BLOCK_SIZE;
+-            if cur_offset >= cluster_size {
+-                cur_cluster = cur_cluster.walk(1)?;
+-                cur_offset %= BLOCK_SIZE;
+-            }
+         }
+ 
+         {

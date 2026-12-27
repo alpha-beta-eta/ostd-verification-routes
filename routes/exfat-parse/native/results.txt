@@ -1,0 +1,18 @@
+== debug
+time facts: 39078727 inputs, 19369787 accepted, no panic
+P1 entry=u32::MAX: PANIC attempt to add with overflow
+P2 size=u64::MAX, align_up: PANIC called `Option::unwrap()` on a `None` value
+P2 size=1<<63, vec!: PANIC capacity overflow
+P3 start_cluster=0: PANIC attempt to subtract with overflow
+P4 bits 0xF7 + 9, limit check: PANIC attempt to add with overflow
+P4 then align_up(cluster_size=1): PANIC assertion failed: a.is_power_of_two() && a >= 2
+P5 cluster_count=0xFFFFFFFE: PANIC attempt to add with overflow
+== release
+time facts: 39078727 inputs, 19369787 accepted, no panic
+P1 entry=u32::MAX: returns 0
+P2 size=u64::MAX, align_up: PANIC called `Option::unwrap()` on a `None` value
+P2 size=1<<63, vec!: PANIC capacity overflow
+P3 start_cluster=0: returns 17592186036224
+P4 bits 0xF7 + 9, limit check: returns (false, 1)
+P4 then align_up(cluster_size=1): PANIC assertion failed: a.is_power_of_two() && a >= 2
+P5 cluster_count=0xFFFFFFFE: returns 0

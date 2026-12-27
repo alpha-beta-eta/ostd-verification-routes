@@ -1,0 +1,16 @@
+15:28:59 parse.rs  exit=1
+15:29:06 parse.rs  exit=1
+15:29:13 parse.rs  exit=1
+15:29:23 parse.rs  exit=1
+15:29:46 parse.rs  exit=1
+15:30:07 parse.rs  exit=0
+15:30:07 parse.rs --no-cheating exit=1
+15:30:51 parse.rs --no-cheating exit=1
+15:30:56 parse.rs --no-cheating exit=1
+15:31:06 parse.rs --no-cheating exit=1
+15:31:26 parse.rs --no-cheating exit=1
+15:31:50 parse.rs --no-cheating exit=0
+15:31:56 _t.rs  exit=1
+15:31:57 _t.rs --compile --no-verify exit=1
+15:33:32 original.rs --no-cheating --multiple-errors 9 exit=1
+15:37:41 parse.rs --no-cheating --compile exit=0
