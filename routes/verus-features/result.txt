@@ -1,0 +1,51 @@
+Verus
+  Version: 0.2026.12.20.7c69201
+  Profile: release
+== asm.rs exit=1
+error: Verus does not currently support inline-asm expressions
+error: aborting due to 1 previous error
+== async_fn.rs exit=0
+verification results:: 1 verified, 0 errors
+== closure_generic.rs exit=0
+verification results:: 1 verified, 0 errors
+== dyn_any.rs exit=1
+error: trait core::any::Any not declared to Verus
+error: aborting due to 1 previous error
+== dyn_any_declared.rs exit=1
+error: Verus disallows dyn for trait core::any::Any because it has an unsized blanket impl (see https://github.com/rust-lang/rust/issues/57893 )
+error: aborting due to 1 previous error
+== dyn_arc.rs exit=0
+verification results:: 1 verified, 0 errors
+== dyn_basic.rs exit=0
+verification results:: 1 verified, 0 errors
+== dyn_box.rs exit=0
+verification results:: 3 verified, 0 errors
+== dyn_callback.rs exit=1
+error: Verus does not currently support dyn with more than one trait
+error: aborting due to 1 previous error
+== dyn_fn.rs exit=1
+error: Verus does not currently support dyn with more than one trait
+error: aborting due to 1 previous error
+== dyn_fnmut.rs exit=1
+error: Verus does not currently support dyn with more than one trait
+error: aborting due to 1 previous error
+== dyn_generic.rs exit=0
+verification results:: 1 verified, 0 errors
+== dyn_generic_method.rs exit=0
+verification results:: 1 verified, 0 errors
+== dyn_mut.rs exit=0
+verification results:: 1 verified, 0 errors
+== dyn_send.rs exit=0
+verification results:: 1 verified, 0 errors
+== dyn_static.rs exit=0
+verification results:: 1 verified, 0 errors
+== dyn_super.rs exit=0
+verification results:: 1 verified, 0 errors
+== dyn_superauto.rs exit=0
+verification results:: 1 verified, 0 errors
+== dyn_upcast.rs exit=0
+verification results:: 1 verified, 0 errors
+== dyn_vec.rs exit=0
+verification results:: 1 verified, 0 errors
+== impl_trait.rs exit=0
+verification results:: 2 verified, 0 errors

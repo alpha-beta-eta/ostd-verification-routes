@@ -1,0 +1,5 @@
+verification results:: 9 verified, 0 errors
+flag_not_taken: verification results:: 8 verified, 1 errors
+no_flag_check: verification results:: 8 verified, 1 errors
+fifo_starves: verification results:: 8 verified, 1 errors
+weak_contract: verification results:: 7 verified, 2 errors
