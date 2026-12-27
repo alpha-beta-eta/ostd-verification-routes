@@ -1,0 +1,64 @@
+Spawn the first kernel thread
+[kernel] unpacking initramfs.cpio to rootfs ...
+[kernel] initramfs is ready
+
+                                  ......
+                                .-++++=:
+                               .=+++++=:
+                              :+++++++=:
+                            .-++++++++=.
+                           .=**++==+++=.
+                          :****+-.=+++=.
+                        .=****+: .++++=.
+                       .+****=.  .++++-
+                     .-*****=.   :++++-
+    .::-=============+*****+-----=++++=-:::::::.
+        ..:-*#########*********+++++++=======:.
+              .:+*#####****+++++++++++=====-..
+                 ..-+#******=..  -++++.
+                -+=...:*******=..=++++.
+              .+*+++=. ..=*****+-=++++.
+            .:***+=..     .-+**++++++=.
+           .-***+:          .-+++++++=
+          .*#*=.              .=+++++=
+        .-*#+..                .:=+++-
+       .=#=.                     .=++-
+      :*=.                         ...
+    .:-. Presented by the Asterinas developers
+    .. Released under Mozilla Public License v2.0
+
+[kernel] running /init as the init process
+T start tls uid-drop
+T clone returned 3
+[     0.020] ERROR : Uncaught panic:
+	Cannot handle kernel CPU exception: GeneralProtectionFault(
+    None,
+); trapframe: TrapFrame {
+    general: GeneralRegs {
+        rax: 0x8000000000000000,
+        rbx: 0x7fffffffffffffff,
+        rcx: 0x80000000,
+        rdx: 0x0,
+        rsi: 0xe7,
+        rdi: 0xffff800020a16050,
+        rbp: 0x200,
+        r8: 0xffff80002010cb90,
+        r9: 0xffffdfffef9c26d8,
+        r10: 0x1,
+        r11: 0x0,
+        r12: 0xffffdfffef93eec0,
+        r13: 0xffff800020862000,
+        r14: 0xffff800020a16050,
+        r15: 0xffffdfffef93edb8,
+    },
+    trap_num: 0xd,
+    error_code: 0x0,
+    rip: 0xffffffff8833ea2b,
+    cs: 0x8,
+    rflags: 0x10003,
+    rsp: 0xffffdfffef93ecc0,
+    ss: 0x10,
+}
+	at /root/routes/night/q/tree/ostd/src/arch/x86/trap/mod.rs:182
+	on CPU 0 by thread Some(Thread { task: (Weak), data: Any { .. }, is_exited: false, cpu_affinity: AtomicIdSet { bits: [1], phantom: PhantomData<ostd::cpu::id::CpuId> }, sched_attr: SchedAttr { policy: SchedPolicyState { kind: AtomicSchedPolicyKind(2), policy: UnsafeCell { .. } }, last_cpu: AtomicCpuId(0), real_time: RealTimeAttr { prio: 99, time_slice: 37429080 }, fair: FairAttr { weight: 1024, pending_weight: UnsafeCell { .. }, vruntime: 565337876 } } })
+[R qemu-exit 65

@@ -114,6 +114,67 @@ pub open spec fn csrw(s: Hart, c: int, v: u64) -> Hart {
     Hart { csr: s.csr.insert(c, v), ..s }
 }
 
+/// Bits of sstatus that S-mode can write: SIE, SPIE, SPP, FS, SUM, MXR. UXL is WARL
+/// (see `uxl_legal`). The rest are read-only (XS, and VS without the V extension),
+/// WPRI, or the summary bit SD.
+pub spec const SSTATUS_W: u64 = 0xc6122;
+pub spec const UXL: u64 = 0x3_0000_0000;  // 0b11 << 32
+
+/// Whether the hart supports user XLEN code `u` (1 = 32, 2 = 64). Implementation-defined:
+/// most hardware has only 2; QEMU also accepts 1.
+pub uninterp spec fn uxl_legal(u: u64) -> bool;
+
+pub open spec fn sstatus_wmask(v: u64) -> u64 {
+    if uxl_legal((v >> 32) & 3) { SSTATUS_W | UXL } else { SSTATUS_W }
+}
+pub spec const VS: u64 = 0x600;  // 0b11 << 9
+pub spec const XS: u64 = 0x1_8000;  // 0b11 << 15
+
+/// SD is set exactly when FS, VS or XS is Dirty (0b11).
+#[verifier::opaque]
+pub open spec fn with_sd(v: u64) -> u64 {
+    if v & FS == FS || v & VS == VS || v & XS == XS { v | SD } else { v & !SD }
+}
+
+/// `csrw sstatus, v` when sstatus was `old`: only the writable bits take `v`.
+#[verifier::opaque]
+pub open spec fn sstatus_wr(old: u64, v: u64) -> u64 {
+    let w = sstatus_wmask(v);
+    with_sd((v & w) | (old & !w & !SD))
+}
+
+/// The writable bits take the written value. If the other bits already agree and
+/// SD in `v` is consistent, the whole register becomes `v`.
+pub proof fn sstatus_wr_ok(old: u64, v: u64)
+    ensures
+        sstatus_wr(old, v) & SSTATUS_W == v & SSTATUS_W,
+        old & !SSTATUS_W & !SD == v & !SSTATUS_W & !SD && with_sd(v) == v ==> sstatus_wr(old, v) == v,
+{
+    reveal(sstatus_wr);
+    reveal(with_sd);
+    let w = sstatus_wmask(v);
+    let x = (v & w) | (old & !w & !SD);
+    assert(0xc6122u64 | 0x3_0000_0000u64 == 0x3_000c_6122u64) by (bit_vector);
+    assert(w == 0xc6122u64 || w == 0x3_000c_6122u64);
+    assert(x & 0xc6122u64 == v & 0xc6122u64) by (bit_vector)
+        requires
+            w == 0xc6122u64 || w == 0x3_000c_6122u64,
+            x == (v & w) | (old & !w & !0x8000_0000_0000_0000u64);
+    assert((x | 0x8000_0000_0000_0000u64) & 0xc6122u64 == x & 0xc6122u64) by (bit_vector);
+    assert((x & !0x8000_0000_0000_0000u64) & 0xc6122u64 == x & 0xc6122u64) by (bit_vector);
+    if old & !SSTATUS_W & !SD == v & !SSTATUS_W & !SD && with_sd(v) == v {
+        assert(x == v & !0x8000_0000_0000_0000u64) by (bit_vector)
+            requires
+                w == 0xc6122u64 || w == 0x3_000c_6122u64,
+                x == (v & w) | (old & !w & !0x8000_0000_0000_0000u64),
+                old & !0xc6122u64 & !0x8000_0000_0000_0000u64 == v & !0xc6122u64 & !0x8000_0000_0000_0000u64;
+        assert(x & 0x6000 == v & 0x6000 && x & 0x600 == v & 0x600 && x & 0x1_8000 == v & 0x1_8000) by (bit_vector)
+            requires x == v & !0x8000_0000_0000_0000u64;
+        assert(v | 0x8000_0000_0000_0000u64 == v ==> (v & !0x8000_0000_0000_0000u64) | 0x8000_0000_0000_0000u64 == v) by (bit_vector);
+        assert(v & !0x8000_0000_0000_0000u64 == v ==> (v & !0x8000_0000_0000_0000u64) & !0x8000_0000_0000_0000u64 == v) by (bit_vector);
+    }
+}
+
 /// `csrrw rd, c, rs`: `v` is the value of `rs` read before `rd` is written.
 pub open spec fn csrrw(s: Hart, rd: int, c: int, v: u64) -> Hart {
     setx(csrw(s, c, v), rd, s.csr[c])
@@ -1871,7 +1932,8 @@ pub proof fn context_switch_sat() -> (s: Hart)
 // 前提 (run_user): 上下文 (34 个字) 和栈顶下方 112 字节归调用者, 互不重叠, 地址都是 8 的倍数; 上下文地址不为 0; 调用时中断已关; 用户上下文的 sstatus 满足 SPP = 0, SIE = 0; 有 H 扩展时 hstatus.SPV = 0; 分页已打开; 陷入入口已装好 (stvec 指向 trap_entry, sscratch = 0).
 // 前提 (内核态陷入): 陷入入口已装好, 中断是关的 (硬件在陷入时关掉), 栈下方至少有 272 字节可写, sp 是 8 的倍数.
 // 保证 (用户态往返): run_user 返回时 sp, gp, ra, s0..s11 与调用前相同; 上下文里是陷入时的全部用户寄存器, sstatus 和 sepc; sscratch = 0; FS 和 SUM 已清除; 中断是关的; hstatus.SPV 仍为 0; stvec 和 satp 不变; scause, stval, sepc 是这次陷入的; 浮点寄存器仍是用户的.
-// 保证 (内核态往返): 只要 trap_handler 不改 TrapFrame, 且返回时中断是关的, 执行 sret 之前所有寄存器, sstatus, sepc 与刚陷入时相同. 随后 sret 按 sstatus 恢复特权级和中断开关.
+// 保证 (内核态往返): 只要 trap_handler 不改 TrapFrame, 且返回时中断是关的, 执行 sret 之前所有寄存器和 sepc 与刚陷入时相同, sstatus 的可写位 (SIE, SPIE, SPP, FS, SUM, MXR) 也相同. 随后 sret 按 sstatus 恢复特权级和中断开关.
+// 注意: csrw sstatus 只写可写位, UXL 是 WARL, 其余只读位和 SD 不受写入值影响 (sstatus_wr). 所以整个 sstatus 恢复原值还要求处理程序没有改动只读位, 并且保存的值里 SD 与 FS, VS, XS 一致.
 // 注意: 用户态期间的假设写在 user_ran 里: 用户代码不能改动内核内存和特权 CSR, 只能经陷入离开. 它是关于硬件隔离和页表的公理, 没有证明.
 // 注意: SPP = 0, SIE = 0 这个前提源码没有写成 Safety 注释. SPP 不为 0 时 sret 会以内核权限跳到用户给的地址.
 // 注意: 调用时中断必须已关, 因为写 sscratch 之后, 恢复 sstatus 之前, 当前的 SIE 仍起作用, 这时来的中断会被当作来自用户态. 源码用 DisabledLocalIrqGuard 参数表达它.
@@ -1897,7 +1959,7 @@ pub spec const KSAVE: int = 112;
 /// `_trap_return`: sp points at a frame; everything is loaded from it.
 pub open spec fn trap_return(s: Hart) -> Hart {
     let f = s.x[SP] as int;
-    let s1 = csrw(csrw(s, SSTATUS, rd64(s.mem, f + 256)), SEPC, rd64(s.mem, f + 264) & !1);  // sepc[0] is always 0
+    let s1 = csrw(csrw(s, SSTATUS, sstatus_wr(s.csr[SSTATUS], rd64(s.mem, f + 256))), SEPC, rd64(s.mem, f + 264) & !1);  // only writable bits; sepc[0] is always 0
     let x = s1.x.insert(T0, rd64(s.mem, f + 256)).insert(T1, rd64(s.mem, f + 264));
     let x = load_regs(x, s.mem, f, frame_slots());  // LOAD_SP x1, x3 ... x31
     Hart { x: x.insert(SP, rd64(s.mem, f + 16)), ..s1 }  // LOAD_SP x2, 2; sret follows
@@ -2043,6 +2105,7 @@ pub proof fn run_user_ok(s: Hart, s2: Hart)
         }),
 {
     let (ctx, sp) = (s.x[A0] as int, s.x[SP] - KSAVE);
+    sstatus_wr_ok(s.csr[SSTATUS], rd64(s.mem, ctx + 256));
     let l = kstack_slots();
     let m1 = save_regs(s.mem, sp, s.x, l);
     let m = wr64(m1, ctx, sp as u64);
@@ -2082,6 +2145,12 @@ pub proof fn run_user_ok(s: Hart, s2: Hart)
             assert(rd64(m, ctx + r * 8) == rd64(s.mem, ctx + r * 8));
         }
     }
+    let v = rd64(s.mem, ctx + 256);
+    let w = sstatus_wr(s.csr[SSTATUS], v);
+    assert(rd64(m, ctx + 256) == v);
+    assert(s2.csr[SSTATUS] == w);
+    assert(w & 0xc6122u64 == v & 0xc6122u64 && v & 0x100 == 0 && v & 0x2 == 0 ==> w & 0x100 == 0 && w & 0x2 == 0)
+        by (bit_vector);
 }
 
 /// The frame holds the interrupted registers, sstatus and sepc.
@@ -2254,9 +2323,14 @@ pub proof fn kernel_trap_roundtrip(t: Hart, back: u64, h: Hart, r: Hart)
         h.x[RA] == back,
         holds_frame(h.mem, h.x[A0] as int, t.x, t.csr[SSTATUS], t.csr[SEPC]),
         forall|i: int| 1 <= i < 32 ==> #[trigger] trap_return(r).x[i] == t.x[i],
-        trap_return(r).csr[SSTATUS] == t.csr[SSTATUS],
+        // csrw sstatus writes only the writable bits; the rest come back only if the
+        // handler left them as they were and SD in the saved value was consistent
+        trap_return(r).csr[SSTATUS] & SSTATUS_W == t.csr[SSTATUS] & SSTATUS_W,
+        r.csr[SSTATUS] & !SSTATUS_W & !SD == t.csr[SSTATUS] & !SSTATUS_W & !SD && with_sd(t.csr[SSTATUS])
+            == t.csr[SSTATUS] ==> trap_return(r).csr[SSTATUS] == t.csr[SSTATUS],
         trap_return(r).csr[SEPC] == t.csr[SEPC],
 {
+    sstatus_wr_ok(r.csr[SSTATUS], t.csr[SSTATUS]);
     let ep = t.csr[SEPC];
     assert(ep & 1 == 0 ==> ep & !1u64 == ep) by (bit_vector);
     let f = t.x[SP] - FRAME_SIZE;

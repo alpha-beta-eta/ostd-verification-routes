@@ -285,6 +285,8 @@ while cur_unit_index < total_cluster_num {          // 上界是簇数
     位置的内核上重现；未改动的内核上，它被那个老问题掩盖。
 - **不包括的**：并发、`mmap`、目录项写回、断电、设备的易失缓存、内存耗尽、截断。结论只对修复后
   的代码成立，抽取件与内核一致靠人工比对。
+- **一条要注意的可信假设**：位图写回（`write_to_disk`）没有验证，证明默认它不碰任何文件的数据。位图实际
+  存放在数据区，所以“其他文件不变”依赖这条假设。
 
 详见[应用层定理](../routes/exfat-app/REPORT.md)和
 [带缓存的读写](../routes/exfat-app/buffered/REPORT.md)。各种说法的定义见 [claims.md](claims.md)。

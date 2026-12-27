@@ -12,9 +12,10 @@ def verus():
     n = skipped = 0
     for m in mods:
         M = Module(m, 'common'); body = []
+        opaque = set(re.findall(r'#\[verifier::opaque\]\s*pub open spec fn (\w+)', (HERE.parent / f'{m}.rs').read_text(encoding='utf8')))   # `by (compute)` cannot unfold these
         for f, (k, t) in M.src.items():
             h = re.match(r'pub open spec fn (\w+)\(([^)]*)\) -> (\w+)\s*(decreases[^{]*)?\{', t)
-            if k != 'fn' or not h or not h[2]: continue
+            if k != 'fn' or not h or not h[2] or f in opaque: continue
             if any(':' not in p for p in h[2].rstrip(', \n').split(',')): continue
             ps = [p.split(':')[1].strip() for p in h[2].rstrip(', \n').split(',')]
             if h[3] not in SC or any(p not in SC for p in ps) or h[4]: continue

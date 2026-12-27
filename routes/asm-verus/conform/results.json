@@ -11,7 +11,7 @@
    "arm_sys.rs": "3d4e7c8edcc94eb361511709155cb6f4a16f0cd0ddccdb5ed4c80fc47b7ca0e8",
    "common.rs": "d00df09005ce1bbe0a2a79781739ef43d29760bebfed9ccf2892be154e0c10db",
    "loongarch.rs": "2ac95b93babc1c0bff173a1c8ee2674d09d74a4a5a577d6fed6666c2e194e7c9",
-   "riscv.rs": "6b0feae515ff9e32d1d04ea2d7a8db88273e9ccb29a9b786d03c128ed1980201",
+   "riscv.rs": "1ad12535ec24e06d743dc067120b3873089d3ec2088085716a5e5229067723d4",
    "x86.rs": "2cb4e2d373fe8df5be0e8fb931171fedc97b6138f0bdd53e88f37d27df5d61c7",
    "x86_state.rs": "1fb3d95f335eaeab92608018c223f9665dddbe9ffe7c1d33c02b6fd23da91765",
    "x86_sys.rs": "a6f98bc9c8438fed2e068dafcfea5662c2d7c5166aa08dd6c6dd266b1cecb577"
@@ -2422,7 +2422,7 @@
          "kind": "extra",
          "source": null,
          "comment": [
-          "riscv.rs:1339",
+          "riscv.rs:1400",
           "bne t0, a1, done"
          ]
         },
@@ -2431,7 +2431,7 @@
          "kind": "extra",
          "source": null,
          "comment": [
-          "riscv.rs:1339",
+          "riscv.rs:1400",
           "csrc"
          ]
         }
@@ -2446,7 +2446,7 @@
          "kind": "extra",
          "source": null,
          "comment": [
-          "riscv.rs:1339",
+          "riscv.rs:1400",
           "sc.w t1, a2, (a0) succeeds"
          ]
         }
@@ -4210,7 +4210,7 @@
          "kind": "extra",
          "source": null,
          "comment": [
-          "riscv.rs:1534",
+          "riscv.rs:1595",
           "lw t0, 32*w(a0)"
          ]
         }
@@ -4352,7 +4352,7 @@
       "same": 18,
       "elided": 35
      },
-     "remarks": 7,
+     "remarks": 8,
      "unjudged": [],
      "judged": [
       {
@@ -4364,7 +4364,7 @@
          "kind": "extra",
          "source": null,
          "comment": [
-          "riscv.rs:1988",
+          "riscv.rs:2050",
           "bnez sp"
          ]
         },
@@ -4379,7 +4379,7 @@
          "kind": "extra",
          "source": null,
          "comment": [
-          "riscv.rs:1903",
+          "riscv.rs:1965",
           "sret follows"
          ]
         }
@@ -4394,7 +4394,7 @@
          "kind": "extra",
          "source": null,
          "comment": [
-          "riscv.rs:1969",
+          "riscv.rs:2031",
           "STORE_SP x1, x3"
          ]
         },
@@ -4403,7 +4403,7 @@
          "kind": "extra",
          "source": null,
          "comment": [
-          "riscv.rs:1969",
+          "riscv.rs:2031",
           "STORE_SP x1, x3"
          ]
         },
@@ -4412,7 +4412,7 @@
          "kind": "extra",
          "source": null,
          "comment": [
-          "riscv.rs:1969",
+          "riscv.rs:2031",
           "STORE_SP x1, x3"
          ]
         },
@@ -4421,7 +4421,7 @@
          "kind": "extra",
          "source": null,
          "comment": [
-          "riscv.rs:1902",
+          "riscv.rs:1964",
           "LOAD_SP x1, x3"
          ]
         }
@@ -4862,7 +4862,7 @@
          "kind": "extra",
          "source": null,
          "comment": [
-          "riscv.rs:1913",
+          "riscv.rs:1975",
           "csrw sscratch, sp"
          ]
         }
@@ -4903,7 +4903,7 @@
          "kind": "extra",
          "source": null,
          "comment": [
-          "riscv.rs:2365",
+          "riscv.rs:2439",
           "srli 12 - 10"
          ]
         },
@@ -4912,7 +4912,7 @@
          "kind": "extra",
          "source": null,
          "comment": [
-          "riscv.rs:2365",
+          "riscv.rs:2439",
           "ori flags"
          ]
         },
@@ -4921,7 +4921,7 @@
          "kind": "extra",
          "source": null,
          "comment": [
-          "riscv.rs:2365",
+          "riscv.rs:2439",
           "srli 12 - 10"
          ]
         },
@@ -4930,7 +4930,7 @@
          "kind": "extra",
          "source": null,
          "comment": [
-          "riscv.rs:2365",
+          "riscv.rs:2439",
           "ori flags"
          ]
         },
@@ -4939,7 +4939,7 @@
          "kind": "extra",
          "source": null,
          "comment": [
-          "riscv.rs:2365",
+          "riscv.rs:2439",
           "srli 12 - 10"
          ]
         },
@@ -4948,7 +4948,7 @@
          "kind": "extra",
          "source": null,
          "comment": [
-          "riscv.rs:2365",
+          "riscv.rs:2439",
           "ori flags"
          ]
         },
@@ -4957,7 +4957,7 @@
          "kind": "extra",
          "source": null,
          "comment": [
-          "riscv.rs:2365",
+          "riscv.rs:2439",
           "srli 12 - 10"
          ]
         },
@@ -4966,7 +4966,7 @@
          "kind": "extra",
          "source": null,
          "comment": [
-          "riscv.rs:2365",
+          "riscv.rs:2439",
           "ori flags"
          ]
         },
@@ -4975,7 +4975,7 @@
          "kind": "extra",
          "source": null,
          "comment": [
-          "riscv.rs:2365",
+          "riscv.rs:2439",
           "srli 12 - 10"
          ]
         },
@@ -4984,7 +4984,7 @@
          "kind": "extra",
          "source": null,
          "comment": [
-          "riscv.rs:2365",
+          "riscv.rs:2439",
           "ori flags"
          ]
         },
@@ -4993,7 +4993,7 @@
          "kind": "extra",
          "source": null,
          "comment": [
-          "riscv.rs:2365",
+          "riscv.rs:2439",
           "srli 12 - 10"
          ]
         },
@@ -5002,7 +5002,7 @@
          "kind": "extra",
          "source": null,
          "comment": [
-          "riscv.rs:2365",
+          "riscv.rs:2439",
           "ori flags"
          ]
         },
@@ -5011,7 +5011,7 @@
          "kind": "extra",
          "source": null,
          "comment": [
-          "riscv.rs:2365",
+          "riscv.rs:2439",
           "srli 12 - 10"
          ]
         },
@@ -5020,7 +5020,7 @@
          "kind": "extra",
          "source": null,
          "comment": [
-          "riscv.rs:2365",
+          "riscv.rs:2439",
           "ori flags"
          ]
         },
@@ -5029,7 +5029,7 @@
          "kind": "extra",
          "source": null,
          "comment": [
-          "riscv.rs:2365",
+          "riscv.rs:2439",
           "srli 12 - 10"
          ]
         },
@@ -5038,7 +5038,7 @@
          "kind": "extra",
          "source": null,
          "comment": [
-          "riscv.rs:2365",
+          "riscv.rs:2439",
           "ori flags"
          ]
         }
@@ -5053,7 +5053,7 @@
          "kind": "extra",
          "source": null,
          "comment": [
-          "riscv.rs:2476",
+          "riscv.rs:2550",
           "beq t0, t1` finds"
          ]
         }
@@ -5569,7 +5569,7 @@
          "kind": "extra",
          "source": null,
          "comment": [
-          "riscv.rs:2718",
+          "riscv.rs:2792",
           "beq t3, t1` finds"
          ]
         },
@@ -5578,7 +5578,7 @@
          "kind": "extra",
          "source": null,
          "comment": [
-          "riscv.rs:2723",
+          "riscv.rs:2797",
           "sc.d"
          ]
         }
@@ -9736,8 +9736,8 @@
   },
   "rv64": {
    "totals": {
-    "same": 130,
-    "known": 8
+    "same": 132,
+    "known": 6
    },
    "failed": 0,
    "error": null,
@@ -10055,19 +10055,20 @@
      "case": "csrw sstatus, any value",
      "helpers": [
       "csrw",
-      "gx"
+      "gx",
+      "sstatus_wmask",
+      "sstatus_wr",
+      "uxl_legal",
+      "with_sd"
      ],
-     "expr": "s2 == csrw(s, SSTATUS, gx(s, 7))",
+     "expr": "s2 == csrw(s, SSTATUS, sstatus_wr(s.csr[SSTATUS], gx(s, 7)))",
      "code": "csrw sstatus, x7",
      "runs": 40,
-     "ok": 2,
+     "ok": 40,
      "clipped": 0,
-     "status": "known",
-     "diff": "sstatus 只有部分位可写 (WPRI/WARL), csrw 写入全部 64 位",
-     "sample": [
-      "[('.csr[0x100]', 0x200084122, 0xaf3b80fa0b68d1fb)]",
-      "[('.csr[0x100]', 0x8000000100086100, 0x77dbd739105b67d5)]"
-     ]
+     "status": "same",
+     "diff": null,
+     "sample": []
     },
     {
      "arch": "rv64",
@@ -10843,21 +10844,22 @@
       "run_user_asm",
       "save_regs",
       "settled",
+      "sstatus_wmask",
+      "sstatus_wr",
       "trap_return",
+      "uxl_legal",
+      "with_sd",
       "wr",
       "wr64"
      ],
      "expr": "run_user_asm(s, s2)",
      "code": "j run_user_",
      "runs": 40,
-     "ok": 35,
+     "ok": 40,
      "clipped": 0,
-     "status": "known",
-     "diff": "写入 sstatus 时 UXL 和 SD 等只读位不变, 规约说 sstatus 等于内存中的值",
-     "sample": [
-      "[('.csr[0x100]', 0x8000000200086000, 0x200086000)]",
-      "[('.csr[0x100]', 0x8000000200046000, 0x200046000)]"
-     ]
+     "status": "same",
+     "diff": null,
+     "sample": []
     },
     {
      "arch": "rv64",
@@ -10873,11 +10875,15 @@
       "run_user_asm",
       "save_regs",
       "settled",
+      "sstatus_wmask",
+      "sstatus_wr",
       "trap_return",
+      "uxl_legal",
+      "with_sd",
       "wr",
       "wr64"
      ],
-     "expr": "run_user_asm(s, Hart { csr: s2.csr.insert(SSTATUS, want), ..s2 }) && s2.csr[SSTATUS] & 0xc6122 == want & 0xc6122",
+     "expr": "run_user_asm(s, s2) && s2.csr[SSTATUS] & 0xc6122 == want & 0xc6122",
      "code": "j run_user_",
      "runs": 40,
      "ok": 40,
@@ -10900,11 +10906,15 @@
       "run_user_asm",
       "save_regs",
       "settled",
+      "sstatus_wmask",
+      "sstatus_wr",
       "trap_return",
+      "uxl_legal",
+      "with_sd",
       "wr",
       "wr64"
      ],
-     "expr": "run_user_asm(s, Hart { csr: s2.csr.insert(SSTATUS, want), ..s2 }) && mpp == 0 && s2.csr[SSTATUS] & 0x122 == 0x20 | ((want >> 5) & 1) << 1",
+     "expr": "run_user_asm(s, Hart { csr: s2.csr.insert(SSTATUS, sstatus_wr(s.csr[SSTATUS], want)), ..s2 }) && mpp == 0 && s2.csr[SSTATUS] & 0x122 == 0x20 | ((want >> 5) & 1) << 1",
      "code": "j run_user",
      "runs": 40,
      "ok": 40,
@@ -13808,7 +13818,7 @@
    },
    "failed": 0,
    "error": null,
-   "seconds": 16.7,
+   "seconds": 16.5,
    "rows": [
     {
      "arch": "la64",
@@ -15138,7 +15148,7 @@
    },
    "failed": 0,
    "error": null,
-   "seconds": 43.3,
+   "seconds": 43.5,
    "rows": [
     {
      "arch": "x64-kvm",
@@ -17316,7 +17326,7 @@
    },
    "failed": 0,
    "error": null,
-   "seconds": 11.2,
+   "seconds": 11.1,
    "rows": [
     {
      "arch": "x64-tcg",
@@ -19506,7 +19516,7 @@
    },
    "failed": 0,
    "error": null,
-   "seconds": 195.6,
+   "seconds": 191.3,
    "rows": [
     {
      "kind": "verus",
@@ -19529,13 +19539,13 @@
     {
      "kind": "verus",
      "module": "arm",
-     "calls": 50,
+     "calls": 48,
      "status": "same"
     },
     {
      "kind": "verus",
      "module": "arm_sys",
-     "calls": 25,
+     "calls": 24,
      "status": "same"
     },
     {

@@ -66,6 +66,19 @@ verusLens 没有公开资料，没有评估。
 
 各实验的版本和复现方法写在对应文档的末尾。
 
+实验用到五个不同的 Verus 构建，比较不同实验的时间和项数时要注意：
+
+| Verus | 用在哪里 |
+| --- | --- |
+| `0.2026.12.20.7c69201`（发布版） | 绝大多数实验：内核样本、exFAT、slab 分配器（之外）、Verus 特性、逐处汇编规约、unsafe-Verus 试用 |
+| `0.2026.12.26.3b87d58`（vostd 自带） | 汇编规约接进 vostd（[`asm-vostd/`](routes/asm-vostd/README.md)） |
+| `7398a6c`（vostd 的 fork，主线日期 12.24） | Anneal 报告中的补证明、任务切换的规约 |
+| 未记录 | slab 分配器在 vostd 之内的证明（基线 vostd `d31b644c7`，报告没有写 Verus 版本），所以“之内 32 分钟、之外 16 分钟”可能不是在同一个验证器上比的 |
+| `0.2026.12.20.966418d` 和 KVerus `6f3257f` | 只是 unsafe-Verus 技能调试时用的版本，我们没有用它们跑实验 |
+
+逐处汇编规约和 vostd 试接的验证输出见 [`results/asm-verus-verify.log`](results/asm-verus-verify.log) 和
+[`results/asm-vostd-verify.log`](results/asm-vostd-verify.log)。
+
 ## 许可证
 
 `asm/` 中的代码主要是为本调研编写的，其中 `shared_ref.rs` 改编自附录 A 中 Jung 的文章。

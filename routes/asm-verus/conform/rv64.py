@@ -118,7 +118,7 @@ def cases():
       's2.csr[SSTATUS] & !SD == csrc(s, SSTATUS, FS | SUM).csr[SSTATUS] & !SD && s2.x[T1] == s.csr[SSTATUS]')
     a('csrs sstatus.FS', 'li t1, 3 << 13\ncsrs sstatus, t1', 's2 == csrs(setx(s, T1, FS), SSTATUS, FS)', diff='置 FS 为 Dirty 时硬件同时置 SD, csrs 不置')
     a('csrs FS, csrc FS', 'li t1, 3 << 13\ncsrs sstatus, t1\ncsrc sstatus, t1', 'fs_off(s.csr[SSTATUS], s2.csr[SSTATUS])')
-    a('csrw sstatus, any value', 'csrw sstatus, x7', 's2 == csrw(s, SSTATUS, gx(s, 7))', diff='sstatus 只有部分位可写 (WPRI/WARL), csrw 写入全部 64 位')
+    a('csrw sstatus, any value', 'csrw sstatus, x7', 's2 == csrw(s, SSTATUS, sstatus_wr(s.csr[SSTATUS], gx(s, 7)))')
     a('  writable bits', 'csrw sstatus, x7', f's2.csr[SSTATUS] & 0xc6122u64 == gx(s, 7) & 0xc6122u64')
     a('csrw sepc, any value', 'csrw sepc, x7', 's2 == csrw(s, SEPC, gx(s, 7))', diff='sepc 的第 0 位恒为 0; run_user 和 trap_return 里已写 & !1')
     a('csrw sepc & !1', 'csrw sepc, x7', 's2 == csrw(s, SEPC, gx(s, 7) & !1)')
@@ -180,10 +180,10 @@ def cases():
     def ru(r, st=None):
         st = (r.getrandbits(64) & 0xc6020 if st is None else st) | 2 << 32   # UXL = 64; QEMU lets it be changed
         return mix({'x': {SP: SCR + 640 - 8 * r.randrange(0, 20), A0: SCR}, 'mem': {256: st, 264: 'pad'}})
-    a('run_user, up to sret', 'j run_user_', 'run_user_asm(s, s2)', ru, end='sretpc', diff='写入 sstatus 时 UXL 和 SD 等只读位不变, 规约说 sstatus 等于内存中的值')
-    a('  sstatus writable bits only', 'j run_user_', 'run_user_asm(s, Hart { csr: s2.csr.insert(SSTATUS, want), ..s2 }) && s2.csr[SSTATUS] & 0xc6122 == want & 0xc6122', ru, end='sretpc',
+    a('run_user, up to sret', 'j run_user_', 'run_user_asm(s, s2)', ru, end='sretpc')
+    a('  sstatus writable bits only', 'j run_user_', 'run_user_asm(s, s2) && s2.csr[SSTATUS] & 0xc6122 == want & 0xc6122', ru, end='sretpc',
       env=lambda p, q: dict(want=u64(int.from_bytes(bytes(p.f['mem'].get(SCR + 256 + i).n for i in range(8)), 'little'))))
-    a('run_user with sret', 'j run_user', 'run_user_asm(s, Hart { csr: s2.csr.insert(SSTATUS, want), ..s2 }) && mpp == 0 && s2.csr[SSTATUS] & 0x122 == 0x20 | ((want >> 5) & 1) << 1', ru, end='pad',
+    a('run_user with sret', 'j run_user', 'run_user_asm(s, Hart { csr: s2.csr.insert(SSTATUS, sstatus_wr(s.csr[SSTATUS], want)), ..s2 }) && mpp == 0 && s2.csr[SSTATUS] & 0x122 == 0x20 | ((want >> 5) & 1) << 1', ru, end='pad',
       env=lambda p, q: dict(want=u64(int.from_bytes(bytes(p.f['mem'].get(SCR + 256 + i).n for i in range(8)), 'little')), mpp=V(q.mpp)))
     a('sret: SPP = 1 stays in S-mode', 'j run_user', 'mpp == 1 && s2.csr[SSTATUS] & 0x122 == 0x20 | ((want >> 5) & 1) << 1', lambda r: ru(r, r.getrandbits(64) & 0xc6022 | 0x100), end='pad',
       env=lambda p, q: dict(want=u64(int.from_bytes(bytes(p.f['mem'].get(SCR + 256 + i).n for i in range(8)), 'little')), mpp=V(q.mpp)))
@@ -212,6 +212,7 @@ def modules(text=None):
     U = sorted(set(range(-1, 40)) | set(CSRS))
     ov = {'cache_wf': lambda s: True, 'may_fault': lambda a: False, 'max_user': lambda: Int(1 << 30), 'trap_entry_addr': lambda: u64(0), 'fpu_bytes': lambda: V(8, 'nat')}
     M = Module('riscv', 'common', override=ov, text=text, universe=U)
+    ov['uxl_legal'] = lambda u: u.n != 0   # QEMU keeps the old UXL only for 0; it also takes the reserved 3 (see README)
     ov['warl'] = lambda *a: M.post.f['csr'].get(next(v.n for v in a if isinstance(v, V)))   # uninterpreted in the spec: take what the machine gave
     M.ghost = {'k'}
     BASE.update(M.run('hart0()', {}).f)

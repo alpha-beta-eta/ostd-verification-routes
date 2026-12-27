@@ -21,7 +21,7 @@
 |---|---|---|---|---|---|
 | x86, 真实 CPU (KVM) | 94 | 4340 | 92 | 2 | 0 |
 | x86, QEMU 模拟 | 94 | 4340 | 88 | 6 | 0 |
-| RISC-V, QEMU | 138 | 2989 | 130 | 8 | 0 |
+| RISC-V, QEMU | 138 | 2989 | 132 | 6 | 0 |
 | AArch64, QEMU | 70 | 3080 | 69 | 1 | 0 |
 | LoongArch, QEMU | 66 | 2480 | 62 | 4 | 0 |
 | 启动头的字节 (`headers.py`) | 5 | 5 | 5 | 0 | 0 |
@@ -32,10 +32,10 @@
 
 | 项 | 差别 | 看法 |
 |---|---|---|
-| RISC-V `csrw sstatus` (`trap_return`, `run_user_asm` 也用它) | 规约说 sstatus 等于写入的值. 硬件只写一部分位, SD, UXL 和保留位不变. `run_user` 35/40 次相符 | **规约与硬件不符**. 可写的位 (SIE, SPIE, SPP, FS, SUM, MXR) 都相符 |
-| RISC-V `csrs`, `csrc` 改 sstatus.FS | 硬件同时重算只读位 SD, 规约不算 | 同上. `fpu_save_asm`, `fpu_load_asm` 已经放开 SD; `trap_save` 的注释写明没有建模 SD |
+| RISC-V `csrs`, `csrc` 改 sstatus.FS | 硬件同时重算只读位 SD, 规约不算 | 规约只对可写位作保证. `fpu_save_asm`, `fpu_load_asm` 已经放开 SD; `trap_save` 的注释写明没有建模 SD |
 | RISC-V `csrw sepc`, `csrw stvec` 写任意值 | sepc 第 0 位恒为 0; stvec 的保留模式不被接受 | 规约里已写 `& !1`, 或由前提排除 |
 | RISC-V `csrw satp` 写不支持的模式 | 整次写入无效 | 启动代码靠这一点探测模式, 规约用参数 mode 表示结果 |
+| RISC-V `csrw sstatus` 写 UXL = 3 | QEMU 接受这个保留值; 写 0 时保持原值 | 规约中 UXL 是 WARL, 哪些值合法由 `uxl_legal` 决定, 测试按 QEMU 取 1, 2, 3. 按手册 3 是保留值, 这是 QEMU 的问题. 不改变 OSTD 的结论 |
 | RISC-V 读 seed | QEMU 对 32 位值做符号扩展, 高 32 位为 1 | QEMU 与 Sail 不同. 规约与 Sail 相同. OSTD 不受影响 |
 | x86 缺页时压入的 rflags | CPU 压入的副本里 RF = 1, `deliver` 压入 `t.rflags` | `deliver` 的注释说 t 取 CPU 保存的副本. 读的人要注意 t.rflags 必须含 RF. 不看 RF 时 40/40 相符 |
 | x86 `rep movsb`, 源和目的重叠 | 会读到刚写入的字节 | 前提排除了重叠 |
@@ -72,7 +72,7 @@
 |---|---|---|
 | `csrrw`, `csrs`, `csrc` | `extensions/Zicsr/zicsr_insts.sail:43` `doCSR` | 读写顺序相同, rs1 = x0 时 csrrs 和 csrrc 不写. 不同: Sail 写入时按 CSR 修正值, 见下面各行 |
 | `csrw(SSCRATCH, v)` | `core/sys_regs.sail:1225` | 相同 |
-| `csrw(SSTATUS, v)` | `core/sys_regs.sail:1154` `legalize_sstatus` | **不同**: 只有 SIE, SPIE, SPP, VS, FS, SUM, MXR (和扩展的 SPELP, SDT) 可写, SD 重算, UXL 不变 |
+| `csrw(SSTATUS, v)` | `core/sys_regs.sail:1154` `legalize_sstatus` | 相同 (`sstatus_wr`, 2026-12-27 改): SIE, SPIE, SPP, FS, SUM, MXR 可写, SD 重算, UXL 按 `uxl_legal`. 不同: 有 V 扩展时 VS 可写, 规约当它只读; SPELP, SDT 没有建模 |
 | `csrw(SEPC, v & !1)` | `core/sys_regs.sail:879` `legalize_xepc` | 相同 |
 | `set_stvec_asm` | `core/sys_regs.sail:772` `legalize_tvec` | 地址按 4 对齐时相同 |
 | `csrw(SATP, satp_of(..))` | `core/sys_regs.sail:1331` `legalize_satp` | 模式受支持时相同. 不支持时保持原值 |

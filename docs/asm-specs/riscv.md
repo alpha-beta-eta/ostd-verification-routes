@@ -27,7 +27,7 @@
 
 ## bsp_boot
 
-`src/arch/riscv/boot/mod.rs:21`，`bsp_boot.S`。[源码](../../routes/asm-verus/riscv.rs#L2444)
+`src/arch/riscv/boot/mod.rs:21`，`bsp_boot.S`。[源码](../../routes/asm-verus/riscv.rs#L2518)
 
 - **作用**：启动 CPU 的入口. 检查装载地址, 把虚实地址差写进 __kernel_loaded_offset, 填好 Sv39 和 Sv48 两套启动页表里指向内核的项, 打开分页 (先试 Sv48, 不支持再试 Sv39), 切到高地址的栈, 清零 .bss, 设 gp, 跳到 riscv_boot.
 - **前提**：SBI 约定: a0 = hartid, a1 = 设备树地址 (s.k.hartid, s.k.dtb), S 模式 (s.k.smode), 中断关, satp = 0, 所以 PC 是物理地址. 镜像, 页表, .bss 都归它独占, 互不重叠; 只有一个 hart 进入, 这由令牌独占这些内存表达. __kernel_loaded_offset 按 8 对齐. 链接给出的 CPU-local 起始地址就是本 hart 的基址 (s.k.base).
@@ -84,7 +84,7 @@ pub open spec fn bsp_boot_ens(s: Hart, y: BspSyms, s2: Hart) -> bool {
 
 ## ap_boot
 
-`src/arch/riscv/boot/smp.rs:16`，`ap_boot.S`。[源码](../../routes/asm-verus/riscv.rs#L2698)
+`src/arch/riscv/boot/smp.rs:16`，`ap_boot.S`。[源码](../../routes/asm-verus/riscv.rs#L2772)
 
 - **作用**：其他 CPU 的入口. 读启动 CPU 留下的页表根并打开分页, 用 lr.d/sc.d 原子地领取一个 CPU 编号, 按编号取自己的栈和 CPU-local 基址, 跳到 riscv_ap_early_entry(编号, hartid).
 - **前提**：a0 = hartid (s.k.hartid), S 模式, 中断关, satp = 0, 所以 PC 是物理地址. 启动 CPU 已写好页表根, 信息数组的地址和内容, 并且这些写入对本 hart 可见, 也就是本 hart 的 mem 里就是这些值. 计数器按 8 对齐 (lr.d 要求). 领到的编号 id 满足 1 <= id < num_cpus, 数组第 id-1 项的第二个字是本 hart 的 CPU-local 基址.
@@ -138,7 +138,7 @@ pub open spec fn ap_boot_ens(s: Hart, y: ApSyms, num_cpus: u64, s2: Hart) -> boo
 
 ## fpu
 
-`src/arch/riscv/cpu/context.rs:454`，`fpu.S`。[源码](../../routes/asm-verus/riscv.rs#L1497)
+`src/arch/riscv/cpu/context.rs:454`，`fpu.S`。[源码](../../routes/asm-verus/riscv.rs#L1558)
 
 - **作用**：保存或恢复 32 个浮点寄存器和 fcsr. F, D, Q 三种扩展各有一对函数, 只有寄存器宽度 w 不同 (4, 8, 16 字节).
 - **前提**：w 等于硬件浮点寄存器的宽度 (s.k.flen), 也就是用硬件支持的最宽的扩展; 上下文内存 (32*w + 4 字节) 归调用者, 地址是 w 的倍数; 中断已关, 所以执行期间别的任务不会用到本 hart 的浮点.
@@ -185,7 +185,7 @@ pub open spec fn fpu_load_ens(s: Hart, ctx: u64, w: nat, s2: Hart) -> bool {
 
 ## get_base
 
-`src/arch/riscv/cpu/local.rs:9`，`fn get_base`。[源码](../../routes/asm-verus/riscv.rs#L272)
+`src/arch/riscv/cpu/local.rs:9`，`fn get_base`。[源码](../../routes/asm-verus/riscv.rs#L333)
 
 ```rust
 asm!(
@@ -217,7 +217,7 @@ pub open spec fn get_base_ens(s: Hart, ret: u64, s2: Hart) -> bool {
 
 ## cbo_inval
 
-`src/arch/riscv/mm/mod.rs:152`，`fn sync_dma_range`。[源码](../../routes/asm-verus/riscv.rs#L825)
+`src/arch/riscv/mm/mod.rs:152`，`fn sync_dma_range`。[源码](../../routes/asm-verus/riscv.rs#L886)
 
 ```rust
 asm!("cbo.inval ({})", in(reg) addr, options(nostack, preserves_flags))
@@ -259,7 +259,7 @@ pub open spec fn fallible_req(s: Hart) -> bool {
 
 ## cbo_clean
 
-`src/arch/riscv/mm/mod.rs:154`，`fn sync_dma_range`。[源码](../../routes/asm-verus/riscv.rs#L764)
+`src/arch/riscv/mm/mod.rs:154`，`fn sync_dma_range`。[源码](../../routes/asm-verus/riscv.rs#L825)
 
 ```rust
 asm!("cbo.clean ({})", in(reg) addr, options(nostack, preserves_flags))
@@ -293,7 +293,7 @@ pub open spec fn cbo_clean_ens(s: Hart, b: int, addr: u64, s2: Hart) -> bool {
 
 ## memcpy_fallible
 
-`src/arch/riscv/mm/util.rs:5`，`memcpy_fallible.S`。[源码](../../routes/asm-verus/riscv.rs#L938)
+`src/arch/riscv/mm/util.rs:5`，`memcpy_fallible.S`。[源码](../../routes/asm-verus/riscv.rs#L999)
 
 - **作用**：逐字节复制 size 字节. 源或目的可以是用户内存. 遇到处理不了的缺页就停下, 返回还没有复制的字节数.
 - **前提**：源和目的各自是下面三种之一: 调用者拥有的内核内存; 映射好的共享内核内存 (如 MMIO, 与用户或设备共用的页); 整个在用户空间. 进入时 sstatus.SUM = 0; 有用户地址时, 陷入入口已装好 (stvec 指向 trap_entry, sscratch = 0), 并且 trap_handler 会查异常表 (s.k.ex_table).
@@ -339,7 +339,7 @@ pub open spec fn memcpy_fallible_ens(
 
 ## memset_fallible
 
-`src/arch/riscv/mm/util.rs:6`，`memset_fallible.S`。[源码](../../routes/asm-verus/riscv.rs#L1093)
+`src/arch/riscv/mm/util.rs:6`，`memset_fallible.S`。[源码](../../routes/asm-verus/riscv.rs#L1154)
 
 - **作用**：把 size 个字节逐个设为 value. 目的可以是用户内存. 遇到处理不了的缺页就停下, 返回还没有写的字节数.
 - **前提**：目的是调用者拥有的内核内存, 或映射好的共享内核内存, 或整个在用户空间; 进入时 sstatus.SUM = 0; 有用户地址时, 陷入入口已装好, 并且 trap_handler 会查异常表.
@@ -381,7 +381,7 @@ pub open spec fn atomic_req(s: Hart, p: u64) -> bool {
 
 ## atomic_load_fallible
 
-`src/arch/riscv/mm/util.rs:8`，`atomic_load_fallible.S`。[源码](../../routes/asm-verus/riscv.rs#L1233)
+`src/arch/riscv/mm/util.rs:8`，`atomic_load_fallible.S`。[源码](../../routes/asm-verus/riscv.rs#L1294)
 
 - **作用**：原子地读一个 32 位值, 零扩展后返回. 缺页且处理不了时返回全 1 (u64::MAX).
 - **前提**：地址按 4 字节对齐; 是调用者拥有的内核内存, 映射好的共享内核内存, 或在用户空间; 进入时 sstatus.SUM = 0; 有用户地址时, 陷入入口已装好, 并且 trap_handler 会查异常表.
@@ -404,7 +404,7 @@ pub open spec fn atomic_load_fallible_ens(s: Hart, p: u64, ret: u64, s2: Hart) -
 
 ## atomic_cmpxchg_fallible
 
-`src/arch/riscv/mm/util.rs:9`，`atomic_cmpxchg_fallible.S`。[源码](../../routes/asm-verus/riscv.rs#L1322)
+`src/arch/riscv/mm/util.rs:9`，`atomic_cmpxchg_fallible.S`。[源码](../../routes/asm-verus/riscv.rs#L1383)
 
 - **作用**：用 lr.w/sc.w 循环实现 32 位比较并交换. 返回交换前的值, 缺页且处理不了时返回全 1.
 - **前提**：地址按 4 字节对齐; 是调用者拥有的内核内存, 映射好的共享内核内存 (须支持 lr/sc, 不能是设备内存), 或在用户空间; 进入时 SUM = 0; 有用户地址时, 陷入入口已装好, 并且 trap_handler 会查异常表; 编译器按 ABI 把 u32 参数符号扩展后传入.
@@ -441,7 +441,7 @@ pub open spec fn atomic_cmpxchg_fallible_ens(
 
 ## read_seed
 
-`src/arch/riscv/mod.rs:143`，`fn read_random`。[源码](../../routes/asm-verus/riscv.rs#L321)
+`src/arch/riscv/mod.rs:143`，`fn read_random`。[源码](../../routes/asm-verus/riscv.rs#L382)
 
 ```rust
 asm!(
@@ -471,7 +471,7 @@ pub open spec fn read_seed_ens(s: Hart, ret: u64, s2: Hart) -> bool {
 
 ## context_switch
 
-`src/arch/riscv/task/mod.rs:7`，`switch.S`。[源码](../../routes/asm-verus/riscv.rs#L1690)
+`src/arch/riscv/task/mod.rs:7`，`switch.S`。[源码](../../routes/asm-verus/riscv.rs#L1751)
 
 - **作用**：把当前任务的 ra, sp, s0..s11 存进 cur, 再从 nxt 装入这些寄存器并跳到其中的 ra. first_context_switch 只做后一半. kernel_task_entry_wrapper 只是调用 kernel_task_entry 的栈底.
 - **前提**：cur 和 nxt 两块 112 字节的上下文都归调用者, 地址是 8 的倍数, 互不重叠; 中断已关; nxt 里保存的是一个可以恢复的任务, 即其中的 14 个寄存器值在 s.k.resumable 里.
@@ -507,7 +507,7 @@ pub open spec fn context_switch_ens(s: Hart, nxt: u64, cur: u64, s2: Hart) -> bo
 
 ## set_stimecmp
 
-`src/arch/riscv/timer/mod.rs:121`，`fn set_next_timer_sstc`。[源码](../../routes/asm-verus/riscv.rs#L374)
+`src/arch/riscv/timer/mod.rs:121`，`fn set_next_timer_sstc`。[源码](../../routes/asm-verus/riscv.rs#L435)
 
 ```rust
 asm!("csrrw {}, stimecmp, {}", out(reg) _, in(reg) get_next_when())
@@ -532,13 +532,14 @@ pub open spec fn set_stimecmp_ens(s: Hart, when: u64, s2: Hart) -> bool {
 
 ## trap
 
-`src/arch/riscv/trap/trap.rs:37`，`trap.S`。[源码](../../routes/asm-verus/riscv.rs#L1869)
+`src/arch/riscv/trap/trap.rs:37`，`trap.S`。[源码](../../routes/asm-verus/riscv.rs#L1930)
 
 - **作用**：trap.S 是所有陷入的入口, 也包含进入用户态的 run_user. run_user 保存内核寄存器, 装入用户寄存器, sret 进入用户态. 用户态发生陷入时, trap_entry 把用户寄存器存回上下文, 恢复内核寄存器, 从 run_user 返回. 内核态发生陷入时, trap_entry 在当前栈上存一个 TrapFrame, 调用 trap_handler, 再原样恢复.
 - **前提 (run_user)**：上下文 (34 个字) 和栈顶下方 112 字节归调用者, 互不重叠, 地址都是 8 的倍数; 上下文地址不为 0; 调用时中断已关; 用户上下文的 sstatus 满足 SPP = 0, SIE = 0; 有 H 扩展时 hstatus.SPV = 0; 分页已打开; 陷入入口已装好 (stvec 指向 trap_entry, sscratch = 0).
 - **前提 (内核态陷入)**：陷入入口已装好, 中断是关的 (硬件在陷入时关掉), 栈下方至少有 272 字节可写, sp 是 8 的倍数.
 - **保证 (用户态往返)**：run_user 返回时 sp, gp, ra, s0..s11 与调用前相同; 上下文里是陷入时的全部用户寄存器, sstatus 和 sepc; sscratch = 0; FS 和 SUM 已清除; 中断是关的; hstatus.SPV 仍为 0; stvec 和 satp 不变; scause, stval, sepc 是这次陷入的; 浮点寄存器仍是用户的.
-- **保证 (内核态往返)**：只要 trap_handler 不改 TrapFrame, 且返回时中断是关的, 执行 sret 之前所有寄存器, sstatus, sepc 与刚陷入时相同. 随后 sret 按 sstatus 恢复特权级和中断开关.
+- **保证 (内核态往返)**：只要 trap_handler 不改 TrapFrame, 且返回时中断是关的, 执行 sret 之前所有寄存器和 sepc 与刚陷入时相同, sstatus 的可写位 (SIE, SPIE, SPP, FS, SUM, MXR) 也相同. 随后 sret 按 sstatus 恢复特权级和中断开关.
+- **注意**：csrw sstatus 只写可写位, UXL 是 WARL, 其余只读位和 SD 不受写入值影响 (sstatus_wr). 所以整个 sstatus 恢复原值还要求处理程序没有改动只读位, 并且保存的值里 SD 与 FS, VS, XS 一致.
 - **注意**：用户态期间的假设写在 user_ran 里: 用户代码不能改动内核内存和特权 CSR, 只能经陷入离开. 它是关于硬件隔离和页表的公理, 没有证明.
 - **注意**：SPP = 0, SIE = 0 这个前提源码没有写成 Safety 注释. SPP 不为 0 时 sret 会以内核权限跳到用户给的地址.
 - **注意**：调用时中断必须已关, 因为写 sscratch 之后, 恢复 sstatus 之前, 当前的 SIE 仍起作用, 这时来的中断会被当作来自用户态. 源码用 DisabledLocalIrqGuard 参数表达它.
@@ -589,7 +590,7 @@ pub open spec fn run_user_ens(s: Hart, ctx: u64, t: Hart, s2: Hart) -> bool {
 
 ## clear_sscratch
 
-`src/arch/riscv/trap/trap.rs:60`，`fn init_on_cpu`。[源码](../../routes/asm-verus/riscv.rs#L427)
+`src/arch/riscv/trap/trap.rs:60`，`fn init_on_cpu`。[源码](../../routes/asm-verus/riscv.rs#L488)
 
 ```rust
 asm!("csrw sscratch, zero")
@@ -614,7 +615,7 @@ pub open spec fn clear_sscratch_ens(s: Hart, s2: Hart) -> bool {
 
 ## set_stvec
 
-`src/arch/riscv/trap/trap.rs:62`，`fn init_on_cpu`。[源码](../../routes/asm-verus/riscv.rs#L472)
+`src/arch/riscv/trap/trap.rs:62`，`fn init_on_cpu`。[源码](../../routes/asm-verus/riscv.rs#L533)
 
 ```rust
 asm!("csrw stvec, {}", in(reg) trap_entry as *const () as usize)
@@ -644,7 +645,7 @@ pub open spec fn set_stvec_ens(s: Hart, entry: u64, s2: Hart) -> bool {
 
 ## hcsr_read
 
-`src/arch/riscv/vm/csr.rs:33`，`fn read`。[源码](../../routes/asm-verus/riscv.rs#L524)
+`src/arch/riscv/vm/csr.rs:33`，`fn read`。[源码](../../routes/asm-verus/riscv.rs#L585)
 
 ```rust
 asm!(concat!("csrr {0}, ", stringify!($addr)), out(reg) r)
@@ -669,7 +670,7 @@ pub open spec fn hcsr_read_ens(s: Hart, c: int, ret: u64, s2: Hart) -> bool {
 
 ## hcsr_write
 
-`src/arch/riscv/vm/csr.rs:49`，`fn write`。[源码](../../routes/asm-verus/riscv.rs#L590)
+`src/arch/riscv/vm/csr.rs:49`，`fn write`。[源码](../../routes/asm-verus/riscv.rs#L651)
 
 ```rust
 asm!(concat!("csrw ", stringify!($addr), ", {0}"), in(reg) value)
@@ -697,7 +698,7 @@ pub open spec fn hcsr_write_ens(s: Hart, c: int, v: u64, s2: Hart) -> bool {
 
 ## hcsr_swap
 
-`src/arch/riscv/vm/csr.rs:66`，`fn swap`。[源码](../../routes/asm-verus/riscv.rs#L664)
+`src/arch/riscv/vm/csr.rs:66`，`fn swap`。[源码](../../routes/asm-verus/riscv.rs#L725)
 
 ```rust
 asm!(

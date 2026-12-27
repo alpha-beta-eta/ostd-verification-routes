@@ -10,7 +10,7 @@ RFLAGS，以及使用它们的 `DisabledLocalIrqGuard`。
 2. **关中断守卫的函数体证出来了。** vostd 原来把 `DisabledLocalIrqGuard::new` 整个标为 `external_body`，没有规约。
    现在证明了：执行之后中断关闭，守卫记住的正是执行之前中断是否打开。
 3. **嵌套的守卫也证了。** 客户函数 `nested_guards` 建两层守卫，证明里层结束时中断仍然关闭，外层结束时才重新打开。
-4. 故意改错的 3 处（不关中断、记错标志、总是开中断）都被拒绝。整个 `ostd` crate 2,406 项通过，0 个错误。
+4. 故意改错的 3 处（不关中断、记错标志、总是开中断）都被拒绝。整个 `ostd` crate 2,406 项通过，0 个错误（2026-12-27 重跑，输出见 [`results/asm-vostd-verify.log`](../../results/asm-vostd-verify.log)）。
 
 信任的部分从“整个 `new`”缩小到三个只含指令的函数：`is_local_enabled`、`disable_local`、`enable_local`。其中 `cli` 的
 保证由转写的指令证明（`cli_ok`），`sti` 和读 RFLAGS 的保证是直接写下的。
