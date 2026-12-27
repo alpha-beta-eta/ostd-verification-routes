@@ -1,0 +1,33 @@
+killed      push-no-write               86 verified, 1 errors  assertion failed @691
+killed      push-write-0                86 verified, 1 errors  assertion failed @700
+killed      push-head-not-updated       86 verified, 1 errors  postcondition not satisfied @663
+killed      push-write-before-slot      86 verified, 1 errors  precondition not satisfied @682
+killed      pop-head-unchanged          86 verified, 1 errors  postcondition not satisfied @712
+killed      pop-drops-rest-of-list      86 verified, 1 errors  postcondition not satisfied @712
+killed      pop-wrong-size              86 verified, 1 errors  postcondition not satisfied @714
+killed      new-step-doubled            86 verified, 1 errors  invariant not satisfied at end of loop body @939
+killed      new-step-8                  86 verified, 1 errors  invariant not satisfied at end of loop body @939
+killed      new-last-slot-missing       86 verified, 1 errors  precondition not satisfied @975
+killed      new-one-slot-too-many       86 verified, 1 errors  precondition not satisfied @959
+killed      new-offset-plus-8           86 verified, 1 errors  invariant not satisfied at end of loop body @946
+killed      new-physical-address        86 verified, 1 errors  precondition not satisfied @965
+killed      new-count-1                 86 verified, 1 errors  invariant not satisfied before loop @944
+killed      alloc-count-not-updated     86 verified, 1 errors  postcondition not satisfied @843
+killed      alloc-count-plus-2          86 verified, 1 errors  postcondition not satisfied @843
+killed      dealloc-count-not-updated   86 verified, 1 errors  postcondition not satisfied @996
+killed      dealloc-end-inclusive       86 verified, 1 errors  precondition not satisfied @1022
+killed      dealloc-no-lower-bound      86 verified, 1 errors  precondition not satisfied @1022
+killed      dealloc-start-exclusive     86 verified, 1 errors  postcondition not satisfied @999
+killed      dealloc-half-page           86 verified, 1 errors  postcondition not satisfied @999
+killed      large-size-is-nframes       86 verified, 1 errors  postcondition not satisfied @488
+killed      large-one-frame-less        86 verified, 1 errors  postcondition not satisfied @488
+killed      large-free-one-page-more    86 verified, 1 errors  precondition not satisfied @553
+killed      large-free-from-0           86 verified, 1 errors  precondition not satisfied @553
+killed      paddr-is-vaddr              86 verified, 1 errors  postcondition not satisfied @558
+killed      capacity-minus-1            86 verified, 1 errors  postcondition not satisfied @829
+killed      probe-client                86 verified, 1 errors  assertion failed @1378
+killed      probe-alloc                 86 verified, 1 errors  assertion failed @877
+killed      probe-dealloc               86 verified, 1 errors  assertion failed @1038
+killed      probe-swap                  86 verified, 1 errors  assertion failed @1426
+killed      probe-large                 86 verified, 1 errors  assertion failed @1403
+total 32, killed 32, survived [], not checked []

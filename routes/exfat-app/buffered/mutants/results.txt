@@ -1,0 +1,29 @@
+u_B1 | 216 verified, 1 errors | write_at:3325 assertion failed
+u_B2a | 216 verified, 1 errors | write_at:3300 precondition not satisfied
+u_B2b | 216 verified, 1 errors | write_direct_at:3103 precondition not satisfied
+u_B3 | 216 verified, 1 errors | write_direct_at:3057 postcondition not satisfied; write_direct_at:3057 postcondition not satisfied; write_direct_at:3097 assertion failed; write_direct_at:3103 precondition not satisfied
+u_B4 | 216 verified, 1 errors | cache_flush_range:3991 assertion failed
+m01_sector_offset | 216 verified, 1 errors | get_sector_id:3456 postcondition not satisfied
+m02_logical_cluster | 216 verified, 1 errors | get_sector_id:3456 postcondition not satisfied; get_sector_id:3457 postcondition not satisfied; get_sector_id:3457 postcondition not satisfied
+m03_read_beyond_size | 216 verified, 1 errors | submit_read_bio:3410 postcondition not satisfied
+m04_write_bio_zeros | 217 verified, 0 errors | 
+m05_not_dirty | 216 verified, 1 errors | cache_write_page:3621 assertion failed; cache_write_page:3628 assertion failed
+m06_tail_skipinit | 216 verified, 1 errors | cache_write:3766 precondition not satisfied
+m07_write_no_resize | 216 verified, 1 errors | write_at:3357 assertion failed
+m08_gap_short | 216 verified, 1 errors | write_at:3320 precondition not satisfied; write_at:3325 assertion failed
+m09_sync_range | 216 verified, 1 errors | sync_data:3377 assertion failed
+m10_read_no_flush | 216 verified, 1 errors | read_direct_at:2913 assertion failed
+m11_evict_dirty | 216 verified, 1 errors | cache_evict_range:4038 assertion failed
+m12_read_len | 216 verified, 1 errors | read_at:3230 postcondition not satisfied; read_at:3246 precondition not satisfied; read_at:3247 assertion failed
+m13_inval_range | 216 verified, 1 errors | write_direct_at:3129 assertion failed
+m14_cap | 216 verified, 1 errors | cache_resize:3831 postcondition not satisfied; cache_resize:3832 postcondition not satisfied
+m15_no_final_evict | 217 verified, 0 errors | 
+m16_no_dev_sync | 217 verified, 0 errors | 
+m17_uninit_kept | 216 verified, 1 errors | cache_write_page:3648 assertion failed
+m18_size_early | 216 verified, 1 errors | write_at:3290 precondition not satisfied; write_at:3294 assertion failed; write_at:3301 precondition not satisfied; write_at:3313 assertion failed
+p_write_at_end | 216 verified, 1 errors | write_at:3358 assertion failed
+p_direct_end | 216 verified, 1 errors | write_direct_at:3220 assertion failed
+p_sat_end | 216 verified, 1 errors | sat_volume:4168 assertion failed
+p_sync_load_end | 216 verified, 1 errors | save_sync_load:2226 assertion failed
+original | 214 verified, 3 errors | cache_flush_range:3991 assertion failed; write_direct_at:3057 postcondition not satisfied; write_direct_at:3116 assertion failed; write_direct_at:3097 assertion failed
+Sun Dec 27 16:33:23     2026

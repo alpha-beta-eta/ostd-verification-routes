@@ -1,0 +1,258 @@
+[
+ {
+  "name": "push-no-write",
+  "exit": 1,
+  "verified": 86,
+  "errors": 1,
+  "first": "assertion failed @691",
+  "status": "killed"
+ },
+ {
+  "name": "push-write-0",
+  "exit": 1,
+  "verified": 86,
+  "errors": 1,
+  "first": "assertion failed @700",
+  "status": "killed"
+ },
+ {
+  "name": "push-head-not-updated",
+  "exit": 1,
+  "verified": 86,
+  "errors": 1,
+  "first": "postcondition not satisfied @663",
+  "status": "killed"
+ },
+ {
+  "name": "push-write-before-slot",
+  "exit": 1,
+  "verified": 86,
+  "errors": 1,
+  "first": "precondition not satisfied @682",
+  "status": "killed"
+ },
+ {
+  "name": "pop-head-unchanged",
+  "exit": 1,
+  "verified": 86,
+  "errors": 1,
+  "first": "postcondition not satisfied @712",
+  "status": "killed"
+ },
+ {
+  "name": "pop-drops-rest-of-list",
+  "exit": 1,
+  "verified": 86,
+  "errors": 1,
+  "first": "postcondition not satisfied @712",
+  "status": "killed"
+ },
+ {
+  "name": "pop-wrong-size",
+  "exit": 1,
+  "verified": 86,
+  "errors": 1,
+  "first": "postcondition not satisfied @714",
+  "status": "killed"
+ },
+ {
+  "name": "new-step-doubled",
+  "exit": 1,
+  "verified": 86,
+  "errors": 1,
+  "first": "invariant not satisfied at end of loop body @939",
+  "status": "killed"
+ },
+ {
+  "name": "new-step-8",
+  "exit": 1,
+  "verified": 86,
+  "errors": 1,
+  "first": "invariant not satisfied at end of loop body @939",
+  "status": "killed"
+ },
+ {
+  "name": "new-last-slot-missing",
+  "exit": 1,
+  "verified": 86,
+  "errors": 1,
+  "first": "precondition not satisfied @975",
+  "status": "killed"
+ },
+ {
+  "name": "new-one-slot-too-many",
+  "exit": 1,
+  "verified": 86,
+  "errors": 1,
+  "first": "precondition not satisfied @959",
+  "status": "killed"
+ },
+ {
+  "name": "new-offset-plus-8",
+  "exit": 1,
+  "verified": 86,
+  "errors": 1,
+  "first": "invariant not satisfied at end of loop body @946",
+  "status": "killed"
+ },
+ {
+  "name": "new-physical-address",
+  "exit": 1,
+  "verified": 86,
+  "errors": 1,
+  "first": "precondition not satisfied @965",
+  "status": "killed"
+ },
+ {
+  "name": "new-count-1",
+  "exit": 1,
+  "verified": 86,
+  "errors": 1,
+  "first": "invariant not satisfied before loop @944",
+  "status": "killed"
+ },
+ {
+  "name": "alloc-count-not-updated",
+  "exit": 1,
+  "verified": 86,
+  "errors": 1,
+  "first": "postcondition not satisfied @843",
+  "status": "killed"
+ },
+ {
+  "name": "alloc-count-plus-2",
+  "exit": 1,
+  "verified": 86,
+  "errors": 1,
+  "first": "postcondition not satisfied @843",
+  "status": "killed"
+ },
+ {
+  "name": "dealloc-count-not-updated",
+  "exit": 1,
+  "verified": 86,
+  "errors": 1,
+  "first": "postcondition not satisfied @996",
+  "status": "killed"
+ },
+ {
+  "name": "dealloc-end-inclusive",
+  "exit": 1,
+  "verified": 86,
+  "errors": 1,
+  "first": "precondition not satisfied @1022",
+  "status": "killed"
+ },
+ {
+  "name": "dealloc-no-lower-bound",
+  "exit": 1,
+  "verified": 86,
+  "errors": 1,
+  "first": "precondition not satisfied @1022",
+  "status": "killed"
+ },
+ {
+  "name": "dealloc-start-exclusive",
+  "exit": 1,
+  "verified": 86,
+  "errors": 1,
+  "first": "postcondition not satisfied @999",
+  "status": "killed"
+ },
+ {
+  "name": "dealloc-half-page",
+  "exit": 1,
+  "verified": 86,
+  "errors": 1,
+  "first": "postcondition not satisfied @999",
+  "status": "killed"
+ },
+ {
+  "name": "large-size-is-nframes",
+  "exit": 1,
+  "verified": 86,
+  "errors": 1,
+  "first": "postcondition not satisfied @488",
+  "status": "killed"
+ },
+ {
+  "name": "large-one-frame-less",
+  "exit": 1,
+  "verified": 86,
+  "errors": 1,
+  "first": "postcondition not satisfied @488",
+  "status": "killed"
+ },
+ {
+  "name": "large-free-one-page-more",
+  "exit": 1,
+  "verified": 86,
+  "errors": 1,
+  "first": "precondition not satisfied @553",
+  "status": "killed"
+ },
+ {
+  "name": "large-free-from-0",
+  "exit": 1,
+  "verified": 86,
+  "errors": 1,
+  "first": "precondition not satisfied @553",
+  "status": "killed"
+ },
+ {
+  "name": "paddr-is-vaddr",
+  "exit": 1,
+  "verified": 86,
+  "errors": 1,
+  "first": "postcondition not satisfied @558",
+  "status": "killed"
+ },
+ {
+  "name": "capacity-minus-1",
+  "exit": 1,
+  "verified": 86,
+  "errors": 1,
+  "first": "postcondition not satisfied @829",
+  "status": "killed"
+ },
+ {
+  "name": "probe-client",
+  "exit": 1,
+  "verified": 86,
+  "errors": 1,
+  "first": "assertion failed @1378",
+  "status": "killed"
+ },
+ {
+  "name": "probe-alloc",
+  "exit": 1,
+  "verified": 86,
+  "errors": 1,
+  "first": "assertion failed @877",
+  "status": "killed"
+ },
+ {
+  "name": "probe-dealloc",
+  "exit": 1,
+  "verified": 86,
+  "errors": 1,
+  "first": "assertion failed @1038",
+  "status": "killed"
+ },
+ {
+  "name": "probe-swap",
+  "exit": 1,
+  "verified": 86,
+  "errors": 1,
+  "first": "assertion failed @1426",
+  "status": "killed"
+ },
+ {
+  "name": "probe-large",
+  "exit": 1,
+  "verified": 86,
+  "errors": 1,
+  "first": "assertion failed @1403",
+  "status": "killed"
+ }
+]

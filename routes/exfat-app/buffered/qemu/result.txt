@@ -1,0 +1,93 @@
+== release direct
+R mount ok
+R write-100 100 ok
+R direct-write-4096 HANG (no return after 8 s)
+R done direct
+R qemu-exit 33
+== release append
+R mount ok
+R size 100
+R append-1 HANG (no return after 8 s)
+R done append
+== release append-cached
+R mount ok
+R read-first ask 100 at 0 got 100 ok: 100*'a'
+R append-1 1 ok
+R read ask 8192 at 0 got 101 ok: 100*'a' 1*'x'
+R done append-cached
+R qemu-exit 33
+== release fault
+R mount ok
+R faulting-write -1 EFAULT
+R size 0
+R direct-write-4096 4096 ok
+R buffered-read ask 4096 at 0 got 4096 ok: 4096*'p'
+R fsync ok
+R direct-read ask 4096 at 0 got 4096 ok: 4096*'B'
+R direct-read-after-fdatasync ask 4096 at 0 got 4096 ok: 4096*'B'
+R direct-read-1s-later ask 4096 at 0 got 4096 ok: 4096*'B'
+R direct-read-after-sync ask 4096 at 0 got 4096 ok: 4096*'B'
+R done fault
+R qemu-exit 33
+== app direct
+R mount ok
+R write-100 100 ok
+R direct-write-4096 HANG (no return after 8 s)
+R done direct
+R qemu-exit 33
+== app append
+R mount ok
+R size 100
+R append-1 HANG (no return after 8 s)
+R done append
+R qemu-exit 33
+== app append-cached
+R mount ok
+R read-first ask 100 at 0 got 100 ok: 100*'a'
+R append-1 1 ok
+R read ask 8192 at 0 got 101 ok: 100*'a' 1*'x'
+R done append-cached
+R qemu-exit 33
+== app fault
+R mount ok
+R faulting-write -1 EFAULT
+R size 0
+R direct-write-4096 4096 ok
+R buffered-read ask 4096 at 0 got 4096 ok: 4096*'p'
+R fsync ok
+R direct-read ask 4096 at 0 got 4096 ok: 4096*'p'
+R direct-read-after-fdatasync ask 4096 at 0 got 4096 ok: 4096*'p'
+R direct-read-1s-later ask 4096 at 0 got 4096 ok: 4096*'p'
+R direct-read-after-sync ask 4096 at 0 got 4096 ok: 4096*'p'
+R done fault
+R qemu-exit 33
+== linux direct
+R mount ok
+R write-100 100 ok
+R direct-write-4096 4096 ok
+R read ask 4096 at 0 got 4096 ok: 4096*'B'
+R done direct
+== linux append
+R mount ok
+R size 100
+R append-1 1 ok
+R read ask 8192 at 0 got 101 ok: 100*'a' 1*'x'
+R done append
+== linux append-cached
+R mount ok
+R read-first ask 100 at 0 got 100 ok: 100*'a'
+R append-1 1 ok
+R read ask 8192 at 0 got 101 ok: 100*'a' 1*'x'
+R done append-cached
+== linux fault
+R mount ok
+R faulting-write 4096 ok
+R size 4096
+R direct-write-4096 4096 ok
+R buffered-read ask 4096 at 0 got 4096 ok: 4096*'B'
+R fsync ok
+R direct-read ask 4096 at 0 got 4096 ok: 4096*'B'
+R direct-read-after-fdatasync ask 4096 at 0 got 4096 ok: 4096*'B'
+R direct-read-1s-later ask 4096 at 0 got 4096 ok: 4096*'B'
+R direct-read-after-sync ask 4096 at 0 got 4096 ok: 4096*'B'
+R done fault

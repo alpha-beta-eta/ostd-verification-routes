@@ -1,0 +1,34 @@
+##### original
+B1  pwrite(8192,'x',1)=Ok
+    pread(0,8193) = Ok 'S'x8192 'x'x1 
+B3  pwrite(0,'A',8192, second page unmapped)=EFAULT
+    O_DIRECT pwrite(0,'B',4096)=Ok
+    pread(0,4096) = Ok 'A'x4096 
+    fsync=Ok
+    O_DIRECT pread(0,4096) = Ok 'A'x4096 
+B4  pwrite(0,'A',4096)=Ok
+    fsync, device fails=EIO
+    fsync, device works=Ok
+    pread(0,4096) = Ok 'A'x4096    O_DIRECT = Ok 'S'x4096 
+B2a pwrite(0,'A',100)=Ok
+    HANG: inner.read() while this thread holds inner.write()
+B2b pwrite(0,'A',100)=Ok
+    HANG: inner.read() while this thread holds inner.write()
+##### proof
+B1  pwrite(8192,'x',1)=Ok
+    pread(0,8193) = Ok '\0'x8192 'x'x1 
+B3  pwrite(0,'A',8192, second page unmapped)=EFAULT
+    O_DIRECT pwrite(0,'B',4096)=Ok
+    pread(0,4096) = Ok 'B'x4096 
+    fsync=Ok
+    O_DIRECT pread(0,4096) = Ok 'B'x4096 
+B4  pwrite(0,'A',4096)=Ok
+    fsync, device fails=EIO
+    fsync, device works=Ok
+    pread(0,4096) = Ok 'A'x4096    O_DIRECT = Ok 'A'x4096 
+B2a pwrite(0,'A',100)=Ok
+    (page written back and reclaimed) pwrite(100,'B',1)=Ok
+B2b pwrite(0,'A',100)=Ok
+    O_DIRECT pwrite(0,'B',4096)=Ok
+    pread(0,4096) = Ok 'B'x4096 
+Sun Dec 27 16:33:40     2026

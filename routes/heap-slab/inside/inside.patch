@@ -1,0 +1,2404 @@
+diff --git a/ostd/specs/mm/frame/content.rs b/ostd/specs/mm/frame/content.rs
+new file mode 100644
+index 000000000..c086b7536
+--- /dev/null
++++ b/ostd/specs/mm/frame/content.rs
+@@ -0,0 +1,30 @@
++// SPDX-License-Identifier: MPL-2.0
++//! Permission to the contents of physical memory through the linear mapping.
++use vstd::{
++    prelude::*,
++    raw_ptr::{IsExposed, PointsToRaw},
++};
++
++use crate::mm::{Paddr, paddr_to_vaddr};
++
++verus! {
++
++/// Exclusive permission to possibly uninitialized frame contents.
++///
++/// It is created by the frame allocator. The frame layer does not demand it
++/// back when a frame is dropped.
++pub tracked struct FrameContentPerm {
++    pub mem: PointsToRaw,
++    /// Linear-mapping pointers are made from integers, so their provenance is exposed.
++    pub exposed: IsExposed,
++}
++
++impl FrameContentPerm {
++    /// The permission covers exactly `size` bytes from `paddr` in the linear mapping.
++    pub open spec fn covers(self, paddr: Paddr, size: int) -> bool {
++        &&& self.mem.is_range(paddr_to_vaddr(paddr) as int, size)
++        &&& self.exposed@ == self.mem.provenance()
++    }
++}
++
++} // verus!
+diff --git a/ostd/specs/mm/frame/linked_list/linked_list_owners.rs b/ostd/specs/mm/frame/linked_list/linked_list_owners.rs
+index dd0db6242..fb6bec722 100644
+--- a/ostd/specs/mm/frame/linked_list/linked_list_owners.rs
++++ b/ostd/specs/mm/frame/linked_list/linked_list_owners.rs
+@@ -21,6 +21,7 @@ use crate::mm::{
+         meta::{AnyFrameMeta, META_SLOT_SIZE, MetaSlot, REF_COUNT_UNIQUE},
+         unique::UniqueFrame,
+     },
++    heap::StoredSlabMeta,
+     kspace::FRAME_METADATA_RANGE,
+ };
+ use core::marker::PhantomData;
+@@ -31,6 +32,7 @@ verus! {
+ pub enum MetaSlotSmall {
+     Empty,
+     MockU(MockUFrameMeta),
++    Slab(StoredSlabMeta),
+ }
+ 
+ impl Repr<MetaSlotSmall> for MockUFrameMeta {
+@@ -65,8 +67,12 @@ impl Repr<MetaSlotSmall> for MockUFrameMeta {
+ // Keep this representation within the existing metadata storage budget.
+ #[repr(C, packed)]
+ pub struct StoredLink {
+-    pub next: Option<Vaddr>,
+-    pub prev: Option<Vaddr>,
++    /// The address of the next link, which is only meaningful if `has_next` is set.
++    /// `Option<Vaddr>` takes 16 bytes and leaves no room for the metadata of slabs.
++    pub next: Vaddr,
++    pub prev: Vaddr,
++    pub has_next: bool,
++    pub has_prev: bool,
+     pub slot: MetaSlotSmall,
+ }
+ 
+@@ -81,13 +87,15 @@ impl<M: AnyFrameMeta + Repr<MetaSlotSmall>> Repr<MetaSlotStorage> for Link<M> {
+     open spec fn from_repr_spec(r: MetaSlotStorage) -> Self {
+         match r {
+             MetaSlotStorage::FrameLink(link) => Link {
+-                next: match link.next {
+-                    Some(addr) => Some(ReprPtr { ptr: PPtr(addr, PhantomData), _T: PhantomData }),
+-                    None => None,
++                next: if link.has_next {
++                    Some(ReprPtr { ptr: PPtr(link.next, PhantomData), _T: PhantomData })
++                } else {
++                    None
+                 },
+-                prev: match link.prev {
+-                    Some(addr) => Some(ReprPtr { ptr: PPtr(addr, PhantomData), _T: PhantomData }),
+-                    None => None,
++                prev: if link.has_prev {
++                    Some(ReprPtr { ptr: PPtr(link.prev, PhantomData), _T: PhantomData })
++                } else {
++                    None
+                 },
+                 meta: M::from_repr_spec(link.slot),
+             },
+@@ -99,13 +107,15 @@ impl<M: AnyFrameMeta + Repr<MetaSlotSmall>> Repr<MetaSlotStorage> for Link<M> {
+         MetaSlotStorage::FrameLink(
+             StoredLink {
+                 next: match self.next {
+-                    Some(ptr) => Some(ptr.addr()),
+-                    None => None,
++                    Some(ptr) => ptr.addr(),
++                    None => 0,
+                 },
++                has_next: self.next.is_some(),
+                 prev: match self.prev {
+-                    Some(ptr) => Some(ptr.addr()),
+-                    None => None,
++                    Some(ptr) => ptr.addr(),
++                    None => 0,
+                 },
++                has_prev: self.prev.is_some(),
+                 slot: self.meta.to_repr(),
+             },
+         )
+diff --git a/ostd/specs/mm/frame/meta_owners.rs b/ostd/specs/mm/frame/meta_owners.rs
+index 756c68e27..e860c6cca 100644
+--- a/ostd/specs/mm/frame/meta_owners.rs
++++ b/ostd/specs/mm/frame/meta_owners.rs
+@@ -19,6 +19,7 @@ use crate::mm::{
+             REF_COUNT_UNUSED, mapping::meta_to_frame,
+         },
+     },
++    heap::LargeAllocFrameMeta,
+     kspace::FRAME_METADATA_RANGE,
+ };
+ 
+@@ -53,6 +54,7 @@ pub enum MetaSlotStorage {
+     Mock(MockFrameMeta),
+     FrameLink(StoredLink),
+     PTNode(StoredPageTablePageMeta),
++    LargeAlloc(LargeAllocFrameMeta),
+ }
+ 
+ } // verus!
+@@ -106,6 +108,7 @@ macro_rules! impl_u32_frame_meta_repr {
+ 
+ impl_u32_frame_meta_repr!(MockUFrameMeta, MockU, MockU_0);
+ impl_u32_frame_meta_repr!(MockFrameMeta, Mock, Mock_0);
++impl_u32_frame_meta_repr!(LargeAllocFrameMeta, LargeAlloc, LargeAlloc_0);
+ 
+ verus! {
+ 
+diff --git a/ostd/specs/mm/frame/mod.rs b/ostd/specs/mm/frame/mod.rs
+index aa798fa55..b101427b3 100644
+--- a/ostd/specs/mm/frame/mod.rs
++++ b/ostd/specs/mm/frame/mod.rs
+@@ -1,3 +1,4 @@
++pub mod content;
+ pub mod frame_specs;
+ pub mod linked_list;
+ pub mod mapping;
+diff --git a/ostd/src/mm/frame/allocator.rs b/ostd/src/mm/frame/allocator.rs
+index 99613cbb4..739b4b83d 100644
+--- a/ostd/src/mm/frame/allocator.rs
++++ b/ostd/src/mm/frame/allocator.rs
+@@ -3,7 +3,9 @@
+ use vstd::prelude::*;
+ use vstd_extra::{cast_ptr::Repr, prelude::*};
+ 
+-use crate::specs::mm::frame::{meta_owners::MetaSlotStorage, meta_region_owners::MetaRegionOwners};
++use crate::specs::mm::frame::{
++    content::FrameContentPerm, meta_owners::MetaSlotStorage, meta_region_owners::MetaRegionOwners,
++};
+ 
+ use super::{Frame, meta::AnyFrameMeta, segment::Segment};
+ use crate::{
+@@ -62,8 +64,11 @@ impl FrameAllocOptions {
+     /// ## Postconditions
+     /// - A successful allocation returns a valid frame and matching typed metadata permissions.
+     /// - Failure preserves the region.
++    /// - A successful allocation returns the exclusive permission to the frame contents.
+     #[verus_spec(res =>
+-        with Tracked(regions): Tracked<&mut MetaRegionOwners>,
++        with
++            Tracked(regions): Tracked<&mut MetaRegionOwners>,
++                -> content: Tracked<Option<FrameContentPerm>>,
+         requires
+             old(regions).inv(),
+         ensures
+@@ -76,6 +81,8 @@ impl FrameAllocOptions {
+                     *old(regions), *final(regions),
+                     vstd_extra::sum::Sum::Left(frame.frac_metadata_perm()),
+                 )
++                &&& content@ is Some
++                &&& content@->0.covers(frame.start_paddr_spec(), PAGE_SIZE as int)
+             },
+             res is Err ==> {
+                 &&& *final(regions) == *old(regions)
+@@ -102,24 +109,53 @@ impl FrameAllocOptions {
+         Ok(frame)
+         */
+ 
+-    }/*
++    }
++
++    /*
+     /// Allocates a contiguous range of untyped frames without metadata.
+     pub fn alloc_segment(&self, nframes: usize) -> Result<Segment<()>> {
+         self.alloc_segment_with(nframes, |_| ())
+     }*/
+-    /*
+     /// Allocates a contiguous range of frames with additional metadata.
+     ///
+     /// The returned [`Segment`] contains at least one frame. The method returns
+     /// an error if the number of frames is zero.
+-    pub fn alloc_segment_with<M: AnyFrameMeta, F>(
++    // TRUSTED: the body calls the global frame allocator, an `extern` static that has no model.
++    // `alloc_frame_with` is axiomatized for the same reason. The clauses about the segment are
++    // those of `Segment::from_unused`, which is verified.
++    /* `Segment::from_unused` takes a closure that also returns the address.
++     * Origin Rust: F: FnMut(Paddr) -> M
++     */
++    #[verus_spec(res =>
++        with
++            Tracked(regions): Tracked<&mut MetaRegionOwners>,
++                -> content: Tracked<Option<FrameContentPerm>>,
++        requires
++            old(regions).inv(),
++            // `Layout::from_size_align` fails for larger sizes and the result is unwrapped.
++            nframes * PAGE_SIZE <= isize::MAX - (PAGE_SIZE - 1),
++            forall|paddr: Paddr| metadata_fn.requires((paddr,)),
++            forall|paddr_in: Paddr, paddr_out: Paddr, m: M|
++                metadata_fn.ensures((paddr_in,), (paddr_out, m)) ==> paddr_in == paddr_out,
++        ensures
++            final(regions).inv(),
++            nframes == 0 ==> res is Err,
++            res matches Ok(segment) ==> {
++                &&& segment.inv()
++                &&& segment.size() == nframes * PAGE_SIZE
++                &&& segment.relate_regions(*final(regions))
++                &&& content@ is Some
++                &&& content@->0.covers(segment.start_paddr(), nframes * PAGE_SIZE)
++            },
++            res is Err ==> *final(regions) == *old(regions),
++    )]
++    #[verifier::external_body]
++    pub fn alloc_segment_with<M: AnyFrameMeta + Repr<MetaSlotStorage> + OwnerOf, F>(
+         &self,
+         nframes: usize,
+         metadata_fn: F,
+-    ) -> Result<Segment<M>>
+-    where
+-        F: FnMut(Paddr) -> M,
+-    {
++    ) -> Result<Segment<M>, Error> where F: Fn(Paddr) -> (Paddr, M) {
++        unimplemented!()/*
+         if nframes == 0 {
+             return Err(Error::InvalidArgs);
+         }
+@@ -138,8 +174,9 @@ impl FrameAllocOptions {
+         }
+ 
+         Ok(segment)
+-    }*/
++        */
+ 
++    }
+ }
+ 
+ } // verus!
+diff --git a/ostd/src/mm/frame/segment.rs b/ostd/src/mm/frame/segment.rs
+index 99f573295..6b3247dd6 100644
+--- a/ostd/src/mm/frame/segment.rs
++++ b/ostd/src/mm/frame/segment.rs
+@@ -509,6 +509,7 @@ impl<M: AnyFrameMeta + Repr<MetaSlotStorage> + OwnerOf> Segment<M> {
+         ensures
+             r.inv(),
+             r.range() == range,
++            r.raw_perms() == raw_perms,
+     )]
+     pub(crate) unsafe fn from_raw(range: Range<Paddr>) -> Self {
+         proof_with!{ tracked_perms: Tracked(Some(raw_perms)) }
+@@ -561,6 +562,15 @@ impl<M: AnyFrameMeta + ?Sized> Segment<M> {
+         (self.size() / PAGE_SIZE) as int
+     }
+ 
++    /// Relates the opaque size to the range, for callers that only have the invariant.
++    pub proof fn lemma_size(&self)
++        requires
++            self.inv(),
++        ensures
++            self.size() == self.end_paddr() - self.start_paddr(),
++    {
++    }
++
+     pub closed spec fn raw_perms(&self) -> Seq<FrameRawPerms> {
+         self.tracked_perms@->0
+     }
+diff --git a/ostd/src/mm/frame/test.rs b/ostd/src/mm/frame/test.rs
+index 22080dce3..4a54b1ddf 100644
+--- a/ostd/src/mm/frame/test.rs
++++ b/ostd/src/mm/frame/test.rs
+@@ -37,7 +37,8 @@ pub struct MockUFrameMeta {
+ // These tests assume sufficient memory for each marked frame allocation.
+ macro_rules! assume_frame_alloc_succeeds {
+     ($regions:expr, $alloc:expr) => {{
+-        let result = #[verus_spec(with Tracked($regions))]
++        proof_decl! { let tracked _content; }
++        let result = #[verus_spec(with Tracked($regions) => Tracked(_content))]
+         $alloc;
+         proof! { assume(result is Ok); }
+         result
+diff --git a/ostd/src/mm/heap/mod.rs b/ostd/src/mm/heap/mod.rs
+index 5dda22aa5..fd4795070 100644
+--- a/ostd/src/mm/heap/mod.rs
++++ b/ostd/src/mm/heap/mod.rs
+@@ -1,22 +1,25 @@
+ // SPDX-License-Identifier: MPL-2.0
+ //! Manages the kernel heap using slab or buddy allocation strategies.
+-use core::{
+-    alloc::{AllocError, GlobalAlloc, Layout},
+-    ptr::NonNull,
+-};
+-
+-use crate::mm::Vaddr;
+-
+ mod slab;
+ mod slot;
+ mod slot_list;
++/* #[cfg(ktest)] */
++mod test;
+ 
+ pub use self::{
+-    slab::{Slab, SlabMeta},
+-    slot::{HeapSlot, SlotInfo},
++    slab::{Slab, SlabMeta, StoredSlabMeta},
++    slot::{HeapSlot, HeapSlotPerm, LargeAllocFrameMeta, SlotInfo},
+     slot_list::SlabSlotList,
+ };
+ 
++/* The global allocator is not migrated yet: it needs `extern` statics and `crate::panic`.
++use core::{
++    alloc::{AllocError, GlobalAlloc, Layout},
++    ptr::NonNull,
++};
++
++use crate::mm::Vaddr;
++
+ /// The trait for the global heap allocator.
+ ///
+ /// By providing the slab ([`Slab`]) and heap slot ([`HeapSlot`])
+@@ -49,14 +52,14 @@ pub trait GlobalHeapAllocator: Sync {
+     fn dealloc(&self, slot: HeapSlot) -> Result<(), AllocError>;
+ }
+ 
+-extern "Rust" {
++unsafe extern "Rust" {
+     /// The reference to the global heap allocator generated by the
+     /// [`crate::global_heap_allocator`] attribute.
+     static __GLOBAL_HEAP_ALLOCATOR_REF: &'static dyn GlobalHeapAllocator;
+ 
+     /// Gets the size and type of heap slots to serve allocations of the layout.
+     /// See [`crate::global_heap_allocator_slot_map`].
+-    fn __GLOBAL_HEAP_SLOT_INFO_FROM_LAYOUT(layout: Layout) -> Option<SlotInfo>;
++    fn __global_heap_slot_info_from_layout(layout: Layout) -> Option<SlotInfo>;
+ }
+ 
+ /// Gets the reference to the user-defined global heap allocator.
+@@ -73,18 +76,18 @@ fn get_global_heap_allocator() -> &'static dyn GlobalHeapAllocator {
+ /// See [`crate::global_heap_allocator_slot_map`].
+ fn slot_size_from_layout(layout: Layout) -> Option<SlotInfo> {
+     // SAFETY: This up-call is redirected safely to Rust code by OSDK.
+-    unsafe { __GLOBAL_HEAP_SLOT_INFO_FROM_LAYOUT(layout) }
++    unsafe { __global_heap_slot_info_from_layout(layout) }
+ }
+ 
+ macro_rules! abort_with_message {
+     ($($arg:tt)*) => {
+-        log::error!($($arg)*);
++        crate::error!($($arg)*);
+         crate::panic::abort();
+     };
+ }
+ 
+ #[alloc_error_handler]
+-fn handle_alloc_error(layout: core::alloc::Layout) -> ! {
++fn handle_alloc_error(layout: Layout) -> ! {
+     abort_with_message!("Heap allocation error, layout = {:#x?}", layout);
+ }
+ 
+@@ -108,7 +111,7 @@ unsafe impl GlobalAlloc for AllocDispatch {
+ 
+         if required_slot.size() != slot.size()
+             || slot.size() < layout.size()
+-            || slot.as_ptr() as Vaddr % layout.align() != 0
++            || !(slot.as_ptr() as Vaddr).is_multiple_of(layout.align())
+         {
+             abort_with_message!(
+                 "Heap allocation mismatch: slot ptr = {:p}, size = {:x}; layout = {:#x?}; required_slot = {:#x?}",
+@@ -147,3 +150,4 @@ unsafe impl GlobalAlloc for AllocDispatch {
+         }
+     }
+ }
++*/
+diff --git a/ostd/src/mm/heap/slab.rs b/ostd/src/mm/heap/slab.rs
+index a37810edc..83727d222 100644
+--- a/ostd/src/mm/heap/slab.rs
++++ b/ostd/src/mm/heap/slab.rs
+@@ -1,22 +1,44 @@
+ // SPDX-License-Identifier: MPL-2.0
+ //! Slabs for implementing the slab allocator.
++use vstd::{
++    prelude::*,
++    raw_ptr::with_exposed_provenance,
++    set_lib::{lemma_int_range, lemma_len_subset, set_int_range},
++};
++use vstd_extra::{cast_ptr::Repr, ownership::*};
++
++use crate::specs::mm::{
++    frame::{
++        content::FrameContentPerm,
++        linked_list::linked_list_owners::{LinkOwner, MetaSlotSmall},
++        mapping::{frame_to_index, group_page_meta},
++        meta_region_owners::MetaRegionOwners,
++        unique::UniqueFrameOwner,
++    },
++    io::VmIoOwner,
++};
++
+ use core::{alloc::AllocError, ptr::NonNull};
+ 
+-use super::{slot::HeapSlot, slot_list::SlabSlotList};
++use super::{
++    slot::{HeapSlot, HeapSlotPerm, SlotInfo, lemma_linear_mapping, valid_slot_size},
++    slot_list::{FreeSlotPerm, SlabSlotList, lemma_free_slots_distinct},
++};
+ use crate::mm::{
+-    FrameAllocOptions, PAGE_SIZE, UniqueFrame,
++    FrameAllocOptions, PAGE_SIZE, UniqueFrame, Vaddr,
+     frame::{linked_list::Link, meta::AnyFrameMeta},
+     paddr_to_vaddr,
+ };
+ 
++verus! {
++
+ /// A slab.
+ ///
+ /// The slot size is the maximum size of objects that can be allocated from the
+ /// slab. The slab is densely divided into slots of this size.
+ ///
+ /// The `SLOT_SIZE` is the size of the slots in bytes. The size of the slots
+-/// cannot be smaller than the size of [`usize`]. It must be smaller than or
+-/// equal to [`PAGE_SIZE`].
++/// cannot be smaller than the size of [`usize`]. It must divide [`PAGE_SIZE`].
+ ///
+ /// A slab should have the size of one basic page. This restriction may be
+ /// lifted in the future.
+@@ -25,13 +47,14 @@ pub type Slab<const SLOT_SIZE: usize> = UniqueFrame<Link<SlabMeta<SLOT_SIZE>>>;
+ /// Frame metadata of a slab.
+ ///
+ /// Each slab is backed by a [`UniqueFrame`].
+-#[derive(Debug)]
++/* `Tracked` has no `Debug` implementation.
++ * Origin Rust: #[derive(Debug)]
++ */
+ pub struct SlabMeta<const SLOT_SIZE: usize> {
+     /// The list of free slots inside the slab.
+     ///
+     /// Slots not inside the slab should not be in the list.
+     free_list: SlabSlotList<SLOT_SIZE>,
+-
+     /// The number of allocated slots in the slab.
+     ///
+     /// Even if a slot is free, as long as it does not stay in the
+@@ -39,94 +62,716 @@ pub struct SlabMeta<const SLOT_SIZE: usize> {
+     nr_allocated: u16,
+ }
+ 
+-unsafe impl<const SLOT_SIZE: usize> Send for SlabMeta<SLOT_SIZE> {}
+-unsafe impl<const SLOT_SIZE: usize> Sync for SlabMeta<SLOT_SIZE> {}
++#[verifier::external]
++unsafe impl<const SLOT_SIZE: usize> Send for SlabMeta<SLOT_SIZE> {
++
++}
++
++#[verifier::external]
++unsafe impl<const SLOT_SIZE: usize> Sync for SlabMeta<SLOT_SIZE> {
++
++}
++
++/// [`SlabMeta`] as stored in the metadata slot, where the slot size is not known.
++// Keep this representation within the existing metadata storage budget.
++#[repr(C, packed)]
++pub struct StoredSlabMeta {
++    head: Option<NonNull<u8>>,
++    nr_allocated: u16,
++    #[cfg(verus_keep_ghost_body)]
++    tracked_slots: Tracked<Seq<FreeSlotPerm>>,
++}
++
++// SAFETY: See `SlabMeta`.
++#[verifier::external]
++unsafe impl Send for StoredSlabMeta {
++
++}
++
++#[verifier::external]
++unsafe impl Sync for StoredSlabMeta {
++
++}
++
++impl<const SLOT_SIZE: usize> Repr<MetaSlotSmall> for SlabMeta<SLOT_SIZE> {
++    open spec fn wf(r: MetaSlotSmall) -> bool {
++        r is Slab
++    }
++
++    closed spec fn from_repr_spec(r: MetaSlotSmall) -> Self {
++        SlabMeta {
++            free_list: SlabSlotList {
++                head: r->Slab_0.head,
++                #[cfg(verus_keep_ghost_body)]
++                tracked_slots: r->Slab_0.tracked_slots,
++            },
++            nr_allocated: r->Slab_0.nr_allocated,
++        }
++    }
++
++    fn to_repr(self) -> MetaSlotSmall {
++        MetaSlotSmall::Slab(
++            StoredSlabMeta {
++                head: self.free_list.head,
++                nr_allocated: self.nr_allocated,
++                #[cfg(verus_keep_ghost_body)]
++                tracked_slots: self.free_list.tracked_slots,
++            },
++        )
++    }
++
++    // TRUSTED: upstream casts the metadata slot to `*const SlabMeta<SLOT_SIZE>`. The
++    // representation cannot name the const parameter `SLOT_SIZE`, so there is no verified
++    // projection to a reference. `Link::from_borrowed` is axiomatized in the same way.
++    #[verifier::external_body]
++    fn from_borrowed<'a>(r: &'a MetaSlotSmall) -> &'a Self {
++        unimplemented!()
++    }
++
++    // TRUSTED: see `from_borrowed`.
++    #[verifier::external_body]
++    fn from_borrowed_mut<'a>(r: &'a mut MetaSlotSmall) -> &'a mut Self {
++        unimplemented!()
++    }
++}
+ 
+ unsafe impl<const SLOT_SIZE: usize> AnyFrameMeta for SlabMeta<SLOT_SIZE> {
+-    fn on_drop(&mut self, _reader: &mut crate::mm::VmReader<crate::mm::Infallible>) {
++    /// Dropping a slab with allocated slots panics.
++    closed spec fn on_drop_pre(
++        &self,
++        _reader: crate::mm::VmReader<'_, crate::mm::Infallible>,
++        _regions: MetaRegionOwners,
++        _vm_io_owner: VmIoOwner,
++    ) -> bool {
++        self.nr_allocated == 0
++    }
++
++    fn on_drop(
++        &mut self,
++        _reader: &mut crate::mm::VmReader<crate::mm::Infallible>,
++        Tracked(_regions): Tracked<&mut MetaRegionOwners>,
++        Tracked(_vm_io_owner): Tracked<&mut VmIoOwner>,
++    ) {
+         if self.nr_allocated != 0 {
+             // FIXME: We have no mechanisms to forget the slab once we are here,
+             // so we require the user to deallocate all slots before dropping.
+-            panic!("{} slots allocated when dropping a slab", self.nr_allocated);
++            /* Verus does not support the formatted argument.
++             * Origin Rust:
++             * panic!("{} slots allocated when dropping a slab", self.nr_allocated);
++             */
++            panic!("slots allocated when dropping a slab");
+         }
+     }
+ 
+     fn is_untyped(&self) -> bool {
+         false
+     }
++
++    uninterp spec fn vtable_ptr(&self) -> usize;
++}
++
++/// `ptr` is the start of one of the slots into which the page at `page` is divided.
++pub open spec fn is_slot_of_page(ptr: *mut u8, page: Vaddr, slot_size: usize) -> bool {
++    &&& page <= ptr.addr()
++    &&& ptr.addr() + slot_size <= page + PAGE_SIZE
++    &&& (ptr.addr() - page) % slot_size as int == 0
+ }
+ 
++#[verus_verify]
+ impl<const SLOT_SIZE: usize> SlabMeta<SLOT_SIZE> {
++    /// The free slots. The last element is allocated next.
++    pub closed spec fn free_slots(self) -> Seq<*mut u8> {
++        self.free_list@
++    }
++
++    pub closed spec fn nr_allocated_spec(&self) -> u16 {
++        self.nr_allocated
++    }
++
++    pub open spec fn capacity_spec(&self) -> u16 {
++        (PAGE_SIZE / SLOT_SIZE) as u16
++    }
++
++    pub closed spec fn free_list_inv(self) -> bool {
++        self.free_list.inv()
++    }
++
++    /// The invariant of the metadata of the slab whose memory starts at `page`.
++    pub open spec fn inv_at(self, page: Vaddr) -> bool {
++        &&& valid_slot_size(SLOT_SIZE)
++        &&& self.free_list_inv()
++        &&& self.free_slots().len() + self.nr_allocated() == self.capacity()
++        &&& forall|i: int|
++            0 <= i < self.free_slots().len() ==> is_slot_of_page(
++                #[trigger] self.free_slots()[i],
++                page,
++                SLOT_SIZE,
++            )
++    }
++
+     /// Gets the capacity of the slab (regardless of the number of allocated slots).
++    #[verifier::when_used_as_spec(capacity_spec)]
++    #[verus_spec(
++        requires
++            valid_slot_size(SLOT_SIZE),
++        returns
++            self.capacity(),
++    )]
+     pub const fn capacity(&self) -> u16 {
+         (PAGE_SIZE / SLOT_SIZE) as u16
+     }
+ 
+     /// Gets the number of allocated slots.
++    #[verifier::when_used_as_spec(nr_allocated_spec)]
++    #[verus_spec(
++        returns
++            self.nr_allocated(),
++    )]
+     pub fn nr_allocated(&self) -> u16 {
+         self.nr_allocated
+     }
+ 
+     /// Allocates a slot from the slab.
++    #[verus_spec(res =>
++        requires
++            exists|page: Vaddr| old(self).inv_at(page),
++        ensures
++            res is Ok <==> old(self).free_slots().len() > 0,
++            res is Err ==> *final(self) == *old(self),
++            res matches Ok(slot) ==> {
++                &&& slot.inv()
++                &&& slot.info() == SlotInfo::SlabSlot(SLOT_SIZE)
++                &&& slot.as_ptr() == old(self).free_slots().last()
++                &&& final(self).free_slots() == old(self).free_slots().drop_last()
++                &&& final(self).nr_allocated() == old(self).nr_allocated() + 1
++                &&& forall|i: int|
++                    0 <= i < final(self).free_slots().len() ==> (
++                    #[trigger] final(self).free_slots()[i]).addr() != slot.as_ptr().addr()
++                &&& forall|page: Vaddr| #[trigger]
++                    old(self).inv_at(page) ==> {
++                        &&& final(self).inv_at(page)
++                        &&& is_slot_of_page(slot.as_ptr(), page, SLOT_SIZE)
++                    }
++            },
++    )]
+     pub fn alloc(&mut self) -> Result<HeapSlot, AllocError> {
++        proof {
++            lemma_capacity(SLOT_SIZE);
++        }
+         let Some(allocated) = self.free_list.pop() else {
+-            log::error!("Allocating a slot from a full slab");
++            crate::error!("Allocating a slot from a full slab");
+             return Err(AllocError);
+         };
+         self.nr_allocated += 1;
++        proof {
++            let free = old(self).free_slots();
++            assert forall|page: Vaddr| #[trigger] old(self).inv_at(page) implies {
++                &&& self.inv_at(page)
++                &&& is_slot_of_page(allocated.as_ptr(), page, SLOT_SIZE)
++            } by {
++                assert(is_slot_of_page(free[free.len() - 1], page, SLOT_SIZE));
++                assert forall|i: int| 0 <= i < self.free_slots().len() implies is_slot_of_page(
++                    #[trigger] self.free_slots()[i],
++                    page,
++                    SLOT_SIZE,
++                ) by {
++                    assert(self.free_slots()[i] == free[i]);
++                }
++            }
++        }
+         Ok(allocated)
+     }
+ }
+ 
++impl<const SLOT_SIZE: usize> Slab<SLOT_SIZE> {
++    pub open spec fn slab_meta(
++        self,
++        owner: UniqueFrameOwner<Link<SlabMeta<SLOT_SIZE>>>,
++    ) -> SlabMeta<SLOT_SIZE> {
++        self.meta_value(owner).meta
++    }
++
++    /// The virtual address of the slab's memory.
++    pub open spec fn page_vaddr(self) -> Vaddr {
++        paddr_to_vaddr(self.start_paddr_spec())
++    }
++
++    /// The handle is valid, and its metadata describes its own page.
++    ///
++    /// Safe code can break the second part by swapping the metadata of two slabs
++    /// through [`UniqueFrame::meta_mut`].
++    pub open spec fn slab_inv(self, owner: UniqueFrameOwner<Link<SlabMeta<SLOT_SIZE>>>) -> bool {
++        &&& self.inv()
++        &&& self.wf(owner)
++        &&& self.meta_wf(owner)
++        &&& owner.inv()
++        &&& self.slab_meta(owner).inv_at(self.page_vaddr())
++    }
++}
++
++#[verus_verify]
+ impl<const SLOT_SIZE: usize> Slab<SLOT_SIZE> {
+     /// Allocates a new slab of the given size.
+     ///
+     /// If the size is less than `SLOT_SIZE` or [`PAGE_SIZE`], the size will be
+     /// the maximum of the two.
++    #[verus_spec(res =>
++        with
++            Tracked(regions): Tracked<&mut MetaRegionOwners>,
++                -> owner: Tracked<Option<UniqueFrameOwner<Link<SlabMeta<SLOT_SIZE>>>>>,
++        requires
++            old(regions).inv(),
++            valid_slot_size(SLOT_SIZE),
++        ensures
++            final(regions).inv(),
++            res is Err ==> *final(regions) == *old(regions),
++            res matches Ok(slab) ==> {
++                let meta = slab.slab_meta(owner@->0);
++                &&& owner@ is Some
++                &&& slab.slab_inv(owner@->0)
++                &&& slab.wf_with_region(owner@->0, *final(regions))
++                &&& final(regions).slot_owners[owner@->0.slot_index].in_list_perm.value() == 0
++                &&& meta.nr_allocated() == 0
++                &&& meta.free_slots().len() == PAGE_SIZE / SLOT_SIZE
++                &&& forall|i: int|
++                    0 <= i < meta.free_slots().len() ==> (#[trigger] meta.free_slots()[i]).addr()
++                        == slab.page_vaddr() + i * SLOT_SIZE
++            },
++    )]
+     pub fn new() -> crate::prelude::Result<Self> {
+-        const { assert!(SLOT_SIZE <= PAGE_SIZE) };
+-        // To ensure we can store a pointer in each slot.
+-        const { assert!(SLOT_SIZE >= core::mem::size_of::<usize>()) };
+-        // To ensure `nr_allocated` can be stored in a `u16`.
+-        const { assert!(PAGE_SIZE / SLOT_SIZE <= u16::MAX as usize) };
+-
+-        let mut slab: Slab<SLOT_SIZE> = FrameAllocOptions::new()
+-            .zeroed(false)
+-            .alloc_frame_with(Link::new(SlabMeta::<SLOT_SIZE> {
+-                free_list: SlabSlotList::new(),
+-                nr_allocated: 0,
+-            }))?
+-            .try_into()
+-            .unwrap();
++        /* Verus does not support inline `const` blocks. `valid_slot_size` implies the assertions.
++         * Origin Rust:
++         * const { assert!(SLOT_SIZE <= PAGE_SIZE) };
++         * // To ensure we can store a pointer in each slot.
++         * const { assert!(SLOT_SIZE >= size_of::<usize>()) };
++         * // To ensure `nr_allocated` can be stored in a `u16`.
++         * const { assert!(PAGE_SIZE / SLOT_SIZE <= u16::MAX as usize) };
++         * // Ensure that the address of every slot is naturally aligned to `SLOT_SIZE`.
++         * const { assert!(PAGE_SIZE.is_multiple_of(SLOT_SIZE)) };
++         */
++        proof_decl! {
++            lemma_capacity(SLOT_SIZE);
++            lemma_linear_mapping();
++            let tracked content: Option<FrameContentPerm>;
++        }
++
++        /* In vostd, `zeroed` returns `()`, and the `TryFrom` implementation has no specification.
++         * Origin Rust:
++         * let mut slab: Slab<SLOT_SIZE> = FrameAllocOptions::new()
++         *     .zeroed(false)
++         *     .alloc_frame_with(Link::new(SlabMeta::<SLOT_SIZE> {
++         *         free_list: SlabSlotList::new(),
++         *         nr_allocated: 0,
++         *     }))?
++         *     .try_into()
++         *     .unwrap();
++         */
++        let mut options = FrameAllocOptions::new();
++        options.zeroed(false);
++        let res = #[verus_spec(with Tracked(regions) => Tracked(content))]
++        options.alloc_frame_with(
++            Link::new(SlabMeta::<SLOT_SIZE> { free_list: SlabSlotList::new(), nr_allocated: 0 }),
++        );
++        let frame = match res {
++            Ok(frame) => frame,
++            Err(err) => {
++                return #[verus_spec(with |= Tracked(None))]
++                Err(err);
++            },
++        };
++        let res = #[verus_spec(with Tracked(regions))]
++        UniqueFrame::try_from_shared(frame);
++        let mut slab: Slab<SLOT_SIZE> = match res {
++            Ok(slab) => slab,
++            Err(_) => unreachable!(),
++        };
++        proof_decl! {
++            broadcast use group_page_meta;
++            let tracked mut owner = UniqueFrameOwner::<Link<SlabMeta<SLOT_SIZE>>> {
++                meta_own: LinkOwner { slot_vaddr: slab.ptr.addr(), in_list: 0 },
++                slot_index: frame_to_index(slab.start_paddr_spec()),
++            };
++            let tracked FrameContentPerm { mut mem, exposed } = content.tracked_unwrap();
++            let ghost slab_ptr = slab.ptr;
++            assert(slab.wf_with_region(owner, *regions));
++        }
+ 
+         let head_paddr = slab.start_paddr();
+         let head_vaddr = paddr_to_vaddr(head_paddr);
+ 
++        proof_decl! {
++            let ghost mut n: int = 0;
++            lemma_page_vaddr_aligned(head_paddr, SLOT_SIZE);
++        }
+         // Push each slot to the free list.
+-        for slot_offset in (0..PAGE_SIZE).step_by(SLOT_SIZE) {
++        /* vstd does not specify `StepBy` over `RangeInclusive`.
++         * Origin Rust: for slot_offset in (0..=PAGE_SIZE - SLOT_SIZE).step_by(SLOT_SIZE) {
++         */
++        let mut slot_offset: usize = 0;
++        while slot_offset <= PAGE_SIZE - SLOT_SIZE
++            invariant
++                valid_slot_size(SLOT_SIZE),
++                PAGE_SIZE == (PAGE_SIZE / SLOT_SIZE) * SLOT_SIZE,
++                0 < crate::mm::kspace::LINEAR_MAPPING_BASE_VADDR,
++                head_vaddr == paddr_to_vaddr(head_paddr),
++                head_vaddr == head_paddr + crate::mm::kspace::LINEAR_MAPPING_BASE_VADDR,
++                head_vaddr + PAGE_SIZE < usize::MAX,
++                head_paddr < crate::specs::arch::MAX_PADDR,
++                head_paddr % PAGE_SIZE == 0,
++                head_vaddr as int % SLOT_SIZE as int == 0,
++                0 <= n <= PAGE_SIZE / SLOT_SIZE,
++                slot_offset == n * SLOT_SIZE,
++                mem.is_range(head_vaddr + slot_offset, PAGE_SIZE - slot_offset),
++                exposed@ == mem.provenance(),
++                regions.inv(),
++                owner.inv(),
++                slab.inv(),
++                slab.ptr == slab_ptr,
++                slab.start_paddr_spec() == head_paddr,
++                slab.wf_with_region(owner, *regions),
++                slab.slab_meta(owner).nr_allocated == 0,
++                slab.slab_meta(owner).free_list.inv(),
++                slab.slab_meta(owner).free_list@.len() == n,
++                forall|i: int|
++                    0 <= i < n ==> (#[trigger] slab.slab_meta(owner).free_list@[i]).addr()
++                        == head_vaddr + i * SLOT_SIZE,
++            decreases PAGE_SIZE - slot_offset,
++        {
++            proof_decl! {
++                broadcast use vstd::raw_ptr::group_raw_ptr_axioms;
++                let ghost addr = (head_vaddr + slot_offset) as usize;
++                lemma_slot_offset(SLOT_SIZE, n);
++                lemma_multiple_add(head_vaddr as int, n, SLOT_SIZE as int);
++                let ghost range = Set::range(addr as int, addr + SLOT_SIZE);
++                assert(range.subset_of(mem.dom()));
++                let tracked (slot_mem, rest_mem) = mem.split(range);
++                mem = rest_mem;
++                assert(mem.is_range(addr + SLOT_SIZE, PAGE_SIZE - slot_offset - SLOT_SIZE));
++                let tracked perm = HeapSlotPerm {
++                    content: FrameContentPerm { mem: slot_mem, exposed },
++                    frames: None,
++                };
++            }
+             // SAFETY: The slot is within the slab so it can't be NULL.
+-            let slot_ptr = unsafe { NonNull::new_unchecked((head_vaddr + slot_offset) as *mut u8) };
++            /* vstd requires an erased witness for the exposed provenance of this cast.
++             * Origin Rust: NonNull::new_unchecked((head_vaddr + slot_offset) as *mut u8)
++             */
++            let slot_ptr = unsafe {
++                NonNull::new_unchecked(
++                    with_exposed_provenance::<u8>(head_vaddr + slot_offset, Tracked(exposed)),
++                )
++            };
+             // SAFETY: The slot is newly allocated in the slab.
+-            slab.meta_mut()
+-                .free_list
+-                .push(unsafe { HeapSlot::new(slot_ptr, super::SlotInfo::SlabSlot(SLOT_SIZE)) });
++            let slot = unsafe {
++                #[verus_spec(with Tracked(perm))]
++                HeapSlot::new(slot_ptr, SlotInfo::SlabSlot(SLOT_SIZE))
++            };
++            let ghost old_free = slab.slab_meta(owner).free_list@;
++            /* `Link::deref_mut` has no specification.
++             * Origin Rust: slab.meta_mut().free_list.push(...)
++             */
++            (#[verus_spec(with Tracked(&mut owner))]
++            slab.meta_mut()).meta.free_list.push(slot);
++            slot_offset += SLOT_SIZE;
++            proof {
++                n = n + 1;
++                let free = slab.slab_meta(owner).free_list@;
++                assert(free == old_free.push(slot_ptr.as_ptr()));
++                assert forall|i: int| 0 <= i < n implies (#[trigger] free[i]).addr() == head_vaddr
++                    + i * SLOT_SIZE by {
++                    if i < n - 1 {
++                        assert(free[i] == old_free[i]);
++                    }
++                }
++            }
+         }
+ 
++        proof {
++            let cap = PAGE_SIZE as int / SLOT_SIZE as int;
++            assert(n == cap) by (nonlinear_arith)
++                requires
++                    0 <= n <= cap,
++                    n * SLOT_SIZE > PAGE_SIZE - SLOT_SIZE,
++                    PAGE_SIZE == cap * SLOT_SIZE,
++                    SLOT_SIZE > 0,
++            ;
++            let meta = slab.slab_meta(owner);
++            assert forall|i: int| 0 <= i < meta.free_slots().len() implies is_slot_of_page(
++                #[trigger] meta.free_slots()[i],
++                head_vaddr,
++                SLOT_SIZE,
++            ) by {
++                lemma_slot_offset(SLOT_SIZE, i);
++            }
++        }
++        proof_with!(|= Tracked(Some(owner)));
+         Ok(slab)
+     }
+ 
+     /// Deallocates a slot to the slab.
+     ///
+     /// If the slot does not belong to the slab it returns [`AllocError`].
++    // The last precondition is the panic condition of `SlabSlotList::push`. It holds for every slot
++    // that comes from this slab.
++    #[verus_spec(res =>
++        with
++            Tracked(owner): Tracked<&mut UniqueFrameOwner<Link<SlabMeta<SLOT_SIZE>>>>,
++        requires
++            old(self).slab_inv(*old(owner)),
++            slot.inv(),
++            old(self).start_paddr_spec() <= slot.paddr() < old(self).start_paddr_spec() + PAGE_SIZE
++                ==> slot.info() == SlotInfo::SlabSlot(SLOT_SIZE),
++        ensures
++            final(self).slab_inv(*final(owner)),
++            final(self).ptr == old(self).ptr,
++            forall|regions: MetaRegionOwners| #[trigger]
++                old(self).wf_with_region(*old(owner), regions) ==> final(self).wf_with_region(
++                    *final(owner),
++                    regions,
++                ),
++            res is Ok <==> old(self).start_paddr_spec() <= slot.paddr() < old(
++                self,
++            ).start_paddr_spec() + PAGE_SIZE,
++            res is Err ==> *final(self) == *old(self) && *final(owner) == *old(owner),
++            res is Ok ==> {
++                let pre = old(self).slab_meta(*old(owner));
++                let post = final(self).slab_meta(*final(owner));
++                &&& post.free_slots() == pre.free_slots().push(slot.as_ptr())
++                &&& post.nr_allocated() == pre.nr_allocated() - 1
++            },
++    )]
+     pub fn dealloc(&mut self, slot: HeapSlot) -> Result<(), AllocError> {
++        proof_decl! {
++            broadcast use group_page_meta;
++            let ghost page = self.page_vaddr();
++            let ghost pre = self.slab_meta(*owner);
++            let ghost ptr = slot.as_ptr();
++        }
++        /* Origin Rust: `paddr()` is named `start_paddr()` in vostd. */
+         if !(self.start_paddr()..self.start_paddr() + self.size()).contains(&slot.paddr()) {
+-            log::error!("Deallocating a slot to a slab that does not own the slot");
++            crate::error!("Deallocating a slot to a slab that does not own the slot");
+             return Err(AllocError);
+         }
+         debug_assert_eq!(slot.size(), SLOT_SIZE);
+-        self.meta_mut().free_list.push(slot);
+-        self.meta_mut().nr_allocated -= 1;
++        /* `Link::deref_mut` has no specification.
++         * Origin Rust: self.meta_mut().free_list.push(slot);
++         */
++        (#[verus_spec(with Tracked(&mut *owner))]
++        self.meta_mut()).meta.free_list.push(slot);
++        proof {
++            lemma_capacity(SLOT_SIZE);
++            lemma_page_vaddr_aligned(self.start_paddr_spec(), SLOT_SIZE);
++            lemma_aligned_addr_is_slot(ptr, page, SLOT_SIZE);
++            let list = self.slab_meta(*owner).free_list;
++            assert(list@ == pre.free_slots().push(ptr));
++            assert forall|i: int| 0 <= i < list@.len() implies is_slot_of_page(
++                #[trigger] list@[i],
++                page,
++                SLOT_SIZE,
++            ) by {
++                if i < pre.free_slots().len() {
++                    assert(list@[i] == pre.free_slots()[i]);
++                }
++            }
++            lemma_free_slots_distinct(list);
++            lemma_free_slots_at_most_capacity(list@, page, SLOT_SIZE);
++        }
++        (#[verus_spec(with Tracked(&mut *owner))]
++        self.meta_mut()).meta.nr_allocated -= 1;
+ 
+         Ok(())
+     }
+ }
++
++proof fn lemma_capacity(slot_size: usize)
++    requires
++        valid_slot_size(slot_size),
++    ensures
++        1 <= PAGE_SIZE / slot_size <= 512,
++        PAGE_SIZE == (PAGE_SIZE / slot_size) * slot_size,
++{
++    vstd::arithmetic::div_mod::lemma_fundamental_div_mod(PAGE_SIZE as int, slot_size as int);
++    let q = PAGE_SIZE as int / slot_size as int;
++    assert(PAGE_SIZE == q * slot_size) by (nonlinear_arith)
++        requires
++            PAGE_SIZE == slot_size * q + 0,
++    ;
++    assert(1 <= q <= 512) by (nonlinear_arith)
++        requires
++            4096 == q * slot_size,
++            8 <= slot_size,
++    ;
++}
++
++/// The `i`-th slot lies within the page.
++proof fn lemma_slot_offset(slot_size: usize, i: int)
++    requires
++        valid_slot_size(slot_size),
++        0 <= i,
++        i < PAGE_SIZE / slot_size || i * slot_size <= PAGE_SIZE - slot_size,
++    ensures
++        i < PAGE_SIZE / slot_size,
++        0 <= i * slot_size,
++        i * slot_size + slot_size <= PAGE_SIZE,
++        (i + 1) * slot_size == i * slot_size + slot_size,
++        (i * slot_size) % slot_size as int == 0,
++{
++    lemma_capacity(slot_size);
++    let q = PAGE_SIZE as int / slot_size as int;
++    assert(i < q && 0 <= i * slot_size && i * slot_size + slot_size <= PAGE_SIZE && (i + 1)
++        * slot_size == i * slot_size + slot_size) by (nonlinear_arith)
++        requires
++            0 <= i,
++            slot_size > 0,
++            PAGE_SIZE == q * slot_size,
++            i < q || i * slot_size <= PAGE_SIZE - slot_size,
++    ;
++    vstd::arithmetic::div_mod::lemma_mod_multiples_basic(i, slot_size as int);
++}
++
++proof fn lemma_multiple_add(base: int, k: int, size: int)
++    requires
++        size > 0,
++        base % size == 0,
++    ensures
++        (base + k * size) % size == 0,
++{
++    vstd::arithmetic::div_mod::lemma_mod_multiples_vanish(k, base, size);
++    assert(k * size == size * k) by (nonlinear_arith);
++}
++
++/// The linear mapping of a frame is aligned to every slot size.
++proof fn lemma_page_vaddr_aligned(paddr: usize, slot_size: usize)
++    requires
++        valid_slot_size(slot_size),
++        paddr % PAGE_SIZE == 0,
++        paddr < crate::specs::arch::MAX_PADDR,
++    ensures
++        paddr_to_vaddr(paddr) as int % slot_size as int == 0,
++{
++    lemma_linear_mapping();
++    let vaddr = paddr_to_vaddr(paddr) as int;
++    assert(vaddr % 4096 == 0);
++    lemma_capacity(slot_size);
++    let q = PAGE_SIZE as int / slot_size as int;
++    let m = vaddr / 4096;
++    assert(vaddr == (m * q) * slot_size) by (nonlinear_arith)
++        requires
++            vaddr == 4096 * m,
++            4096 == q * slot_size,
++    ;
++    vstd::arithmetic::div_mod::lemma_mod_multiples_basic(m * q, slot_size as int);
++}
++
++/// An aligned address within the page is the start of a slot.
++proof fn lemma_aligned_addr_is_slot(ptr: *mut u8, page: Vaddr, slot_size: usize)
++    requires
++        valid_slot_size(slot_size),
++        page as int % slot_size as int == 0,
++        ptr.addr() as int % slot_size as int == 0,
++        page <= ptr.addr() < page + PAGE_SIZE,
++    ensures
++        is_slot_of_page(ptr, page, slot_size),
++{
++    let size = slot_size as int;
++    let offset = ptr.addr() - page;
++    vstd::arithmetic::div_mod::lemma_sub_mod_noop(ptr.addr() as int, page as int, size);
++    assert(offset % size == 0) by {
++        vstd::arithmetic::div_mod::lemma_small_mod(0, slot_size as nat);
++    }
++    vstd::arithmetic::div_mod::lemma_fundamental_div_mod(offset, size);
++    lemma_capacity(slot_size);
++    let k = offset / size;
++    let q = PAGE_SIZE as int / size;
++    assert(offset + size <= PAGE_SIZE) by (nonlinear_arith)
++        requires
++            offset == size * k + 0,
++            PAGE_SIZE == q * size,
++            offset < PAGE_SIZE,
++            size > 0,
++    ;
++}
++
++/// Distinct slots of one page do not overlap.
++pub proof fn lemma_slots_do_not_overlap(a: *mut u8, b: *mut u8, page: Vaddr, slot_size: usize)
++    requires
++        slot_size > 0,
++        is_slot_of_page(a, page, slot_size),
++        is_slot_of_page(b, page, slot_size),
++        a.addr() != b.addr(),
++    ensures
++        a.addr() + slot_size <= b.addr() || b.addr() + slot_size <= a.addr(),
++{
++    let size = slot_size as int;
++    let x = a.addr() - page;
++    let y = b.addr() - page;
++    vstd::arithmetic::div_mod::lemma_fundamental_div_mod(x, size);
++    vstd::arithmetic::div_mod::lemma_fundamental_div_mod(y, size);
++    let i = x / size;
++    let j = y / size;
++    if i < j {
++        assert(size * i + size <= size * j) by (nonlinear_arith)
++            requires
++                i + 1 <= j,
++                size > 0,
++        ;
++    } else if j < i {
++        assert(size * j + size <= size * i) by (nonlinear_arith)
++            requires
++                j + 1 <= i,
++                size > 0,
++        ;
++    }
++}
++
++/// A page has no more distinct slots than its capacity.
++proof fn lemma_free_slots_at_most_capacity(slots: Seq<*mut u8>, page: Vaddr, slot_size: usize)
++    requires
++        valid_slot_size(slot_size),
++        forall|i: int|
++            0 <= i < slots.len() ==> is_slot_of_page(#[trigger] slots[i], page, slot_size),
++        forall|i: int, j: int|
++            #![trigger slots[i], slots[j]]
++            0 <= i < j < slots.len() ==> slots[i].addr() != slots[j].addr(),
++    ensures
++        slots.len() <= PAGE_SIZE / slot_size,
++{
++    let size = slot_size as int;
++    let cap = PAGE_SIZE as int / size;
++    lemma_capacity(slot_size);
++    let indices = Seq::new(slots.len(), |i: int| (slots[i].addr() - page) / size);
++    assert forall|i: int| 0 <= i < slots.len() implies {
++        &&& slots[i].addr() - page == size * #[trigger] indices[i]
++        &&& 0 <= indices[i] < cap
++    } by {
++        let x = slots[i].addr() - page;
++        assert(is_slot_of_page(slots[i], page, slot_size));
++        vstd::arithmetic::div_mod::lemma_fundamental_div_mod(x, size);
++        let k = x / size;
++        assert(0 <= k < cap) by (nonlinear_arith)
++            requires
++                x == size * k + 0,
++                0 <= x,
++                x + size <= PAGE_SIZE,
++                PAGE_SIZE == cap * size,
++                size > 0,
++        ;
++    }
++    assert(indices.no_duplicates()) by {
++        assert forall|i: int, j: int|
++            0 <= i < indices.len() && 0 <= j < indices.len() && i != j implies indices[i]
++            != indices[j] by {
++            if i < j {
++                assert(slots[i].addr() != slots[j].addr());
++            } else {
++                assert(slots[j].addr() != slots[i].addr());
++            }
++        }
++    }
++    indices.unique_seq_to_set();
++    lemma_int_range(0, cap);
++    assert(indices.to_set().subset_of(set_int_range(0, cap)));
++    lemma_len_subset(indices.to_set(), set_int_range(0, cap));
++}
++
++} // verus!
+diff --git a/ostd/src/mm/heap/slot.rs b/ostd/src/mm/heap/slot.rs
+index f85b9abe4..6aaa35c18 100644
+--- a/ostd/src/mm/heap/slot.rs
++++ b/ostd/src/mm/heap/slot.rs
+@@ -1,17 +1,39 @@
+ // SPDX-License-Identifier: MPL-2.0
+ //! Heap slots for allocations.
+-use core::{alloc::AllocError, ptr::NonNull};
++use vstd::{prelude::*, raw_ptr::with_exposed_provenance};
++use vstd_extra::{cast_ptr::Repr, ownership::*};
+ 
+-use crate::{
+-    impl_frame_meta_for,
+-    mm::{
+-        FrameAllocOptions, PAGE_SIZE, Paddr, Segment, Vaddr, kspace::LINEAR_MAPPING_BASE_VADDR,
+-        paddr_to_vaddr,
++use crate::specs::{
++    arch::MAX_PADDR,
++    mm::frame::{
++        content::FrameContentPerm,
++        frame_specs::FrameRawPerms,
++        mapping::{frame_to_index, index_to_meta},
++        meta_owners::MetaSlotStorage,
++        meta_region_owners::MetaRegionOwners,
+     },
+ };
+ 
++use core::{alloc::AllocError, ptr::NonNull};
++
++use crate::mm::{
++    FrameAllocOptions, PAGE_SIZE, Paddr, Segment, Vaddr,
++    frame::meta::{AnyFrameMeta, REF_COUNT_MAX, mapping::frame_to_meta},
++    kspace::LINEAR_MAPPING_BASE_VADDR,
++    paddr_to_vaddr,
++};
++
++verus! {
++
++#[verifier::external_type_specification]
++pub struct ExAllocError(AllocError);
++
+ /// A slot that will become or has been turned from a heap allocation.
+ ///
++/// The slot size can be obtained from [`Self::size`].
++/// The address of a slot from a [`Slab`] is guaranteed to be aligned to its size.
++/// The address of a slot from a [`Segment`] is guaranteed to be aligned to [`PAGE_SIZE`].
++///
+ /// Heap slots can come from [`Slab`] or directly from a typed [`Segment`].
+ ///
+ /// Heap slots can be used to fulfill heap allocations requested by the allocator.
+@@ -21,15 +43,29 @@ use crate::{
+ /// size of the [`Segment`].
+ ///
+ /// [`Slab`]: super::Slab
++/* Verus treats a type as opaque where one of its fields is private, and the sibling modules
++ * need `tracked_perm`.
++ * Origin Rust: addr: NonNull<u8>, info: SlotInfo
++ */
+ pub struct HeapSlot {
+     /// The address of the slot.
+-    addr: NonNull<u8>,
++    pub(super) addr: NonNull<u8>,
+     /// The type and size of the slot.
+-    info: SlotInfo,
++    pub(super) info: SlotInfo,
++    /// The memory of the slot.
++    #[cfg(verus_keep_ghost_body)]
++    pub(super) tracked_perm: Tracked<HeapSlotPerm>,
++}
++
++/// Ownership of the memory behind a [`HeapSlot`].
++pub tracked struct HeapSlotPerm {
++    pub content: FrameContentPerm,
++    /// The forgotten frame handles of a large slot, in address order.
++    pub frames: Option<Seq<FrameRawPerms>>,
+ }
+ 
+ /// The type and size of the heap slot that should be used for the allocation.
+-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+ pub enum SlotInfo {
+     /// The slot is from a [`super::Slab`].
+     ///
+@@ -44,8 +80,19 @@ pub enum SlotInfo {
+ }
+ 
+ impl SlotInfo {
++    pub open spec fn size_spec(&self) -> usize {
++        match self {
++            Self::SlabSlot(size) => *size,
++            Self::LargeSlot(size) => *size,
++        }
++    }
++
+     /// Gets the size of the slot.
+-    pub fn size(&self) -> usize {
++    #[verifier::when_used_as_spec(size_spec)]
++    pub fn size(&self) -> usize
++        returns
++            self.size(),
++    {
+         match self {
+             Self::SlabSlot(size) => *size,
+             Self::LargeSlot(size) => *size,
+@@ -53,7 +100,89 @@ impl SlotInfo {
+     }
+ }
+ 
++/// The slot sizes accepted by the compile-time assertions of [`super::Slab::new`].
++pub open spec fn valid_slot_size(size: usize) -> bool {
++    &&& size_of::<usize>() <= size <= PAGE_SIZE
++    &&& PAGE_SIZE % size == 0
++}
++
++/// The bytes `[addr, addr + size)` are the linear mapping of tracked physical memory.
++pub open spec fn in_linear_mapping(addr: Vaddr, size: usize) -> bool {
++    LINEAR_MAPPING_BASE_VADDR <= addr && addr + size <= LINEAR_MAPPING_BASE_VADDR + MAX_PADDR
++}
++
++impl HeapSlotPerm {
++    /// The permission gives exclusive access to a whole slot at `ptr`.
++    pub open spec fn wf(self, ptr: *mut u8, info: SlotInfo) -> bool {
++        let paddr = (ptr.addr() - LINEAR_MAPPING_BASE_VADDR) as usize;
++        &&& self.content.covers(paddr, info.size() as int)
++        &&& self.content.mem.provenance() == ptr@.provenance
++        &&& in_linear_mapping(ptr.addr(), info.size())
++        &&& match info {
++            SlotInfo::SlabSlot(size) => valid_slot_size(size) && ptr.addr() % size == 0,
++            SlotInfo::LargeSlot(size) => {
++                &&& size > 0
++                &&& size % PAGE_SIZE == 0
++                &&& paddr % PAGE_SIZE == 0
++                &&& self.frames is Some
++                &&& self.frames->0.len() == size / PAGE_SIZE
++                &&& forall|i: int|
++                    #![trigger self.frames->0[i]]
++                    0 <= i < self.frames->0.len() ==> {
++                        &&& self.frames->0[i].inv()
++                        &&& self.frames->0[i].slot_vaddr() == frame_to_meta(
++                            (paddr + i * PAGE_SIZE) as usize,
++                        )
++                    }
++            },
++        }
++    }
++}
++
++impl Inv for HeapSlot {
++    open spec fn inv(self) -> bool {
++        self.perm().wf(self.as_ptr(), self.info())
++    }
++}
++
++#[verus_verify]
+ impl HeapSlot {
++    pub closed spec fn as_ptr_spec(&self) -> *mut u8 {
++        self.addr.as_ptr()
++    }
++
++    /// The memory of the slot.
++    pub closed spec fn perm(&self) -> HeapSlotPerm {
++        self.tracked_perm@
++    }
++
++    pub closed spec fn info_spec(&self) -> SlotInfo {
++        self.info
++    }
++
++    pub open spec fn paddr_spec(&self) -> Paddr {
++        (self.as_ptr().addr() - LINEAR_MAPPING_BASE_VADDR) as usize
++    }
++
++    /// The frames of a large slot are still accounted for in the metadata region.
++    ///
++    /// This is [`Segment::relate_regions`] for the forgotten segment.
++    pub open spec fn wf_with_region(self, regions: MetaRegionOwners) -> bool {
++        let frames = self.perm().frames->0;
++        &&& forall|i: int|
++            #![trigger frame_to_index((self.paddr_spec() + i * PAGE_SIZE) as usize)]
++            0 <= i < frames.len() ==> {
++                let idx = frame_to_index((self.paddr_spec() + i * PAGE_SIZE) as usize);
++                &&& frames[i].slot_perm == regions.slots[idx]
++                &&& frames[i].metadata_perm.id() == regions.slot_owners[idx].metadata_perm.id()
++                &&& regions.contains(idx)
++                &&& regions.slot_owners[idx].slot_vaddr == index_to_meta(idx)
++                &&& 0 < regions.ref_count(idx) <= REF_COUNT_MAX
++                &&& regions.slot_owners[idx].paths_in_pt.is_empty()
++                &&& regions.slot_owners[idx].usage == frames[i].metadata_perm.resource().usage()
++            }
++    }
++
+     /// Creates a new pointer to a heap slot.
+     ///
+     /// # Safety
+@@ -64,8 +193,24 @@ impl HeapSlot {
+     ///
+     /// If the pointer is from a [`super::Slab`] or [`Segment`], the slot must
+     /// have a size that matches the slot size of the slab or segment respectively.
++    #[verus_spec(res =>
++        with
++            Tracked(perm): Tracked<HeapSlotPerm>,
++        requires
++            perm.wf(addr.as_ptr(), info),
++        ensures
++            res.inv(),
++            res.as_ptr() == addr.as_ptr(),
++            res.info() == info,
++            res.perm() == perm,
++    )]
+     pub(super) unsafe fn new(addr: NonNull<u8>, info: SlotInfo) -> Self {
+-        Self { addr, info }
++        Self {
++            addr,
++            info,
++            #[cfg(verus_keep_ghost_body)]
++            tracked_perm: Tracked(perm),
++        }
+     }
+ 
+     /// Allocates a large slot.
+@@ -77,24 +222,120 @@ impl HeapSlot {
+     /// # Panics
+     ///
+     /// This function panics if the size is not a multiple of [`PAGE_SIZE`].
++    // FIXME: It also panics if the size exceeds `isize::MAX - (PAGE_SIZE - 1)`, because
++    // `alloc_segment_with` unwraps `Layout::from_size_align`. The precondition records this.
++    #[verus_spec(res =>
++        with
++            Tracked(regions): Tracked<&mut MetaRegionOwners>,
++        requires
++            old(regions).inv(),
++            size % PAGE_SIZE == 0,
++            size <= isize::MAX - (PAGE_SIZE - 1),
++        ensures
++            final(regions).inv(),
++            res matches Ok(slot) ==> {
++                &&& slot.inv()
++                &&& slot.info() == SlotInfo::LargeSlot(size)
++                &&& slot.wf_with_region(*final(regions))
++            },
++            size == 0 ==> res is Err,
++            res is Err ==> *final(regions) == *old(regions),
++    )]
+     pub fn alloc_large(size: usize) -> Result<Self, AllocError> {
++        proof {
++            lemma_linear_mapping();
++        }
+         assert_eq!(size % PAGE_SIZE, 0);
+         let nframes = size / PAGE_SIZE;
+-        let segment = FrameAllocOptions::new()
+-            .zeroed(false)
+-            .alloc_segment_with(nframes, |_| LargeAllocFrameMeta)
+-            .map_err(|_| {
+-                log::error!("Failed to allocate a large slot");
+-                AllocError
+-            })?;
++        proof_decl! {
++            let tracked content: Option<FrameContentPerm>;
++        }
++        /* In vostd, `zeroed` returns `()` and the metadata closure also returns the address.
++         * The `map_err` closure becomes a `match` because the error is only logged.
++         * Origin Rust:
++         * let segment = FrameAllocOptions::new()
++         *     .zeroed(false)
++         *     .alloc_segment_with(nframes, |_| LargeAllocFrameMeta)
++         *     .map_err(|_| {
++         *         crate::error!("Failed to allocate a large slot");
++         *         AllocError
++         *     })?;
++         */
++        let mut options = FrameAllocOptions::new();
++        options.zeroed(false);
++        let res = #[verus_spec(with Tracked(regions) => Tracked(content))]
++        options.alloc_segment_with(
++            nframes,
++            |paddr: Paddr| -> (res: (Paddr, LargeAllocFrameMeta))
++                ensures
++                    res.0 == paddr,
++                { (paddr, LargeAllocFrameMeta) },
++        );
++        let segment = match res {
++            Ok(segment) => segment,
++            Err(_) => {
++                crate::error!("Failed to allocate a large slot");
++                return Err(AllocError);
++            },
++        };
+ 
++        proof_decl! {
++            let ghost seg = segment;
++            let tracked raw_perms: Seq<FrameRawPerms>;
++            let tracked content = content.tracked_unwrap();
++            let tracked exposed = content.exposed;
++        }
++        #[verus_spec(with => Tracked(raw_perms))]
+         let paddr_range = segment.into_raw();
+         let vaddr = paddr_to_vaddr(paddr_range.start);
+ 
+-        Ok(Self {
+-            addr: NonNull::new(vaddr as *mut u8).unwrap(),
++        proof_decl! {
++            broadcast use vstd::raw_ptr::group_raw_ptr_axioms;
++            let tracked perm = HeapSlotPerm { content, frames: Some(raw_perms) };
++            assert forall|i: int| #![trigger raw_perms[i]] 0 <= i < raw_perms.len() implies {
++                &&& raw_perms[i].inv()
++                &&& raw_perms[i].slot_vaddr() == frame_to_meta(
++                    (paddr_range.start + i * PAGE_SIZE) as usize,
++                )
++            } by {
++                assert(seg.raw_perms()[i].inv());
++            }
++        }
++        let res = Self {
++            /* vstd requires an erased witness for the exposed provenance of this cast.
++             * Origin Rust: addr: NonNull::new(vaddr as *mut u8).unwrap(),
++             */
++            addr: NonNull::new(with_exposed_provenance::<u8>(vaddr, Tracked(exposed))).unwrap(),
+             info: SlotInfo::LargeSlot(size),
+-        })
++            #[cfg(verus_keep_ghost_body)]
++            tracked_perm: Tracked(perm),
++        };
++        proof {
++            seg.lemma_size();
++            assert(res.paddr_spec() == seg.start_paddr());
++            assert(perm.content.covers(res.paddr_spec(), size as int));
++            assert(raw_perms.len() == size / PAGE_SIZE);
++            assert(res.inv());
++            assert forall|i: int|
++                #![trigger frame_to_index((res.paddr_spec() + i * PAGE_SIZE) as usize)]
++                0 <= i < raw_perms.len() implies {
++                let idx = frame_to_index((res.paddr_spec() + i * PAGE_SIZE) as usize);
++                &&& raw_perms[i].slot_perm == regions.slots[idx]
++                &&& raw_perms[i].metadata_perm.id() == regions.slot_owners[idx].metadata_perm.id()
++                &&& regions.contains(idx)
++                &&& regions.slot_owners[idx].slot_vaddr == index_to_meta(idx)
++                &&& 0 < regions.ref_count(idx) <= REF_COUNT_MAX
++                &&& regions.slot_owners[idx].paths_in_pt.is_empty()
++                &&& regions.slot_owners[idx].usage == raw_perms[i].metadata_perm.resource().usage()
++            } by {
++                assert(frame_to_index((seg.range().start + i * PAGE_SIZE) as usize)
++                    == frame_to_index((res.paddr_spec() + i * PAGE_SIZE) as usize));
++            }
++        }
++        proof {
++            assert(res.wf_with_region(*regions));
++        }
++        Ok(res)
+     }
+ 
+     /// Deallocates a large slot.
+@@ -104,28 +345,83 @@ impl HeapSlot {
+     /// This function aborts if the slot was not allocated with
+     /// [`HeapSlot::alloc_large`], as it requires specific memory management
+     /// operations that only apply to large slots.
++    #[verus_spec(
++        with
++            Tracked(regions): Tracked<&mut MetaRegionOwners>,
++        requires
++            self.inv(),
++            self.info() is LargeSlot,
++            old(regions).inv(),
++            self.wf_with_region(*old(regions)),
++        ensures
++            final(regions).inv(),
++    )]
+     pub fn dealloc_large(self) {
+         let SlotInfo::LargeSlot(size) = self.info else {
+-            log::error!(
++            crate::error!(
+                 "Deallocating a large slot that was not allocated with `HeapSlot::alloc_large`"
+             );
+-            crate::panic::abort();
++            /* `crate::panic` is not enabled in vostd.
++             * Origin Rust: crate::panic::abort();
++             */
++            panic!("Deallocating a slot that is not a large slot");
+         };
+ 
+         debug_assert_eq!(size % PAGE_SIZE, 0);
+         debug_assert_eq!(self.paddr() % PAGE_SIZE, 0);
+         let range = self.paddr()..self.paddr() + size;
+ 
++        proof_decl! {
++            let ghost slot = self;
++            let tracked HeapSlotPerm { content, frames } = self.tracked_perm.get();
++            let tracked raw_perms = frames.tracked_unwrap();
++        }
++        /* `Drop` is modeled by an explicit method because it needs the metadata region.
++         * Origin Rust: drop(unsafe { Segment::<LargeAllocFrameMeta>::from_raw(range) });
++         */
+         // SAFETY: The segment was once forgotten when allocated.
+-        drop(unsafe { Segment::<LargeAllocFrameMeta>::from_raw(range) });
++        let segment = unsafe {
++            #[verus_spec(with Tracked(raw_perms))]
++            Segment::<LargeAllocFrameMeta>::from_raw(range)
++        };
++        proof {
++            segment.lemma_size();
++            assert forall|i: int|
++                #![trigger frame_to_index((segment.range().start + i * PAGE_SIZE) as usize)]
++                0 <= i < segment.len() implies {
++                let idx = frame_to_index((segment.range().start + i * PAGE_SIZE) as usize);
++                &&& segment.raw_perms()[i].slot_perm == regions.slots[idx]
++                &&& segment.raw_perms()[i].inv()
++                &&& regions.contains(idx)
++                &&& regions.slot_owners[idx].inv()
++            } by {
++                assert(segment.raw_perms()[i] == raw_perms[i]);
++                assert(frame_to_index((slot.paddr_spec() + i * PAGE_SIZE) as usize)
++                    == frame_to_index((segment.range().start + i * PAGE_SIZE) as usize));
++            }
++            assert(segment.relate_regions(*regions));
++        }
++        #[verus_spec(with Tracked(regions))]
++        segment.drop();
+     }
+ 
+     /// Gets the physical address of the slot.
++    #[verifier::when_used_as_spec(paddr_spec)]
++    #[verus_spec(
++        requires
++            self.inv(),
++        returns
++            self.paddr(),
++    )]
+     pub fn paddr(&self) -> Paddr {
+         self.addr.as_ptr() as Vaddr - LINEAR_MAPPING_BASE_VADDR
+     }
+ 
+     /// Gets the size of the slot.
++    #[verus_spec(
++        returns
++            self.info().size(),
++    )]
+     pub fn size(&self) -> usize {
+         match self.info {
+             SlotInfo::SlabSlot(size) => size,
+@@ -134,18 +430,90 @@ impl HeapSlot {
+     }
+ 
+     /// Gets the type and size of the slot.
++    #[verifier::when_used_as_spec(info_spec)]
++    #[verus_spec(
++        returns
++            self.info(),
++    )]
+     pub fn info(&self) -> SlotInfo {
+         self.info
+     }
+ 
+     /// Gets the pointer to the slot.
++    #[verifier::when_used_as_spec(as_ptr_spec)]
++    #[verus_spec(
++        returns
++            self.as_ptr(),
++    )]
+     pub fn as_ptr(&self) -> *mut u8 {
+         self.addr.as_ptr()
+     }
+ }
+ 
++/// Reveals the pointer and the permission inside a slot to the sibling modules.
++pub(super) proof fn lemma_slot_perm(slot: HeapSlot)
++    ensures
++        slot.as_ptr() == slot.addr.as_ptr(),
++        slot.perm() == slot.tracked_perm@,
++{
++}
++
++/// The linear mapping is page aligned and does not wrap around.
++pub(super) proof fn lemma_linear_mapping()
++    ensures
++        0 < LINEAR_MAPPING_BASE_VADDR,
++        LINEAR_MAPPING_BASE_VADDR % PAGE_SIZE == 0,
++        LINEAR_MAPPING_BASE_VADDR + MAX_PADDR + PAGE_SIZE < usize::MAX,
++{
++    assert(0 < LINEAR_MAPPING_BASE_VADDR) by (compute_only);
++    assert(LINEAR_MAPPING_BASE_VADDR % PAGE_SIZE == 0) by (compute_only);
++    assert(LINEAR_MAPPING_BASE_VADDR + MAX_PADDR + PAGE_SIZE < usize::MAX) by (compute_only);
++}
++
++/// A slot address is aligned for the link that is stored in a free slot.
++pub proof fn lemma_slot_addr_aligned(addr: usize, size: usize)
++    requires
++        valid_slot_size(size),
++        addr % size == 0,
++    ensures
++        addr as int % vstd::layout::align_of::<usize>() as int == 0,
++{
++    broadcast use {vstd::layout::layout_of_primitives, vstd::layout::align_properties};
++
++    assert(size % 8 == 0) by (bit_vector)
++        requires
++            8 <= size <= 4096,
++            4096usize % size == 0,
++    ;
++    let q = addr as int / size as int;
++    let r = size as int / 8;
++    vstd::arithmetic::div_mod::lemma_fundamental_div_mod(addr as int, size as int);
++    let align = vstd::layout::align_of::<usize>() as int;
++    let c = 8int / align;
++    vstd::arithmetic::div_mod::lemma_fundamental_div_mod(8, align);
++    assert(addr == (c * r * q) * align) by (nonlinear_arith)
++        requires
++            addr == size * q,
++            size == 8 * r,
++            8 == align * c,
++    ;
++    vstd::arithmetic::div_mod::lemma_mod_multiples_basic(c * r * q, align);
++}
++
+ /// The frames allocated for a large allocation.
++/* The type is stored in the public `MetaSlotStorage`.
++ * Origin Rust: pub(crate) struct LargeAllocFrameMeta;
++ */
+ #[derive(Debug)]
+ pub struct LargeAllocFrameMeta;
+ 
+-impl_frame_meta_for!(LargeAllocFrameMeta);
++/* The macro does not provide the uninterpreted `vtable_ptr`.
++ * Origin Rust: impl_frame_meta_for!(LargeAllocFrameMeta);
++ */
++
++// SAFETY: `on_drop` won't read the page.
++unsafe impl AnyFrameMeta for LargeAllocFrameMeta {
++    uninterp spec fn vtable_ptr(&self) -> usize;
++}
++
++} // verus!
+diff --git a/ostd/src/mm/heap/slot_list.rs b/ostd/src/mm/heap/slot_list.rs
+index cce742ff9..011b72200 100644
+--- a/ostd/src/mm/heap/slot_list.rs
++++ b/ostd/src/mm/heap/slot_list.rs
+@@ -1,25 +1,113 @@
+ // SPDX-License-Identifier: MPL-2.0
+ //! Implementation of the free heap slot list.
++use vstd::{
++    prelude::*,
++    raw_ptr::{
++        IsExposed, PointsTo, PointsToRaw, ptr_mut_read, ptr_mut_write, with_exposed_provenance,
++    },
++};
++use vstd_extra::ownership::Inv;
++
++use crate::specs::mm::frame::content::FrameContentPerm;
++
+ use core::ptr::NonNull;
+ 
+-use super::HeapSlot;
++use super::{
++    HeapSlot,
++    slot::{
++        HeapSlotPerm, in_linear_mapping, lemma_linear_mapping, lemma_slot_addr_aligned,
++        lemma_slot_perm, valid_slot_size,
++    },
++};
++
++verus! {
+ 
+ /// A singly-linked list of [`HeapSlot`]s from [`super::Slab`]s.
+ ///
+ /// The slots inside this list will have a size of `SLOT_SIZE`. They can come
+ /// from different slabs.
+-#[derive(Debug)]
++/* `Tracked` has no `Debug` implementation.
++ * Origin Rust: #[derive(Debug)]
++ */
+ pub struct SlabSlotList<const SLOT_SIZE: usize> {
+     /// The head of the list.
+-    head: Option<NonNull<u8>>,
++    pub(super) head: Option<NonNull<u8>>,
++    /// The memory of the free slots. The last element is the head of the list.
++    #[cfg(verus_keep_ghost_body)]
++    pub(super) tracked_slots: Tracked<Seq<FreeSlotPerm>>,
++}
++
++/// The memory of one free slot: a pointer-sized link followed by raw bytes.
++pub tracked struct FreeSlotPerm {
++    pub link: PointsTo<usize>,
++    pub rest: PointsToRaw,
++    pub exposed: IsExposed,
++}
++
++impl FreeSlotPerm {
++    pub open spec fn ptr(self) -> *mut u8 {
++        self.link.ptr() as *mut u8
++    }
++
++    /// The slot has `size` bytes and stores `next` as the address of its successor.
++    pub open spec fn wf(self, size: usize, next: usize) -> bool {
++        let addr = self.ptr().addr();
++        &&& valid_slot_size(size)
++        &&& self.link.is_init()
++        &&& self.link.value() == next
++        &&& self.rest.is_range(addr + size_of::<usize>(), size - size_of::<usize>())
++        &&& self.rest.provenance() == self.ptr()@.provenance
++        &&& self.exposed@ == self.ptr()@.provenance
++        &&& in_linear_mapping(addr, size)
++        &&& addr % size == 0
++    }
++}
++
++/// The address stored in the `i`-th slot from the bottom of the list.
++pub open spec fn next_addr(slots: Seq<FreeSlotPerm>, i: int) -> usize {
++    if i == 0 {
++        0
++    } else {
++        slots[i - 1].ptr().addr()
++    }
+ }
+ 
+ // SAFETY: Any access or modification (i.e., push and pop operations) to the
+ // data pointed to by `head` requires a `&mut SlabSlotList`. Therefore, at any
+ // given time, only one task can access the inner `head`. Additionally, a
+ // `HeapSlot` will not be allocated again as long as it remains in the list.
+-unsafe impl<const SLOT_SIZE: usize> Sync for SlabSlotList<SLOT_SIZE> {}
+-unsafe impl<const SLOT_SIZE: usize> Send for SlabSlotList<SLOT_SIZE> {}
++#[verifier::external]
++unsafe impl<const SLOT_SIZE: usize> Sync for SlabSlotList<SLOT_SIZE> {
++
++}
++
++#[verifier::external]
++unsafe impl<const SLOT_SIZE: usize> Send for SlabSlotList<SLOT_SIZE> {
++
++}
++
++impl<const SLOT_SIZE: usize> View for SlabSlotList<SLOT_SIZE> {
++    type V = Seq<*mut u8>;
++
++    /// The free slots. The last element is the head of the list.
++    closed spec fn view(&self) -> Seq<*mut u8> {
++        self.tracked_slots@.map_values(|slot: FreeSlotPerm| slot.ptr())
++    }
++}
++
++impl<const SLOT_SIZE: usize> Inv for SlabSlotList<SLOT_SIZE> {
++    closed spec fn inv(self) -> bool {
++        let slots = self.tracked_slots@;
++        &&& self.head is None <==> slots.len() == 0
++        &&& self.head matches Some(head) ==> head.as_ptr() == slots.last().ptr()
++        &&& forall|i: int|
++            #![trigger slots[i]]
++            0 <= i < slots.len() ==> slots[i].wf(SLOT_SIZE, next_addr(slots, i))
++        &&& forall|i: int, j: int|
++            #![trigger slots[i], slots[j]]
++            0 <= i < j < slots.len() ==> slots[i].ptr().addr() != slots[j].ptr().addr()
++    }
++}
+ 
+ impl<const SLOT_SIZE: usize> Default for SlabSlotList<SLOT_SIZE> {
+     fn default() -> Self {
+@@ -27,10 +115,26 @@ impl<const SLOT_SIZE: usize> Default for SlabSlotList<SLOT_SIZE> {
+     }
+ }
+ 
++#[verus_verify]
+ impl<const SLOT_SIZE: usize> SlabSlotList<SLOT_SIZE> {
+     /// Creates a new empty list.
+-    pub const fn new() -> Self {
+-        Self { head: None }
++    pub const fn new() -> (res: Self)
++        ensures
++            res.inv(),
++            res@ == Seq::<*mut u8>::empty(),
++    {
++        proof_decl! {
++            let tracked slots = Seq::<FreeSlotPerm>::tracked_empty();
++        }
++        let res = Self {
++            head: None,
++            #[cfg(verus_keep_ghost_body)]
++            tracked_slots: Tracked(slots),
++        };
++        proof {
++            assert(res@ =~= Seq::<*mut u8>::empty());
++        }
++        res
+     }
+ 
+     /// Pushes a slot to the front of the list.
+@@ -41,39 +145,150 @@ impl<const SLOT_SIZE: usize> SlabSlotList<SLOT_SIZE> {
+     ///  - the slot does not come from a slab
+     ///    (i.e., `!matches(slot.info(), SlotInfo::SlabSlot(_))`);
+     ///  - the size of the slot does not match `SLOT_SIZE`.
+-    pub fn push(&mut self, slot: HeapSlot) {
++    pub fn push(&mut self, slot: HeapSlot)
++        requires
++            old(self).inv(),
++            slot.inv(),
++            slot.info() == super::SlotInfo::SlabSlot(SLOT_SIZE),
++        ensures
++            final(self).inv(),
++            final(self)@ == old(self)@.push(slot.as_ptr()),
++            !old(self)@.contains(slot.as_ptr()),
++            forall|i: int|
++                0 <= i < old(self)@.len() ==> (#[trigger] old(self)@[i]).addr()
++                    != slot.as_ptr().addr(),
++    {
++        proof {
++            lemma_slot_perm(slot);
++            lemma_linear_mapping();
++        }
+         let slot_ptr = slot.as_ptr();
+         let super::SlotInfo::SlabSlot(slot_size) = slot.info() else {
+             panic!("The slot does not come from a slab");
+         };
+ 
+         assert_eq!(slot_size, SLOT_SIZE);
+-        const { assert!(SLOT_SIZE >= core::mem::size_of::<usize>()) };
++        /* Verus does not support inline `const` blocks; `slot.inv()` implies the assertion.
++         * Origin Rust: const { assert!(SLOT_SIZE >= size_of::<usize>()) };
++         */
+ 
+         let original_head = self.head;
+ 
+         debug_assert!(!slot_ptr.is_null());
+         // SAFETY: A pointer to a slot must not be NULL;
+         self.head = Some(unsafe { NonNull::new_unchecked(slot_ptr) });
++
++        proof_decl! {
++            let ghost addr = slot_ptr.addr();
++            let ghost old_slots = self.tracked_slots@;
++            let tracked HeapSlotPerm { content, frames } = slot.tracked_perm.get();
++            let tracked FrameContentPerm { mem, exposed } = content;
++            lemma_slot_addr_aligned(addr, SLOT_SIZE);
++            let ghost link_range = Set::range(addr as int, addr + size_of::<usize>());
++            assert(link_range.subset_of(mem.dom()));
++            let tracked (link_mem, rest) = mem.split(link_range);
++            let tracked mut link = link_mem.into_typed::<usize>(addr);
++            assert(rest.is_range(addr + size_of::<usize>(), SLOT_SIZE - size_of::<usize>()));
++            tracked_link_is_fresh(&mut link, self.tracked_slots.borrow(), old_slots.len() as int);
++            broadcast use vstd::raw_ptr::group_raw_ptr_axioms;
++            assert(link.ptr() == slot_ptr as *mut usize);
++            assert(link.ptr() as *mut u8 == slot_ptr);
++        }
+         // Write the original head to the slot.
+         // SAFETY: A heap slot must be free so the pointer to the slot can be
+         // written to. The slot size is at least the size of a pointer.
+-        unsafe {
+-            slot_ptr
+-                .cast::<usize>()
+-                .write(original_head.map_or(0, |h| h.as_ptr() as usize));
++        /* vstd checks raw writes through an explicit permission argument, and has no
++         * specification for `Option::map_or`.
++         * Origin Rust: unsafe {
++         *     slot_ptr.cast::<usize>().write(original_head.map_or(0, |h| h.as_ptr() as usize));
++         * }
++         */
++        ptr_mut_write(
++            slot_ptr as *mut usize,
++            Tracked(&mut link),
++            match original_head {
++                None => 0,
++                Some(h) => h.as_ptr() as usize,
++            },
++        );
++        proof {
++            let tracked node = FreeSlotPerm { link, rest, exposed };
++            self.tracked_slots.borrow_mut().tracked_push(node);
++            let slots = self.tracked_slots@;
++            assert(slots == old_slots.push(node));
++            assert(node.wf(SLOT_SIZE, next_addr(slots, old_slots.len() as int)));
++            assert forall|i: int| #![trigger slots[i]] 0 <= i < slots.len() implies slots[i].wf(
++                SLOT_SIZE,
++                next_addr(slots, i),
++            ) by {
++                if i < old_slots.len() {
++                    assert(slots[i] == old_slots[i]);
++                    assert(next_addr(slots, i) == next_addr(old_slots, i));
++                }
++            }
++            assert(self@ =~= old(self)@.push(slot_ptr));
++            assert forall|i: int| 0 <= i < old(self)@.len() implies (#[trigger] old(
++                self,
++            )@[i]).addr() != addr by {
++                assert(old(self)@[i] == old_slots[i].ptr());
++            }
+         }
+     }
+ 
+     /// Pops a slot from the front of the list.
+     ///
+     /// It returns `None` if the list is empty.
+-    pub fn pop(&mut self) -> Option<HeapSlot> {
++    pub fn pop(&mut self) -> (res: Option<HeapSlot>)
++        requires
++            old(self).inv(),
++        ensures
++            final(self).inv(),
++            res is None <==> old(self)@.len() == 0,
++            res is None ==> *final(self) == *old(self),
++            res matches Some(slot) ==> {
++                &&& slot.inv()
++                &&& slot.info() == super::SlotInfo::SlabSlot(SLOT_SIZE)
++                &&& slot.as_ptr() == old(self)@.last()
++                &&& final(self)@ == old(self)@.drop_last()
++                &&& forall|i: int|
++                    0 <= i < final(self)@.len() ==> (#[trigger] final(self)@[i]).addr()
++                        != slot.as_ptr().addr()
++            },
++    {
+         let original_head = self.head?;
+ 
++        proof_decl! {
++            broadcast use vstd::raw_ptr::group_raw_ptr_axioms;
++            let ghost old_slots = self.tracked_slots@;
++            let ghost n = old_slots.len() - 1;
++            assert(old_slots[n].wf(SLOT_SIZE, next_addr(old_slots, n)));
++            let tracked FreeSlotPerm { mut link, rest, exposed } =
++                self.tracked_slots.borrow_mut().tracked_pop();
++            let tracked next_exposed = if n > 0 {
++                assert(old_slots[n - 1].wf(SLOT_SIZE, next_addr(old_slots, n - 1)));
++                self.tracked_slots.borrow().tracked_borrow(n - 1).exposed
++            } else {
++                IsExposed::null()
++            };
++            assert(link.ptr() == original_head.as_ptr() as *mut usize);
++        }
+         // SAFETY: The head is a valid pointer to a free slot.
+         // The slot contains a pointer to the next slot.
+-        let next = unsafe { original_head.as_ptr().cast::<usize>().read() } as *mut u8;
++        /* vstd checks raw reads through an explicit permission argument, and requires an erased
++         * witness for the exposed provenance of the integer-to-pointer cast.
++         * Origin Rust:
++         * let next = unsafe { original_head.as_ptr().cast::<usize>().read() } as *mut u8;
++         */
++        let next = with_exposed_provenance::<u8>(
++            ptr_mut_read(original_head.as_ptr() as *mut usize as *const usize, Tracked(&mut link)),
++            Tracked(next_exposed),
++        );
++        proof {
++            if n > 0 {
++                self.tracked_slots.borrow().tracked_borrow(n - 1).link.is_nonnull();
++                assert(next == old_slots[n - 1].ptr());
++            }
++        }
+ 
+         self.head = if next.is_null() {
+             None
+@@ -82,6 +297,73 @@ impl<const SLOT_SIZE: usize> SlabSlotList<SLOT_SIZE> {
+             Some(unsafe { NonNull::new_unchecked(next) })
+         };
+ 
+-        Some(unsafe { HeapSlot::new(original_head, super::SlotInfo::SlabSlot(SLOT_SIZE)) })
++        proof_decl! {
++            let tracked mem = link.into_raw().join(rest);
++            assert(mem.is_range(original_head.as_ptr().addr() as int, SLOT_SIZE as int));
++            let tracked perm = HeapSlotPerm {
++                content: FrameContentPerm { mem, exposed },
++                frames: None,
++            };
++        }
++        proof {
++            let slots = self.tracked_slots@;
++            assert(slots == old_slots.drop_last());
++            assert forall|i: int| #![trigger slots[i]] 0 <= i < slots.len() implies slots[i].wf(
++                SLOT_SIZE,
++                next_addr(slots, i),
++            ) by {
++                assert(slots[i] == old_slots[i]);
++                assert(next_addr(slots, i) == next_addr(old_slots, i));
++            }
++            assert(self@ =~= old(self)@.drop_last());
++            assert forall|i: int| 0 <= i < self@.len() implies (#[trigger] self@[i]).addr()
++                != original_head.as_ptr().addr() by {
++                assert(self@[i] == old_slots[i].ptr());
++            }
++        }
++        Some(
++            unsafe {
++                #[verus_spec(with Tracked(perm))]
++                HeapSlot::new(original_head, super::SlotInfo::SlabSlot(SLOT_SIZE))
++            },
++        )
++    }
++}
++
++/// The free slots of a list have pairwise distinct addresses.
++pub proof fn lemma_free_slots_distinct<const SLOT_SIZE: usize>(list: SlabSlotList<SLOT_SIZE>)
++    requires
++        list.inv(),
++    ensures
++        forall|i: int, j: int|
++            #![trigger list@[i], list@[j]]
++            0 <= i < j < list@.len() ==> list@[i].addr() != list@[j].addr(),
++{
++    let slots = list.tracked_slots@;
++    assert forall|i: int, j: int|
++        #![trigger list@[i], list@[j]]
++        0 <= i < j < list@.len() implies list@[i].addr() != list@[j].addr() by {
++        assert(list@[i] == slots[i].ptr() && list@[j] == slots[j].ptr());
+     }
+ }
++
++/// Memory that is not in the list cannot start where a slot of the list starts.
++proof fn tracked_link_is_fresh(
++    tracked link: &mut PointsTo<usize>,
++    tracked slots: &Seq<FreeSlotPerm>,
++    n: int,
++)
++    requires
++        0 <= n <= slots.len(),
++    ensures
++        *final(link) == *old(link),
++        forall|i: int| 0 <= i < n ==> (#[trigger] slots[i]).ptr().addr() != old(link).ptr().addr(),
++    decreases n,
++{
++    if n > 0 {
++        link.is_disjoint(&slots.tracked_borrow(n - 1).link);
++        tracked_link_is_fresh(link, slots, n - 1);
++    }
++}
++
++} // verus!
+diff --git a/ostd/src/mm/heap/test.rs b/ostd/src/mm/heap/test.rs
+new file mode 100644
+index 000000000..aab9a0d2e
+--- /dev/null
++++ b/ostd/src/mm/heap/test.rs
+@@ -0,0 +1,262 @@
++// SPDX-License-Identifier: MPL-2.0
++//! Verified clients of the slab: the specifications are satisfiable and strong enough to use.
++use vstd::{
++    prelude::*,
++    raw_ptr::{ptr_mut_read, ptr_mut_write, with_exposed_provenance},
++};
++use vstd_extra::ownership::Inv;
++
++use crate::specs::mm::frame::{
++    content::FrameContentPerm, meta_region_owners::MetaRegionOwners, unique::UniqueFrameOwner,
++};
++
++use super::{
++    HeapSlot, HeapSlotPerm, Slab, SlabMeta, SlotInfo,
++    slab::{is_slot_of_page, lemma_slots_do_not_overlap},
++    slot::{lemma_linear_mapping, lemma_slot_addr_aligned, lemma_slot_perm},
++};
++use crate::mm::{
++    PAGE_SIZE,
++    frame::{linked_list::Link, meta::REF_COUNT_UNUSED},
++};
++
++verus! {
++
++/// Writes every word of a slot, reads it back, and returns the slot like `GlobalAlloc::dealloc`.
++fn use_slot(slot: HeapSlot, value: usize) -> (res: HeapSlot)
++    requires
++        slot.inv(),
++        slot.info() == SlotInfo::SlabSlot(1024),
++    ensures
++        res.inv(),
++        res.info() == slot.info(),
++        res.as_ptr() == slot.as_ptr(),
++{
++    proof {
++        lemma_slot_perm(slot);
++        lemma_linear_mapping();
++    }
++    let addr = slot.addr;
++    let info = slot.info();
++    let start = slot.as_ptr() as usize;
++    proof_decl! {
++        broadcast use vstd::raw_ptr::group_raw_ptr_axioms;
++        lemma_slot_addr_aligned(start, 1024);
++        let tracked HeapSlotPerm { content, frames } = slot.tracked_perm.get();
++        let tracked FrameContentPerm { mut mem, exposed } = content;
++    }
++    let mut offset: usize = 0;
++    while offset < 1024
++        invariant
++            offset <= 1024,
++            offset % 8 == 0,
++            start % 1024 == 0,
++            0 < start,
++            start + 1024 < usize::MAX,
++            mem.is_range(start as int, 1024),
++            mem.provenance() == exposed@,
++            exposed@ == addr.as_ptr()@.provenance,
++        decreases 1024 - offset,
++    {
++        proof_decl! {
++            let ghost at = (start + offset) as usize;
++            assert(at % 8 == 0);
++            lemma_slot_addr_aligned(at, 8);
++            let ghost word_range = Set::range(at as int, at + size_of::<usize>());
++            assert(word_range.subset_of(mem.dom()));
++            let tracked (word_mem, rest) = mem.split(word_range);
++            let tracked mut word = word_mem.into_typed::<usize>(at);
++        }
++        let ptr = with_exposed_provenance::<usize>(start + offset, Tracked(exposed));
++        ptr_mut_write(ptr, Tracked(&mut word), value);
++        let read = ptr_mut_read(ptr as *const usize, Tracked(&mut word));
++        assert(read == value);
++        proof {
++            mem = word.into_raw().join(rest);
++            assert(mem.is_range(start as int, 1024));
++        }
++        offset += 8;
++    }
++    proof_decl! {
++        let tracked perm = HeapSlotPerm { content: FrameContentPerm { mem, exposed }, frames };
++    }
++    unsafe {
++        #[verus_spec(with Tracked(perm))]
++        HeapSlot::new(addr, info)
++    }
++}
++
++type Owner = UniqueFrameOwner<Link<SlabMeta<1024>>>;
++
++fn alloc_from(slab: &mut Slab<1024>, Tracked(owner): Tracked<&mut Owner>) -> (slot: HeapSlot)
++    requires
++        old(slab).slab_inv(*old(owner)),
++        old(slab).slab_meta(*old(owner)).free_slots().len() > 0,
++    ensures
++        final(slab).slab_inv(*final(owner)),
++        final(slab).ptr == old(slab).ptr,
++        slot.inv(),
++        slot.info() == SlotInfo::SlabSlot(1024),
++        slot.as_ptr() == old(slab).slab_meta(*old(owner)).free_slots().last(),
++        is_slot_of_page(slot.as_ptr(), final(slab).page_vaddr(), 1024),
++        final(slab).slab_meta(*final(owner)).free_slots() == old(slab).slab_meta(
++            *old(owner),
++        ).free_slots().drop_last(),
++        forall|regions: MetaRegionOwners| #[trigger]
++            old(slab).wf_with_region(*old(owner), regions) ==> final(slab).wf_with_region(
++                *final(owner),
++                regions,
++            ),
++{
++    let ghost page = slab.page_vaddr();
++    assert(slab.slab_meta(*owner).inv_at(page));
++    let res = (#[verus_spec(with Tracked(&mut *owner))]
++    slab.meta_mut()).meta.alloc();
++    match res {
++        Ok(slot) => slot,
++        Err(_) => unreachable!(),
++    }
++}
++
++/// Allocates all slots, writes to them, frees them in another order, and allocates again.
++/* #[ktest] */
++#[verus_spec(
++    with Tracked(regions): Tracked<&mut MetaRegionOwners>,
++    requires old(regions).inv(),
++    ensures final(regions).inv(),
++)]
++fn slab_life_cycle() {
++    proof_decl! {
++        let tracked mut owner: Option<Owner>;
++    }
++    let res = #[verus_spec(with Tracked(regions) => Tracked(owner))]
++    Slab::<1024>::new();
++    let Ok(mut slab) = res else {
++        return;
++    };
++    proof_decl! {
++        let tracked mut owner = owner.tracked_unwrap();
++        let ghost page = slab.page_vaddr();
++        lemma_linear_mapping();
++    }
++    let a = alloc_from(&mut slab, Tracked(&mut owner));
++    let b = alloc_from(&mut slab, Tracked(&mut owner));
++    let c = alloc_from(&mut slab, Tracked(&mut owner));
++    let d = alloc_from(&mut slab, Tracked(&mut owner));
++    proof {
++        assert(a.as_ptr().addr() == page + 3 * 1024);
++        assert(b.as_ptr().addr() == page + 2 * 1024);
++        assert(c.as_ptr().addr() == page + 1 * 1024);
++        assert(d.as_ptr().addr() == page);
++        lemma_slots_do_not_overlap(a.as_ptr(), b.as_ptr(), page, 1024);
++        lemma_slots_do_not_overlap(b.as_ptr(), d.as_ptr(), page, 1024);
++    }
++    // The slab is full.
++    let full = (#[verus_spec(with Tracked(&mut owner))]
++    slab.meta_mut()).meta.alloc();
++    assert(full is Err);
++    assert(slab.wf_with_region(owner, *regions));
++    assert(slab.slab_meta(owner).nr_allocated() == 4);
++
++    // All four permissions are held at the same time.
++    let a = use_slot(a, 1);
++    let b = use_slot(b, 2);
++    let c = use_slot(c, 3);
++    let d = use_slot(d, 4);
++
++    let ghost a_ptr = a.as_ptr();
++    let ghost pre = (slab, owner);
++    let _ = #[verus_spec(with Tracked(&mut owner))]
++    slab.dealloc(c);
++    let _ = #[verus_spec(with Tracked(&mut owner))]
++    slab.dealloc(b);
++    let _ = #[verus_spec(with Tracked(&mut owner))]
++    slab.dealloc(d);
++    let res = #[verus_spec(with Tracked(&mut owner))]
++    slab.dealloc(a);
++    assert(res is Ok);
++    assert(slab.slab_meta(owner).nr_allocated() == 0);
++
++    let again = alloc_from(&mut slab, Tracked(&mut owner));
++    assert(again.as_ptr() == a_ptr);
++    let again = use_slot(again, 5);
++    let _ = #[verus_spec(with Tracked(&mut owner))]
++    slab.dealloc(again);
++    assert(slab.slab_meta(owner).nr_allocated() == 0);
++
++    /* `Drop` is modeled by an explicit method. */
++    #[verus_spec(with Tracked(owner), Tracked(regions))]
++    slab.drop();
++}
++
++/// Allocates a large slot and releases it.
++/* #[ktest] */
++#[verus_spec(
++    with Tracked(regions): Tracked<&mut MetaRegionOwners>,
++    requires old(regions).inv(),
++    ensures final(regions).inv(),
++)]
++fn large_slot_life_cycle() {
++    let res = #[verus_spec(with Tracked(regions))]
++    HeapSlot::alloc_large(2 * PAGE_SIZE);
++    let Ok(slot) = res else {
++        return;
++    };
++    assert(slot.info() == SlotInfo::LargeSlot((2 * PAGE_SIZE) as usize));
++    #[verus_spec(with Tracked(regions))]
++    slot.dealloc_large();
++}
++
++/// DEFECT: safe code can break the invariant of a slab.
++///
++/// `UniqueFrame::meta_mut` and `mem::swap` are safe, so the free lists of two empty slabs can be
++/// exchanged. Neither slab reports allocated slots, so one can be released. The other one then
++/// hands out memory of the released frame.
++#[verus_spec(
++    with Tracked(regions): Tracked<&mut MetaRegionOwners>,
++    requires old(regions).inv(),
++)]
++fn metadata_swap_allocates_from_released_frame() {
++    proof_decl! {
++        let tracked mut owner_a: Option<Owner>;
++        let tracked mut owner_b: Option<Owner>;
++    }
++    let res = #[verus_spec(with Tracked(regions) => Tracked(owner_a))]
++    Slab::<1024>::new();
++    let Ok(mut slab_a) = res else {
++        return;
++    };
++    let res = #[verus_spec(with Tracked(regions) => Tracked(owner_b))]
++    Slab::<1024>::new();
++    let Ok(mut slab_b) = res else {
++        return;
++    };
++    proof_decl! {
++        let tracked mut owner_a = owner_a.tracked_unwrap();
++        let tracked mut owner_b = owner_b.tracked_unwrap();
++        let ghost page_b = slab_b.page_vaddr();
++        let ghost index_b = owner_b.slot_index;
++    }
++    core::mem::swap(
++        #[verus_spec(with Tracked(&mut owner_a))]
++        slab_a.meta_mut(),
++        #[verus_spec(with Tracked(&mut owner_b))]
++        slab_b.meta_mut(),
++    );
++    // The metadata of `slab_b` does not report allocated slots, so its `on_drop` does not panic.
++    assert(slab_b.slab_meta(owner_b).nr_allocated() == 0);
++    // `drop` does the same and also returns the frame to the global allocator.
++    #[verus_spec(with Tracked(owner_b), Tracked(regions))]
++    slab_b.reset_as_unused();
++    assert(regions.ref_count(index_b) == REF_COUNT_UNUSED);
++
++    proof {
++        assert(slab_a.slab_meta(owner_a).inv_at(page_b));
++    }
++    let slot = (#[verus_spec(with Tracked(&mut owner_a))]
++    slab_a.meta_mut()).meta.alloc();
++    assert(slot is Ok);
++    assert(is_slot_of_page(slot->Ok_0.as_ptr(), page_b, 1024));
++}
++
++} // verus!
+diff --git a/ostd/src/mm/mod.rs b/ostd/src/mm/mod.rs
+index 3a507aa0b..7225c860a 100644
+--- a/ostd/src/mm/mod.rs
++++ b/ostd/src/mm/mod.rs
+@@ -23,7 +23,7 @@ pub type Paddr = usize;
+ pub(crate) mod dma;
+ pub mod fault;
+ pub mod frame;
+-//pub mod heap;
++pub mod heap;
+ pub mod io;
+ pub mod kspace;
+ pub(crate) mod mem_obj;

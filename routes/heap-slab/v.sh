@@ -1,0 +1,5 @@
+#!/bin/bash
+# usage: v.sh <file> [args]: one Verus run in outside/
+cd /mnt/d/anneal-ostd-eval/routes/heap-slab/outside || exit 1; f=$1; shift
+s=$(date +%s.%N); timeout 300 ~/routes/verus-7c69201/verus-x86-linux/verus --crate-type=lib "$f" "$@" 2>&1; r=$?
+echo "exit=$r wall=$(echo "$(date +%s.%N) - $s" | bc)"; echo "$(date +%T) $f $* exit=$r" >> runs.log

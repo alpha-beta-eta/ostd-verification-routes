@@ -1,0 +1,27 @@
+ 1 slot_list killed         18s push stores 0 instead of the old head | assertion failed @ slot_list.rs:219:20 | 5 verified, 1 errors
+ 2 slot_list killed          9s push does not write the next pointer | type annotations needed: this type is only determined by ghost code @ slot_list.rs:206:17 | no summary
+ 3 slot_list killed         20s push does not update the head | postcondition not satisfied @ slot_list.rs:154:13 | 5 verified, 1 errors
+ 4 slot_list killed         20s push writes at offset 8 | postcondition not satisfied @ slot_list.rs:154:13 | 5 verified, 1 errors
+ 5 slot_list killed         18s pop inverts the null check | postcondition not satisfied @ slot_list.rs:245:13 | 5 verified, 1 errors
+ 6 slot_list killed         20s pop leaves the head in place | postcondition not satisfied @ slot_list.rs:245:13 | 5 verified, 1 errors
+ 7 slot_list killed         19s pop returns a wrong size | precondition not satisfied @ slot_list.rs:327:17 | 5 verified, 1 errors
+ 8 slab      killed         21s new: step is 8 instead of SLOT_SIZE | invariant not satisfied at end of loop body @ slab.rs:423:17 | 27 verified, 1 errors
+ 9 slab      killed         20s new: last slot is skipped (<= becomes <) | requires not satisfied @ slab.rs:494:21 | 27 verified, 1 errors
+10 slab      killed         21s new: loop runs past the page | precondition not satisfied @ slab.rs:443:17 | 27 verified, 1 errors
+11 slab      killed         19s new: slot offset is ignored | precondition not satisfied @ slab.rs:467:17 | 27 verified, 1 errors
+12 slab      killed         19s new: nr_allocated starts at 1 | invariant not satisfied before loop @ slab.rs:432:17 | 27 verified, 1 errors
+13 slab      killed         20s alloc does not count | assertion failed @ slab.rs:267:82 | 27 verified, 1 errors
+14 slab      killed         20s dealloc does not count | postcondition not satisfied @ slab.rs:525:13 | 27 verified, 1 errors
+15 slab      killed         20s dealloc accepts only half of the page | postcondition not satisfied @ slab.rs:532:13 | 27 verified, 1 errors
+16 slab      killed         20s dealloc accepts one page too many | precondition not satisfied @ slab.rs:559:9 | 27 verified, 1 errors
+17 slab      SURVIVED       24s on_drop panics only for one allocated slot |  | 28 verified, 0 errors
+18 slot      killed         19s alloc_large allocates one frame too many | precondition not satisfied @ slot.rs:267:9 | 19 verified, 1 errors
+19 slot      killed         19s alloc_large records the frame count as size | assertion failed @ slot.rs:318:20 | 19 verified, 1 errors
+20 slot      killed         19s dealloc_large releases one page only | precondition not satisfied @ slot.rs:385:13 | 19 verified, 1 errors
+21 slot      killed         18s paddr does not subtract the linear mapping base | postcondition not satisfied @ slot.rs:414:13 | 19 verified, 1 errors
+22 slot      SURVIVED       22s alloc_large zeroes the memory |  | 20 verified, 0 errors
+ 2b slot_list killed      push does not write the next pointer (type annotation added, because mutant 2 is rejected by type inference and not by the proof) | postcondition not satisfied @ slot_list.rs:154:13 | 5 verified, 1 errors
+
+Mutants 17 and 22 survive.
+17: a panic must be unreachable under the precondition nr_allocated == 0, so the specification says nothing about when on_drop panics.
+22: equivalent for H6. No specification mentions zeroing.
