@@ -22,9 +22,6 @@ pub spec const FPEN: u64 = 0x30_0000;  // 0b11 << 20
 pub spec const SPSR_NZCV: u64 = 0xf000_0000;
 pub spec const SPSR_DAIF: u64 = 0x3c0;
 
-/// The address of `__vectors` in trap.S.
-pub uninterp spec fn vectors_addr() -> u64;
-
 /// System registers that nothing in this file changes behind the caller's
 /// back: not user code, not the trap hardware, not a fault that is resolved.
 pub open spec fn kept_sys(c: int) -> bool {
@@ -84,8 +81,12 @@ pub open spec fn can(s: Pe, a: int) -> bool {
 /// that was resolved goes through the trap entry, which sets ESR, FAR, ELR and
 /// SPSR, and through a handler that may sleep, so FP registers, the TLB and
 /// `ev` may differ too. General registers and flags are restored on return.
+/// A task that slept may wake up on another CPU. The trap return then restores
+/// TPIDR_EL1 of the old one, so `get_base_req` is lost.
 pub open spec fn after_fault(s: Pe, e: Pe, s2: Pe) -> bool {
     &&& s2 == (Pe {
+        cpu: s2.cpu,
+        sw: Sw { pt: s2.sw.pt, ..s.sw },  // the fault may have mapped a page
         sys: s2.sys,
         v: s2.v,
         tlb: s2.tlb,
@@ -95,11 +96,17 @@ pub open spec fn after_fault(s: Pe, e: Pe, s2: Pe) -> bool {
         dram: s2.dram,
         ..e
     })
+    &&& pinned(s) || s.sw.alone ==> s2.cpu == s.cpu
     &&& s2.sys.dom() == s.sys.dom()
     &&& s2.sys[DAIF] == s.sys[DAIF] && s2.sys[PAN] == s.sys[PAN]
     &&& forall|c: int| kept_sys(c) ==> #[trigger] s2.sys[c] == s.sys[c]
     &&& fpu_wf(s) ==> fpu_wf(s2)
     &&& cache_wf(s) ==> cache_wf(s2)
+}
+
+/// A fault on user memory is either resolved or sent to the fixup, not a panic.
+pub open spec fn can_recover(s: Pe) -> bool {
+    s.sys[VBAR_EL1] == vectors_addr() && s.sw.faults
 }
 
 /// How a `*_fallible` function ends, `user` telling whether it touched user
@@ -115,9 +122,9 @@ pub open spec fn same_but_x_mem(s: Pe, s2: Pe) -> bool {
 
 // @site src/arch/arm/mm/util.rs:3 level=derived name=memcpy_fallible
 // 作用: 逐字节复制 size 字节. 源或目的可以是用户内存. 遇到处理不了的缺页就停下, 返回还没有复制的字节数.
-// 前提: 源和目的各自是下面三种之一: 调用者拥有的内核内存; 映射好的共享内核内存 (如 MMIO, 与用户或设备共用的页); 整个在用户空间. 陷入处理程序会查异常表.
+// 前提: 源和目的各自是下面三种之一: 调用者拥有的内核内存; 映射好的共享内核内存 (如 MMIO, 与用户或设备共用的页); 整个在用户空间. 若有用户地址, 陷入向量已设好, 缺页处理程序已注册 (sw.faults), 这样陷入处理程序才会查异常表.
 // 保证: 返回值 r <= size, 恰好前 size - r 个字节被复制, 其余内存不变. 目的的第 j 个字节是第 j 次循环读到的值. 两边都是内核地址时 r = 0. 都归调用者且不重叠时, 目的内容等于源原来的内容. 只改动 x0 到 x3.
-// 保证: 两边都是内核地址时, 系统寄存器, 浮点寄存器和 TLB 不变. 有一边在用户空间时可能缺页, 这时只保证 DAIF, PAN, VBAR, 页表根, TPIDR_EL1 等不变; ESR, FAR, ELR, SPSR, 浮点寄存器, TLB 可能改变.
+// 保证: 两边都是内核地址时, 系统寄存器, 浮点寄存器和 TLB 不变. 有一边在用户空间时可能缺页, 这时只保证 DAIF, PAN, VBAR, 页表根, TPIDR_EL1 等不变; ESR, FAR, ELR, SPSR, 浮点寄存器, TLB, sw.pt 可能改变. 只有一个 CPU (sw.alone), 或 IRQ 已屏蔽, 或禁止了抢占时, 还保证没有换 CPU.
 // 保证: 若 PSTATE.PAN = 1 且有一边在用户空间, 则一个字节也复制不了, r = size.
 // 注意: 汇编文件开头要求源和目的的虚拟地址不重叠, 但 mm/io 的文档允许重叠 (只说结果没有保证), 而且安全接口 VmSpace::reader_writer 加 read_fallible 就能以 dst = src 调到这里. 所以前提里不要求不重叠. 重叠时按从低到高逐字节复制, 后面读到的可能是前面写入的值.
 // 注意: 缺页处理返回后页表根不变, 靠内核在任务切换后重新激活同一个 VmSpace. 与缺页无关的中断没有建模.
@@ -173,6 +180,7 @@ pub open spec fn memcpy_fallible_req(s: Pe, dst: u64, src: u64, n: u64) -> bool 
     &&& dst + n <= u64::MAX && src + n <= u64::MAX
     &&& accessible(s.mem, dst as int, n as int)
     &&& accessible(s.mem, src as int, n as int)
+    &&& dst < max_user() || src < max_user() ==> can_recover(s)
 }
 
 pub open spec fn memcpy_fallible_ens(s: Pe, dst: u64, src: u64, n: u64, ret: u64, s2: Pe) -> bool {
@@ -253,7 +261,7 @@ pub proof fn memcpy_fallible_sat() -> (r: (Pe, Pe))
         memcpy_fallible_req(r.0, 0, 0, 0),
         memcpy_fallible_asm(r.0, 0, |i: int| 0u8, false, r.1),
 {
-    let s = Pe { mem: IMap::empty(), ..pe0() };
+    let s = Pe { mem: IMap::empty(), ..setsys(pe0(), VBAR_EL1, vectors_addr()) };
     axiom_max_user();
     (s, settle(s, setx(s, 0, s.x[2])))
 }
@@ -282,7 +290,7 @@ pub unsafe fn memcpy_fallible(
 
 // @site src/arch/arm/mm/util.rs:4 level=derived name=memset_fallible
 // 作用: 把 size 个字节逐个设为 value. 目的可以是用户内存. 遇到处理不了的缺页就停下, 返回还没有写的字节数.
-// 前提: 目的是调用者拥有的内核内存, 映射好的共享内核内存, 或整个在用户空间; 陷入处理程序会查异常表.
+// 前提: 目的是调用者拥有的内核内存, 映射好的共享内核内存, 或整个在用户空间. 若有用户地址, 陷入向量已设好, 缺页处理程序已注册 (sw.faults), 这样陷入处理程序才会查异常表.
 // 保证: 返回值 r <= size, 恰好前 size - r 个字节被写成 value, 其余内存不变. 目的是内核地址时 r = 0. 只改动 x0 和 x2.
 // 保证: 目的是内核地址时其他状态不变; 在用户空间时可能缺页, 系统寄存器和浮点寄存器只有与 memcpy_fallible 相同的保证.
 // 保证: 若 PSTATE.PAN = 1 且目的在用户空间, 则 r = size.
@@ -312,6 +320,7 @@ pub open spec fn memset_fallible_req(s: Pe, dst: u64, n: u64) -> bool {
     &&& no_user_owned(s.mem)
     &&& dst + n <= u64::MAX
     &&& accessible(s.mem, dst as int, n as int)
+    &&& dst < max_user() ==> can_recover(s)
 }
 
 pub open spec fn memset_fallible_ens(s: Pe, dst: u64, v: u8, n: u64, ret: u64, s2: Pe) -> bool {
@@ -374,7 +383,7 @@ pub proof fn memset_fallible_sat() -> (r: (Pe, Pe))
         memset_fallible_req(r.0, 0, 0),
         memset_fallible_asm(r.0, 0, r.1),
 {
-    let s = Pe { mem: IMap::empty(), ..pe0() };
+    let s = Pe { mem: IMap::empty(), ..setsys(pe0(), VBAR_EL1, vectors_addr()) };
     axiom_max_user();
     (s, settle(s, setx(s, 0, s.x[2])))
 }
@@ -406,6 +415,7 @@ pub open spec fn atomic_req(s: Pe, p: u64) -> bool {
     &&& no_user_owned(s.mem)
     &&& p % 4 == 0
     &&& accessible(s.mem, p as int, 4)
+    &&& p < max_user() ==> can_recover(s)
 }
 
 /// The value seen by an atomic access: exact if we own the cell.
@@ -415,7 +425,7 @@ pub open spec fn sees(s: Pe, p: u64, v: u32) -> bool {
 
 // @site src/arch/arm/mm/util.rs:6 level=derived name=atomic_load_fallible
 // 作用: 原子地读一个 32 位值, 零扩展后返回. 缺页且处理不了时返回全 1 (u64::MAX).
-// 前提: 地址按 4 字节对齐; 是调用者拥有的内核内存, 映射好的共享内核内存, 或在用户空间; 陷入处理程序会查异常表.
+// 前提: 地址按 4 字节对齐; 是调用者拥有的内核内存, 映射好的共享内核内存, 或在用户空间. 若有用户地址, 陷入向量已设好, 缺页处理程序已注册 (sw.faults), 这样陷入处理程序才会查异常表.
 // 保证: 返回 u64::MAX 表示缺页失败, 否则返回值小于 2^32, 是该地址某个时刻的值. 两种情况不会混淆. 内存不变, 只改动 x0. 是内核地址时一定成功, 其他状态也不变; 在用户空间时系统寄存器和浮点寄存器只有与 memcpy_fallible 相同的保证.
 // 保证: 若 PSTATE.PAN = 1 且地址在用户空间, 则返回 u64::MAX.
 // 注意: 内存序是 Relaxed, 不与其他访问建立先后关系. 代码没有处理 PAN, 后果与 memcpy_fallible 相同.
@@ -493,7 +503,7 @@ pub unsafe fn atomic_load_fallible(p: *const u32, Tracked(h): Tracked<&mut PeTok
 
 // @site src/arch/arm/mm/util.rs:7 level=derived name=atomic_cmpxchg_fallible
 // 作用: 用 ldxr/stxr 循环实现 32 位比较并交换. 返回交换前的值 (零扩展), 缺页且处理不了时返回全 1.
-// 前提: 地址按 4 字节对齐; 是调用者拥有的内核内存, 映射好的共享内核内存, 或在用户空间; 映射成普通回写内存, 不是设备内存; 陷入处理程序会查异常表.
+// 前提: 地址按 4 字节对齐; 是调用者拥有的内核内存, 映射好的共享内核内存, 或在用户空间; 映射成普通回写内存, 不是设备内存. 若有用户地址, 陷入向量已设好, 缺页处理程序已注册 (sw.faults), 这样陷入处理程序才会查异常表.
 // 保证: 返回 u64::MAX 表示缺页失败, 此时内存没有被本函数改动. 否则返回值小于 2^32, 是旧值; 旧值等于 old_val 时内存变为 new_val, 否则不变. 两种情况不会混淆. 只改动 x0, x4, x5 和条件标志. 系统寄存器和浮点寄存器的保证与 atomic_load_fallible 相同.
 // 保证: 若 PSTATE.PAN = 1 且地址在用户空间, 则返回 u64::MAX.
 // 注意: 对设备内存执行 ldxr/stxr 是否可用由实现决定, 可能直接报错. OSTD 可以把设备内存映射进用户空间 (map_iomem), atomic_compare_exchange 没有检查这一点.
@@ -662,11 +672,11 @@ pub unsafe fn atomic_cmpxchg_fallible(
 // ============================================================ FPU
 // @site src/arch/arm/cpu/context.rs:431 level=derived name=fpu
 // 作用: 保存或恢复 q0 到 q31, FPSR 和 FPCR.
-// 前提: CPACR_EL1.FPEN = 0b11 (浮点指令不陷入); 上下文内存 (528 字节) 归调用者; 执行期间浮点寄存器不会换成别的任务的.
+// 前提: CPACR_EL1.FPEN = 0b11 (浮点指令不陷入); 上下文内存 (528 字节) 归调用者; 执行期间不切换任务: IRQ 已屏蔽, 或禁止了抢占 (pinned), 否则浮点寄存器可能换成别的任务的.
 // 保证: 保存后偏移 8 处是 FPSR, 12 处是 FPCR, 16 处起依次是 q0 到 q31; 开头的 magic 和 size 不变, 浮点状态不变. 恢复后浮点寄存器等于内存中的值. 两者只改动 x1, x2.
 // 保证: 先保存再恢复, 浮点状态与原来相同 (fpu_roundtrip).
 // 注意: 代码不改 CPACR_EL1, 浮点一直是打开的. FPEN 由 enable_cpu_features 在启动时设置, 函数声明为 safe, 源码注释里写明了依赖这一点.
-// 注意: 代码不关中断, 中途若切换任务, 存下的浮点状态可能混有别的任务的值. 目前的调用者 (内核的 CpuSync) 靠内核态不可抢占来避免.
+// 注意: 代码不关中断, 中途若切换任务, 存下的浮点状态可能混有别的任务的值, 转写对这种情况不说结果. 目前的调用者 (内核的 CpuSync) 靠内核态不可抢占来满足这个前提: CpuSync::get 既不关中断, 也不持有 DisabledPreemptGuard, 但中间不调用会切换任务的函数, sw.no_preempt 包括这种情况. 函数声明为 safe, 没有写出它.
 // 注意: 恢复时 FPSR 和 FPCR 的值可能是用户给的 (rt_sigreturn 从用户栈读入整个上下文), 其中的保留位写入后读回什么由硬件决定, 用 fpsys 表示.
 // 注意: 恢复会改写 v8 到 v15, 按 AAPCS64 它们的低 64 位应由被调用者保存. 内核用 softfloat 目标编译, 不用这些寄存器, 所以没有影响.
 pub spec const FPU_SIZE: int = 528;  // magic, size, fpsr, fpcr: u32; vregs: [u128; 32]
@@ -698,7 +708,7 @@ pub open spec fn fpu_saved(s: Pe, base: int) -> Mem {
 
 pub open spec fn fpu_save_asm(s: Pe, s2: Pe) -> bool {
     let s1 = setx(setx(s, 1, s.sys[FPSR]), 2, s.sys[FPCR]);
-    settled(s, Pe { mem: fpu_saved(s, s.x[0] as int), ..s1 }, s2)  // ret
+    pinned(s) ==> settled(s, Pe { mem: fpu_saved(s, s.x[0] as int), ..s1 }, s2)  // ret
 }
 
 pub open spec fn fpu_load_asm(s: Pe, s2: Pe) -> bool {
@@ -706,7 +716,7 @@ pub open spec fn fpu_load_asm(s: Pe, s2: Pe) -> bool {
     let s1 = setx(setx(s, 1, rd(s.mem, base + 8, 4) as u64), 2, rd(s.mem, base + 12, 4) as u64);  // ldp w1, w2, [x0, #8]
     let s1 = setsys(s1, FPSR, fpsys(FPSR, s1.x[1]));  // msr fpsr, x1
     let s1 = setsys(s1, FPCR, fpsys(FPCR, s1.x[2]));  // msr fpcr, x2
-    settled(s, Pe { v: load_arr(s.v, s.mem, base + 16, 16, 32), ..s1 }, s2)  // ldp q0, q1, [x0, #16] ...; ret
+    pinned(s) ==> settled(s, Pe { v: load_arr(s.v, s.mem, base + 16, 16, 32), ..s1 }, s2)  // ldp q0, q1, [x0, #16] ...; ret
 }
 
 pub open spec fn v_dom() -> ISet<int> {
@@ -723,6 +733,7 @@ pub open spec fn fpu_wf(s: Pe) -> bool {
 }
 
 pub open spec fn fpu_req(s: Pe, ctx: u64) -> bool {
+    &&& pinned(s)
     &&& s.sys[CPACR_EL1] & FPEN == FPEN
     &&& legal(s, FPSR) && legal(s, FPCR)
     &&& fpu_wf(s)
@@ -1157,6 +1168,7 @@ pub open spec fn user_entered(s: Pe, ctx: int, u: Pe) -> bool {
 /// EL0 can change DAIF only if SCTLR_EL1.UMA is 1.
 pub open spec fn user_ran(s: Pe, t: Pe) -> bool {
     &&& t.mem == s.mem
+    &&& t.cpu == s.cpu && t.sw == s.sw
     &&& cache_wf(s) ==> cache_wf(t)
     &&& fpu_wf(s) ==> fpu_wf(t)
     &&& t.x[SP] == s.x[SP]
@@ -1293,7 +1305,7 @@ pub proof fn run_user_ok(s: Pe, s2: Pe)
                 c != SPSR_EL1 && c != ELR_EL1 && c != SP_EL0 && c != TPIDR_EL0
                     ==> #[trigger] s2.sys[c] == s.sys[c]
             &&& s2.sys.dom() == s.sys.dom()
-            &&& s2.v == s.v
+            &&& s2.v == s.v && s2.cpu == s.cpu && s2.sw == s.sw
             &&& cache_wf(s) ==> cache_wf(s2)
             &&& holds_regs(s2.mem, k, s.x, kstack_slots())
             &&& rd64(s2.mem, ctx + 8) == k
@@ -1413,6 +1425,7 @@ pub open spec fn run_user_ens(s: Pe, ctx: u64, u: Pe, t: Pe, kind: u64, s2: Pe) 
     &&& user_entered(s, ctx as int, u) && user_ran(u, t)
     &&& s2.x[SP] == s.x[SP]
     &&& forall|r: int| 19 <= r <= 30 ==> #[trigger] s2.x[r] == s.x[r]
+    &&& s2.cpu == s.cpu && s2.sw == s.sw
     &&& s2.sys == t.sys
     &&& s2.sys.dom() == s.sys.dom()
     &&& forall|c: int| kept_sys(c) ==> #[trigger] s2.sys[c] == s.sys[c]
@@ -1815,6 +1828,7 @@ pub unsafe fn user_loop_composes(ctx: *mut u8, fp: *mut u8, Tracked(h): Tracked<
     let ghost s1 = h@;
     proof {
         // fpu_req(s1) from the contract of run_user
+        assert(0x3c0u64 & 0x80 != 0) by (bit_vector);
         assert(kept_sys(CPACR_EL1));
         owns_sub(s.mem, s1.mem, fp as usize as int, FPU_SIZE, fp as usize as int, FPU_SIZE);
     }
@@ -1852,6 +1866,7 @@ pub ghost struct BootSyms {
     pub l3_k: u64,  // boot_l3pt_kernel
     pub stack_top_va: u64,  // boot_stack_top + KERNEL_VMA
     pub cpu_local_va: u64,  // __cpu_local_start
+    pub dtb: u64,  // the device tree
 }
 
 /// The page tables the assembler put into the image.
@@ -1889,17 +1904,44 @@ pub open spec fn walk(m: Mem, root: u64, va: u64) -> Option<u64> {
 
 // @site src/arch/arm/boot/mod.rs:20 level=derived name=bsp_boot
 // 作用: 启动 CPU 的入口. 检查装载地址和异常级, 设置 TCR, MAIR 和两个 TTBR (指向同一张静态页表), 刷 TLB, 打开 MMU 和缓存, 切到高地址的栈, 设置 TPIDR_EL1, 跳到 arm_boot.
-// 前提: arm64 Linux 启动协议: x0 = 设备树物理地址, MMU 关, DAIF 全部屏蔽, 镜像已清理到内存 (缓存里没有镜像的脏数据). 当前用 SP_EL1 (PSTATE.SP = 1, 即 EL1h). 只有一个 CPU 进入. 静态页表与汇编中的数据一致, 三张表都按 4 KiB 对齐, 物理地址小于 2^48.
-// 保证: 到达 arm_boot 时 x0 到 x3 不变; TTBR0 和 TTBR1 都指向 boot_l4pt; sp 是启动栈顶, TPIDR_EL1 是启动 CPU 的 CPU-local 基址. 内存没有改动, 除 x4, x30, sp 和上面六个系统寄存器外, 其他寄存器都不变. tlbi 之前的地址翻译一条不留, 此后 TLB 里只会有新页表的翻译.
+// 前提: arm64 Linux 启动协议: x0 = 设备树物理地址 (dtb), MMU 关, DAIF 全部屏蔽, 镜像已清理到内存 (缓存里没有镜像的脏数据). 当前用 SP_EL1 (PSTATE.SP = 1, 即 EL1h). 只有一个 CPU 进入, 没有别的 CPU 在运行内核 (sw.alone). 陷入向量还没有设过 (sw.vec 为假), 没有代码登记依赖关中断 (sw.irq_off = 0). __cpu_local_start 是这个 CPU 的基址 cpu_base. 静态页表与汇编中的数据一致, 三张表都按 4 KiB 对齐, 物理地址小于 2^48.
+// 保证: 到达 arm_boot 时 x0 仍是设备树地址, x1 到 x3 不变; TTBR0 和 TTBR1 都指向 boot_l4pt; sp 是启动栈顶, TPIDR_EL1 是启动 CPU 的 CPU-local 基址, 所以 get_base 的前提成立. sw 不变, DAIF 不变, 所以 set_vbar 的前提也成立. 内存没有改动, 除 x4, x30, sp 和上面六个系统寄存器外, 其他寄存器都不变. tlbi 之前的地址翻译一条不留, 此后 TLB 里只会有新页表的翻译.
 // 保证: 页表把 [0, 512 GiB) 恒等映射, 把 0xffff800000000000 起的 512 GiB 线性映射, 把 0xffffffff00000000 起的 3 GiB 映射到物理地址 0 起. 链接脚本断言内核不超出这 3 GiB.
 // 注意: 装载地址不等于链接地址, 或当前不是 EL1 时, 代码停在死循环, 不会到达 arm_boot. 以 EL2 启动时也会停住. 代码只检查异常级, 不检查 PSTATE.SP; 若以 EL1t 进入, mov sp 写的是 SP_EL0, 以后的陷入也会走错入口. 这里的规约只描述到达的情形.
 // 注意: SCTLR_EL1 整个写成 I | C | M, 所以 SPAN = 0. 在实现了 FEAT_PAN 的 CPU 上, 每次陷入 EL1 都会置 PSTATE.PAN, 内核随后访问用户内存会失败 (boot_span_clear, pan_breaks_user_access). 其他在旧版架构中应为 1 的保留位也被写成 0, 其中 EIS 和 EOS 为 0 时, 在实现了 FEAT_ExS 的 CPU 上陷入和 eret 不再同步上下文.
 // 注意: ARM 的汇编和 OSTD 的启动代码都没有清零 .bss, 依赖装载器. 启动页表把设备地址也映射成可缓存的普通内存.
 // 注意: 屏障只记下顺序, 作用没有建模. 开 MMU 前后取指连续依赖恒等映射. VBAR_EL1 还没有设置, 此时发生异常后果未定义. x29 和 x30 没有清零.
+/// The canonical address of page `p`, a number VA[55:12] as in `Pe::tlb`.
+/// Bits 63:56 are copies of bit 55.
+pub open spec fn page_va(p: int) -> u64 {
+    (if p < 0x800_0000_0000 { p * 4096 } else { p * 4096 + 0xff00_0000_0000_0000 }) as u64
+}
+
 /// Every cached translation is one the tables at `root` give.
 pub open spec fn tlb_from(tlb: ISet<int>, m: Mem, root: u64) -> bool {
     forall|p: int| #[trigger]
-        tlb.contains(p) ==> 0 <= p < 0x10_0000_0000_0000 && walk(m, root, (p * 4096) as u64) is Some
+        tlb.contains(p) ==> 0 <= p < 0x1000_0000_0000 && walk(m, root, page_va(p)) is Some
+}
+
+/// `page_va` inverts `vaddr_to_vpn` of arm.rs on canonical addresses.
+pub proof fn page_va_ok(va: u64)
+    requires
+        va >> 47 == 0 || va >> 47 == 0x1_ffff,
+    ensures
+        page_va(((va >> 12) & 0xfff_ffff_ffff) as int) == va - va % 4096,
+{
+    let p = (va >> 12) & 0xfff_ffff_ffff;
+    assert(p <= 0xfff_ffff_ffff && (p < 0x800_0000_0000 <==> va >> 47 == 0) && (va >> 47 == 0 ==> mul(
+        p,
+        4096,
+    ) == sub(va, va % 4096)) && (va >> 47 != 0 ==> add(mul(p, 4096), 0xff00_0000_0000_0000) == sub(
+        va,
+        va % 4096,
+    ))) by (bit_vector)
+        requires
+            va >> 47 == 0 || va >> 47 == 0x1_ffff,
+            p == (va >> 12) & 0xfff_ffff_ffff,
+    ;
 }
 
 /// The boot protocol's "cleaned to the PoC": memory itself holds the image.
@@ -1936,6 +1978,9 @@ pub open spec fn bsp_boot_req(s: Pe, y: BootSyms) -> bool {
     &&& s.sys[SCTLR_EL1] & 1 == 0  // MMU off
     &&& s.sys[DAIF] == SPSR_DAIF
     &&& s.sys[SPSEL] == 1
+    &&& s.x[0] == y.dtb
+    &&& s.sw.alone && !s.sw.vec && s.sw.irq_off == 0
+    &&& y.cpu_local_va == cpu_base(s.cpu)
     &&& image_clean(s, y) && in_image(y, y.l4) && in_image(y, y.l3_id) && in_image(y, y.l3_k)
     &&& y.l4 % 4096 == 0 && y.l3_id % 4096 == 0 && y.l3_k % 4096 == 0
     &&& y.l4 < 0x1_0000_0000_0000 && y.l3_id < 0x1_0000_0000_0000 && y.l3_k < 0x1_0000_0000_0000
@@ -1951,7 +1996,11 @@ pub open spec fn boot_maps(m: Mem, root: u64) -> bool {
 }
 
 pub open spec fn bsp_boot_ens(s: Pe, y: BootSyms, s2: Pe) -> bool {
-    &&& only_regs(s.x, s2.x, iset![4int, LR, SP])  // x0 is the device tree
+    &&& only_regs(s.x, s2.x, iset![4int, LR, SP])
+    &&& s2.x[0] == y.dtb
+    &&& s2.cpu == s.cpu && s2.sw == s.sw
+    &&& s2.sw.alone && !s2.sw.vec && s2.sw.irq_off == 0
+    &&& s2.sys[TPIDR_EL1] == cpu_base(s2.cpu)
     &&& s2.x[SP] == y.stack_top_va
     &&& s2.sys == s.sys.insert(TCR_EL1, TCR_BOOT).insert(MAIR_EL1, MAIR_BOOT).insert(
         TTBR0_EL1,
@@ -2140,7 +2189,8 @@ pub proof fn bsp_boot_sat() -> (r: (Pe, BootSyms, Pe))
         l3_id: 0x2000,
         l3_k: 0x3000,
         stack_top_va: 0xffff_ffff_4030_0000,
-        cpu_local_va: 0xffff_ffff_4040_0000,
+        cpu_local_va: cpu_base(0),
+        dtb: 0,
     };
     let w = |i: int|
         if i == 512 || i == 768 {

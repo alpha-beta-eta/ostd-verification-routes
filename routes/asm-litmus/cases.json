@@ -1,0 +1,415 @@
+[
+ {
+  "test": "arm-unmap-local",
+  "expect": "Never",
+  "role": "code",
+  "group": "arm-unmap-local",
+  "variant": "vmsa"
+ },
+ {
+  "test": "arm-unmap-local-nsh",
+  "expect": "Sometimes",
+  "role": "variant",
+  "group": "arm-unmap-local",
+  "variant": "vmsa"
+ },
+ {
+  "test": "arm-unmap-local-no-dsbst",
+  "expect": "Sometimes",
+  "role": "variant",
+  "group": "arm-unmap-local",
+  "variant": "vmsa"
+ },
+ {
+  "test": "arm-unmap-local-no-tlbi",
+  "expect": "Sometimes",
+  "role": "variant",
+  "group": "arm-unmap-local",
+  "variant": "vmsa"
+ },
+ {
+  "test": "arm-unmap-local-no-dsb",
+  "expect": "Sometimes",
+  "role": "variant",
+  "group": "arm-unmap-local",
+  "variant": "vmsa"
+ },
+ {
+  "test": "arm-unmap-local-no-isb",
+  "expect": "Sometimes",
+  "role": "variant",
+  "group": "arm-unmap-local",
+  "variant": "vmsa"
+ },
+ {
+  "test": "arm-unmap-remote",
+  "expect": "Never",
+  "role": "code",
+  "group": "arm-unmap-remote",
+  "variant": "vmsa"
+ },
+ {
+  "test": "arm-unmap-remote-no-tlbi",
+  "expect": "Sometimes",
+  "role": "variant",
+  "group": "arm-unmap-remote",
+  "variant": "vmsa"
+ },
+ {
+  "test": "arm-unmap-remote-no-dsbst",
+  "expect": "Sometimes",
+  "role": "variant",
+  "group": "arm-unmap-remote",
+  "variant": "vmsa"
+ },
+ {
+  "test": "arm-unmap-remote-rlx-unlock",
+  "expect": "Never",
+  "role": "variant",
+  "group": "arm-unmap-remote",
+  "variant": "vmsa"
+ },
+ {
+  "test": "arm-unmap-remote-rlx",
+  "expect": "Sometimes",
+  "role": "variant",
+  "group": "arm-unmap-remote",
+  "variant": "vmsa"
+ },
+ {
+  "test": "arm-activate",
+  "expect": "Never",
+  "role": "code",
+  "group": "arm-activate",
+  "variant": "vmsa"
+ },
+ {
+  "test": "arm-activate-ldar",
+  "expect": "Never",
+  "role": "variant",
+  "group": "arm-activate",
+  "variant": "vmsa"
+ },
+ {
+  "test": "arm-activate-ldr",
+  "expect": "Sometimes",
+  "role": "variant",
+  "group": "arm-activate",
+  "variant": "vmsa"
+ },
+ {
+  "test": "arm-activate-no-flush",
+  "expect": "Sometimes",
+  "role": "variant",
+  "group": "arm-activate",
+  "variant": "vmsa"
+ },
+ {
+  "test": "arm-map-publish",
+  "expect": "Never",
+  "role": "code",
+  "group": "arm-map-publish",
+  "variant": "vmsa"
+ },
+ {
+  "test": "arm-map-publish-rlx",
+  "expect": "Sometimes",
+  "role": "variant",
+  "group": "arm-map-publish",
+  "variant": "vmsa"
+ },
+ {
+  "test": "arm-switch",
+  "expect": "Never",
+  "role": "code",
+  "group": "switch"
+ },
+ {
+  "test": "arm-switch-no-rel",
+  "expect": "Sometimes",
+  "role": "variant",
+  "group": "switch"
+ },
+ {
+  "test": "arm-switch-no-acq",
+  "expect": "Sometimes",
+  "role": "variant",
+  "group": "switch"
+ },
+ {
+  "test": "riscv-switch",
+  "expect": "Never",
+  "role": "code",
+  "group": "switch"
+ },
+ {
+  "test": "riscv-switch-no-rel",
+  "expect": "Sometimes",
+  "role": "variant",
+  "group": "switch"
+ },
+ {
+  "test": "riscv-switch-no-acq",
+  "expect": "Sometimes",
+  "role": "variant",
+  "group": "switch"
+ },
+ {
+  "test": "x86-switch",
+  "expect": "Never",
+  "role": "code",
+  "group": "switch"
+ },
+ {
+  "test": "x86-switch-swapped",
+  "expect": "Sometimes",
+  "role": "variant",
+  "group": "switch"
+ },
+ {
+  "test": "c-switch",
+  "expect": "Never",
+  "role": "code",
+  "group": "switch",
+  "model": "rc11.cat"
+ },
+ {
+  "test": "c-switch-rlx",
+  "expect": "Undefined",
+  "role": "variant",
+  "group": "switch",
+  "model": "rc11.cat"
+ },
+ {
+  "test": "arm-ucmpxchg",
+  "expect": "Sometimes",
+  "role": "code",
+  "group": "ucmpxchg"
+ },
+ {
+  "test": "arm-ucmpxchg-rel",
+  "expect": "Never",
+  "role": "variant",
+  "group": "ucmpxchg"
+ },
+ {
+  "test": "arm-ucmpxchg-lock-held",
+  "expect": "Sometimes",
+  "role": "variant",
+  "group": "ucmpxchg"
+ },
+ {
+  "test": "arm-ucmpxchg-two-locks",
+  "expect": "Never",
+  "role": "variant",
+  "group": "ucmpxchg"
+ },
+ {
+  "test": "riscv-ucmpxchg",
+  "expect": "Sometimes",
+  "role": "code",
+  "group": "ucmpxchg"
+ },
+ {
+  "test": "riscv-ucmpxchg-aqrl",
+  "expect": "Never",
+  "role": "variant",
+  "group": "ucmpxchg"
+ },
+ {
+  "test": "riscv-ucmpxchg-lock-held",
+  "expect": "Sometimes",
+  "role": "variant",
+  "group": "ucmpxchg"
+ },
+ {
+  "test": "riscv-ucmpxchg-after-unlock",
+  "expect": "Never",
+  "role": "variant",
+  "group": "ucmpxchg"
+ },
+ {
+  "test": "x86-ucmpxchg",
+  "expect": "Never",
+  "role": "code",
+  "group": "ucmpxchg"
+ },
+ {
+  "test": "x86-ucmpxchg-swapped",
+  "expect": "Sometimes",
+  "role": "variant",
+  "group": "ucmpxchg"
+ },
+ {
+  "test": "c-ucmpxchg",
+  "expect": "Sometimes",
+  "role": "code",
+  "group": "ucmpxchg",
+  "model": "rc11.cat"
+ },
+ {
+  "test": "c-ucmpxchg-rel",
+  "expect": "Never",
+  "role": "variant",
+  "group": "ucmpxchg",
+  "model": "rc11.cat"
+ },
+ {
+  "test": "arm-futex-wait",
+  "expect": "Never",
+  "role": "code",
+  "group": "futex-wait"
+ },
+ {
+  "test": "arm-futex-wait-early-load",
+  "expect": "Sometimes",
+  "role": "variant",
+  "group": "futex-wait"
+ },
+ {
+  "test": "arm-futex-wait-rlx-unlock",
+  "expect": "Sometimes",
+  "role": "variant",
+  "group": "futex-wait"
+ },
+ {
+  "test": "riscv-futex-wait",
+  "expect": "Never",
+  "role": "code",
+  "group": "futex-wait"
+ },
+ {
+  "test": "riscv-futex-wait-rlx-unlock",
+  "expect": "Sometimes",
+  "role": "variant",
+  "group": "futex-wait"
+ },
+ {
+  "test": "riscv-apboot",
+  "expect": "Never",
+  "role": "code",
+  "group": "apboot"
+ },
+ {
+  "test": "riscv-apboot-fw-none",
+  "expect": "Sometimes",
+  "role": "variant",
+  "group": "apboot"
+ },
+ {
+  "test": "riscv-apboot-fw-none-fence1",
+  "expect": "Sometimes",
+  "role": "variant",
+  "group": "apboot"
+ },
+ {
+  "test": "riscv-apboot-fw-none-fence2",
+  "expect": "Never",
+  "role": "variant",
+  "group": "apboot"
+ },
+ {
+  "test": "riscv-apid",
+  "expect": "Never",
+  "role": "code",
+  "group": "apid"
+ },
+ {
+  "test": "riscv-apid-plain",
+  "expect": "Sometimes",
+  "role": "variant",
+  "group": "apid"
+ },
+ {
+  "test": "x86-apboot-mailbox",
+  "expect": "Never",
+  "role": "code",
+  "group": "apboot"
+ },
+ {
+  "test": "x86-apboot-mailbox-swapped",
+  "expect": "Sometimes",
+  "role": "variant",
+  "group": "apboot"
+ },
+ {
+  "test": "riscv-ipi-queue",
+  "expect": "Never",
+  "role": "code",
+  "group": "ipi-queue"
+ },
+ {
+  "test": "riscv-ipi-queue-rlx-lock",
+  "expect": "Never",
+  "role": "variant",
+  "group": "ipi-queue"
+ },
+ {
+  "test": "riscv-ipi-queue-rlx",
+  "expect": "Sometimes",
+  "role": "variant",
+  "group": "ipi-queue"
+ },
+ {
+  "test": "arm-virtio-publish",
+  "expect": "Never",
+  "role": "code",
+  "group": "virtio"
+ },
+ {
+  "test": "arm-virtio-publish-no-fence",
+  "expect": "Sometimes",
+  "role": "variant",
+  "group": "virtio"
+ },
+ {
+  "test": "riscv-virtio-publish",
+  "expect": "Never",
+  "role": "code",
+  "group": "virtio"
+ },
+ {
+  "test": "riscv-virtio-publish-no-fence",
+  "expect": "Sometimes",
+  "role": "variant",
+  "group": "virtio"
+ },
+ {
+  "test": "x86-virtio-notify",
+  "expect": "Never",
+  "role": "code",
+  "group": "virtio"
+ },
+ {
+  "test": "x86-virtio-notify-no-fence",
+  "expect": "Sometimes",
+  "role": "variant",
+  "group": "virtio"
+ },
+ {
+  "test": "riscv-virtio-notify",
+  "expect": "Never",
+  "role": "code",
+  "group": "virtio"
+ },
+ {
+  "test": "riscv-virtio-notify-no-fence",
+  "expect": "Sometimes",
+  "role": "variant",
+  "group": "virtio"
+ },
+ {
+  "test": "c-activate",
+  "expect": "Never",
+  "role": "code",
+  "group": "arm-activate",
+  "model": "rc11.cat"
+ },
+ {
+  "test": "c-activate-plain-load",
+  "expect": "Sometimes",
+  "role": "variant",
+  "group": "arm-activate",
+  "model": "rc11.cat"
+ }
+]

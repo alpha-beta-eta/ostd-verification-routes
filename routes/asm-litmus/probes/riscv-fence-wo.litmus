@@ -1,0 +1,6 @@
+RISCV riscv-fence-wo
+(* 门铃之前需要的屏障 *)
+{ }
+ P0 ;
+ fence w,o ;
+exists (true)

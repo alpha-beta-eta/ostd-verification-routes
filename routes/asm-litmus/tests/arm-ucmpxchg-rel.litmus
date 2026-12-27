@@ -1,0 +1,20 @@
+AArch64 arm-ucmpxchg-rel
+(* 变体: stxr 换成 stlxr. Linux v6.12 arch/arm64/include/asm/futex.h:96-105 是 ldxr, stlxr, dmb ish *)
+(* 用户空间 cmpxchg. P0 是正在退出的线程: 先在用户态写临界区数据 d, 再由内核的 wake_robust_futex
+   (kernel/core/src/process/posix_thread/robust_list.rs:160) 用 arch/arm/mm/atomic_cmpxchg_fallible.S:13-18 把锁字 1 (持有者) 改成 2 (OWNER_DIED).
+   P1 是用户态的下一个持有者, 以 acquire 抢锁. 问题: P1 抢到 OWNER_DIED 的锁, 却看不到 d.
+   文档写明这个操作是 Relaxed (mm/io/mod.rs:825). 没有计入从用户态陷入内核的次序作用. *)
+{
+ int d=0; int u=1;
+ 0:X1=d; 0:X4=u; 0:X8=1; 0:X2=2; 0:X5=9;
+ 1:X1=d; 1:X4=u; 1:X2=3; int 1:X3=9; 1:X7=9;
+}
+ P0             | P1             ;
+ STR W8,[X1]    | LDAXR W6,[X4]  ;
+ LDXR W6,[X4]   | CMP W6,#2      ;
+ CMP W8,W6      | B.NE L1        ;
+ B.NE L0        | STXR W7,W2,[X4];
+ STLXR W5,W2,[X4]| CBNZ W7,L1     ;
+ L0:            | LDR W3,[X1]    ;
+                | L1:            ;
+exists (0:X5=0 /\ 1:X6=2 /\ 1:X7=0 /\ 1:X3=0)

@@ -1,0 +1,26 @@
+AArch64 arm-activate-ldar
+(* 变体: P0 用 load(Acquire) 代替 fetch_or(0, Release). Arm 上 STLR 先于后面的 LDAR, 所以仍然成立; 语言模型不保证, 见 c-activate-plain-load *)
+(* ostd/src/mm/tlb.rs:91 cpus.load(Release), 即 fetch_or(0) (P0); mm/vm_space.rs:140 cpus.add(cpu, Acquire) (P1);
+   ostd/src/arch/arm/mm/mod.rs:174-190 activate_page_table (P1). c 是 VmSpace::cpus.
+   herd 不支持写 TTBR0_EL1, 省略; tlbi aside1 换成 tlbi vmalle1, NSH 换成 ISH. Arm 目前只有一个 CPU.
+   问题: P0 没看到 P1 在使用这张页表 (所以不发 IPI), 而 P1 却用了旧翻译. *)
+{
+ int x=1; int c=0;
+ [PTE(x)]=(oa:PA(x),valid:1);
+ 0:X3=PTE(x); 0:X4=c;
+ pteval_t 0:X0=(oa:PA(x),valid:0);
+ 1:X1=x; 1:X4=c;
+}
+ P0              | P1              ;
+                 | MOV W2,#9       ;
+                 | MOV W8,#1       ;
+ STLR X0,[X3]    | LDAXR W6,[X4]   ;
+ LDAR W6,[X4]    | ORR W6,W6,W8    ;
+                 | STXR W7,W6,[X4] ;
+                 | ISB             ;
+                 | DSB ISHST       ;
+                 | TLBI VMALLE1    ;
+                 | DSB ISH         ;
+                 | ISB             ;
+                 | LDR W2,[X1]     ;
+exists (0:X7=0 /\ 1:X7=0 /\ 0:X6=0 /\ 1:X2=1)

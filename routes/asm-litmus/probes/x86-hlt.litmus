@@ -1,0 +1,6 @@
+X86_64 x86-hlt
+(* arch/x86/irq/ops.rs:36 *)
+{ }
+ P0 ;
+ hlt ;
+exists (true)

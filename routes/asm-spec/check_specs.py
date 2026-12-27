@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 # Checks routes/asm-spec/specs/*.jsonl against specs/spec-lang.md.
-#   python3 check_specs.py            full check: every asm site covered once
+#   python3 check_specs.py            full check: every asm site of
+#                                    results/asm-sites.jsonl covered once
 #   python3 check_specs.py FILE...    schema check of the given files only
 # Prints one JSON object per line; exits 1 on any problem.
 import glob
@@ -121,6 +122,10 @@ def main():
             r = json.loads(line)
             if r["kind"] == "asm":
                 expected[(r["file"], r["line"])] = r
+    with open(os.path.join(ROOT, "results", "asm-sites.jsonl"), encoding="utf-8") as f:
+        listed = {(r["file"], r["line"]) for r in map(json.loads, f)}
+    for key in sorted(listed ^ set(expected)):
+        problem("results", f"{key[0]}:{key[1]} is in only one of asm-sites.jsonl and asm-classes.jsonl")
     seen = {}
     for where, r in sites:
         key = (r.get("file"), r.get("line"))

@@ -1,0 +1,6 @@
+RISCV riscv-sfence
+(* arch/riscv/mm/mod.rs 的 tlb_flush_*, boot/ap_boot.S *)
+{ }
+ P0 ;
+ sfence.vma ;
+exists (true)

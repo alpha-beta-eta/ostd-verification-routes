@@ -1,0 +1,9 @@
+X86_64 x86-apboot-mailbox
+(* TDX 客户机的 AP 启动. P0: arch/x86/boot/smp.rs:120-124 普通写填启动数据 i, 再由 acpi 5.2.0 的 wakeup_aps
+   (src/platform/mod.rs:145) 写邮箱命令 m. P1: 固件轮询邮箱, 跳到 ap_boot.S:163 读 i.
+   只覆盖写邮箱这条路. 发 SIPI 的路经 x2APIC 的 wrmsr, herd 没有这种事件. 问题: AP 被唤醒却读到旧数据. *)
+{ int i=0; int m=0; int64_t 1:rax=9; int64_t 1:rdx=9; }
+ P0          | P1             ;
+ movl $1,(i) | movl (m),%eax  ;
+ movl $1,(m) | movl (i),%edx  ;
+exists (1:rax=1 /\ 1:rdx=0)

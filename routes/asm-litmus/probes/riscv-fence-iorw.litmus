@@ -1,0 +1,8 @@
+RISCV riscv-fence-iorw
+(* herd 接受 fence iorw,iorw, 但只当作 fence rw,rw: 模型里没有设备 I/O 的读写. 所以门铃的次序写不进测试. *)
+{ d=0; i=0; 0:x1=d; 0:x4=i; 0:x8=1; 1:x1=d; 1:x4=i; }
+ P0               | P1               ;
+ sw x8,0(x1)      | lw x6,0(x4)      ;
+ fence iorw,iorw  | fence iorw,iorw  ;
+ sw x8,0(x4)      | lw x2,0(x1)      ;
+exists (1:x6=1 /\ 1:x2=0)

@@ -1,0 +1,20 @@
+AArch64 arm-unmap-local-no-dsb
+(* 变体: 去掉 tlbi 之后的 dsb *)
+(* ostd/src/arch/arm/mm/mod.rs:76-88 tlb_flush_addr, 页表项由 mm/page_table/node/mod.rs:238 以 Release 写入.
+   问题: 本 CPU 清除页表项并刷新之后, 还能不能用旧翻译读到 x.
+   原码是 dsb nshst 和 dsb nsh. herd 不认识 NSH, 这里换成 ISH; 只有本 CPU 的 TLB 参与. *)
+{
+ int x=1;
+ [PTE(x)]=(oa:PA(x),valid:1);
+ 0:X1=x; 0:X3=PTE(x);
+ pteval_t 0:X0=(oa:PA(x),valid:0);
+}
+ P0            ;
+ MOV W2,#9     ;
+ STLR X0,[X3]  ;
+ DSB ISHST     ;
+ LSR X9,X1,#12 ;
+ TLBI VAAE1,X9 ;
+ ISB           ;
+ LDR W2,[X1]   ;
+exists (0:X2=1)

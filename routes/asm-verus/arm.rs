@@ -64,9 +64,10 @@ pub open spec fn volatile_regs() -> ISet<int> {
 }
 
 /// Registers lost when an exception is taken to EL1 and returned from: entry
-/// writes some of them, and the `eret` leaves ESR and FAR UNKNOWN.
+/// writes some of them, the `eret` leaves ESR and FAR UNKNOWN, and the timer
+/// interrupt's callback writes a new CNTV_CVAL_EL0.
 pub open spec fn exc_regs() -> ISet<int> {
-    iset![ESR_EL1, FAR_EL1, ELR_EL1, SPSR_EL1]
+    iset![ESR_EL1, FAR_EL1, ELR_EL1, SPSR_EL1, CNTV_CVAL_EL0]
 }
 
 /// System registers after some time has passed. `exc`: an exception may have
@@ -86,10 +87,13 @@ pub open spec fn sys_moved(s: Pe, s2: Pe, exc: bool) -> bool {
 /// registers have moved, and cache lines may have been filled or evicted.
 ///
 /// `mem` is unchanged, so no device writes the caller's memory meanwhile. A
-/// buffer lent to a device is not covered: see `waited` and the `dc` sites.
+/// buffer lent to a device is not in `mem`: see `axiom_lend`. No byte becomes
+/// dirty, for neither these instructions nor an interrupt handler store to the
+/// caller's memory.
 pub open spec fn moved(s: Pe, s2: Pe, exc: bool) -> bool {
     &&& s2 == (Pe { sys: s2.sys, cache: s2.cache, dirty: s2.dirty, dram: s2.dram, ..s })
     &&& sys_moved(s, s2, exc)
+    &&& s2.dirty.subset_of(s.dirty)
     &&& cache_wf(s) ==> cache_wf(s2)
 }
 
@@ -111,6 +115,7 @@ pub open spec fn waited(s: Pe, dev: ISet<int>, s2: Pe) -> bool {
     &&& s2.mem.dom() == s.mem.dom()
     &&& forall|i: int| !dev.contains(i) ==> #[trigger] s2.mem[i] == s.mem[i]
     &&& sys_moved(s, s2, true)
+    &&& s2.dirty.subset_of(s.dirty)
     &&& cache_wf(s) ==> cache_wf(s2)
 }
 
@@ -127,10 +132,6 @@ pub open spec fn daifset(s: Pe, imm: u64) -> Pe {
 
 pub open spec fn daifclr(s: Pe, imm: u64) -> Pe {
     setsys(s, DAIF, s.sys[DAIF] & !(imm << 6))
-}
-
-pub open spec fn irq_masked(s: Pe) -> bool {
-    s.sys[DAIF] & DAIF_I != 0
 }
 
 // ============================================================ trap syndrome
@@ -281,21 +282,22 @@ pub fn read_far(Tracked(h): Tracked<&mut PeTok>) -> (ret: usize)
 // ============================================================ CPU-local
 // @site src/arch/arm/cpu/local.rs:11 level=derived name=get_base
 // 作用: 读 TPIDR_EL1, 得到本 CPU 的 CPU-local 基址.
-// 前提: TPIDR_EL1 可访问.
-// 保证: 返回 TPIDR_EL1 的值; 除输出寄存器外什么都不变. 不改条件标志, 不动栈, 所以声明的 preserves_flags 和 nostack 属实.
-// 注意: TPIDR_EL1 等于当前 CPU 的基址, 这一条没有写进形式规约. 启动代码负责建立它.
-// 注意: 返回后任务若迁移到别的 CPU, 这个基址就过期. 使用期间要关中断或禁止抢占, 这条由调用者保证.
+// 前提: TPIDR_EL1 可访问, 并且等于当前 CPU 的 CPU-local 基址 cpu_base(s.cpu).
+// 保证: 返回当前 CPU 的基址, 即 TPIDR_EL1 的值; 除输出寄存器外什么都不变. 不改条件标志, 不动栈, 所以声明的 preserves_flags 和 nostack 属实.
+// 注意: TPIDR_EL1 由启动代码设置 (bsp_boot 的保证给出这一条).
+// 注意: 返回后任务若迁移到别的 CPU, 这个基址就过期. 使用期间要关中断或禁止抢占. 这是对返回之后的要求, 不是执行这条指令时的条件, 所以不在前提里.
 // 注意: 内核态陷入返回时会恢复陷入前的 TPIDR_EL1. 任务若在缺页处理中迁移, 恢复的就是旧 CPU 的基址. Arm 目前只支持单 CPU, 所以还不会触发.
 pub open spec fn get_base_asm(s: Pe, rd: int, s2: Pe) -> bool {
     s2 == mrs(s, rd, TPIDR_EL1)  // mrs rd, tpidr_el1
 }
 
 pub open spec fn get_base_req(s: Pe) -> bool {
-    legal(s, TPIDR_EL1)
+    legal(s, TPIDR_EL1) && s.sys[TPIDR_EL1] == cpu_base(s.cpu)
 }
 
 pub open spec fn get_base_ens(s: Pe, ret: u64, s2: Pe) -> bool {
     &&& ret == s.sys[TPIDR_EL1]
+    &&& ret == cpu_base(s2.cpu)
     &&& only_out(s, s2)
 }
 
@@ -316,7 +318,7 @@ pub proof fn get_base_sat() -> (s: Pe)
     ensures
         get_base_req(s),
 {
-    pe0()
+    setsys(pe0(), TPIDR_EL1, cpu_base(0))
 }
 
 #[verifier::external_body]
@@ -598,6 +600,7 @@ pub proof fn masked_state() -> (s: Pe)
         gic_ready(s),
         irq_masked(s),
         s.sys.dom() == pe0().sys.dom(),
+        s.sw == pe0().sw,
 {
     let s = setsys(setsys(pe0(), ICC_SRE_EL1, 1), DAIF, 0x80);
     assert(1u64 & 1 == 1 && 0u64 & 2 == 0 && 0x80u64 & 0x80 != 0) by (bit_vector);
@@ -795,18 +798,21 @@ pub proof fn daif_bits(v: u64)
 
 // @site src/arch/arm/irq/ops.rs:11 level=derived name=enable_local
 // 作用: 清除 PSTATE.I, 打开本 CPU 的 IRQ.
-// 前提: DAIF 可访问, 在 EL1 总是如此. 没有代码还依赖中断关闭, 例如没有存活的 DisabledLocalIrqGuard; 陷入向量已设好.
-// 保证: I 位为 0, D, A, F 三位不变; 通用寄存器和内存不变. ESR_EL1, FAR_EL1 等变为任意值, 因为随时可能有中断进入并返回.
-// 注意: 前提的后两条没有写进形式规约.
+// 前提: DAIF 可访问, 在 EL1 总是如此. 没有代码还依赖中断关闭 (sw.irq_off = 0), 例如没有存活的 DisabledLocalIrqGuard. 陷入向量已设好, 即 VBAR_EL1 是 __vectors 的地址.
+// 保证: I 位为 0, D, A, F 三位不变; 通用寄存器和内存不变. ESR_EL1, FAR_EL1 等变为任意值, 因为随时可能有中断进入并返回; 时钟中断还会改写 CNTV_CVAL_EL0, 所以它也不作保证.
+// 注意: sw.irq_off 是幽灵状态, 汇编看不到它. 依赖关中断的代码用 axiom_irq_off_begin 登记, 得到一个线性的 IrqOffUser, 交还之后 (axiom_irq_off_end) 才能调用这个函数. 没有登记的依赖检查不出来. DisabledLocalIrqGuard 析构时先交还, 再调用这个函数.
 // 注意: 这条之后, 中断处理程序可以在任意两条指令之间插入. 规约只描述这条指令本身, 处理程序的影响要由使用者另外考虑.
 // 注意: 没有标 nomem, 这是必要的: 编译器不会把临界区内的内存访问移到开中断之后.
 // 注意: 函数没有标 unsafe, 源码的 FIXME 承认应当标.
 pub open spec fn enable_local_asm(s: Pe, s2: Pe) -> bool {
-    moved(daifclr(s, 0b0010), s2, true)  // msr daifclr, 0b0010
+    // msr daifclr, 0b0010. An interrupt may come at once; it returns only from the right vector.
+    s.sys[VBAR_EL1] == vectors_addr() ==> moved(daifclr(s, 0b0010), s2, true)
 }
 
 pub open spec fn enable_local_req(s: Pe) -> bool {
-    legal(s, DAIF)
+    &&& legal(s, DAIF)
+    &&& s.sw.irq_off == 0
+    &&& s.sys[VBAR_EL1] == vectors_addr()
 }
 
 pub open spec fn enable_local_ens(s: Pe, s2: Pe) -> bool {
@@ -829,7 +835,7 @@ pub proof fn enable_local_sat() -> (s: Pe)
     ensures
         enable_local_req(s),
 {
-    pe0()
+    setsys(pe0(), VBAR_EL1, vectors_addr())
 }
 
 #[verifier::external_body]
@@ -844,18 +850,18 @@ pub fn enable_local(Tracked(h): Tracked<&mut PeTok>)
 
 // @site src/arch/arm/irq/ops.rs:31 level=derived name=wfi_then_enable
 // 作用: 在中断仍屏蔽时等待中断到来. 随后的 enable_local 才让中断被处理.
-// 前提: IRQ 已屏蔽. 若没有屏蔽, 中断可能在检查 need_preempt 之后, wfi 之前就处理完, wfi 就会一直等下一个中断.
-// 保证: IRQ 仍屏蔽, 通用寄存器不变, dev 之外的内存不变. ESR_EL1, FAR_EL1 等变为任意值. 接着执行 enable_local 后 I 位为 0 (halt_ok).
-// 注意: 等待期间设备可能写它借用的内存. 参数 dev 是这些字节, 规约对它们的内容不作保证. dev 要包括所有借给设备的内存, 这一条没有写进形式规约.
+// 前提: IRQ 已屏蔽. 若没有屏蔽, 中断可能在检查 need_preempt 之后, wfi 之前就处理完, wfi 就会一直等下一个中断. 参数 dev 包括设备此时可能写的全部字节 (sw.lent).
+// 保证: IRQ 仍屏蔽, 通用寄存器不变, dev 之外的内存不变. ESR_EL1, FAR_EL1 等变为任意值. 若 enable_local 的前提也成立, 接着执行它后 I 位为 0 (halt_ok).
+// 注意: 等待期间设备可能写它借用的内存, 规约对 dev 的内容不作保证. sw.lent 是幽灵状态, 驱动用 axiom_lend 登记, 设备写完后用 axiom_take_back 收回. 登记期间这些字节不在 mem 中.
 // 注意: 等待期间计数器, 待处理中断等会自己变化, 规约对它们不作保证.
 // 注意: wfi 可以在没有中断时返回, 所以返回不表示有中断到来. 调用者 halt_cpu 也没有这样假设.
 // 注意: "被屏蔽的 IRQ 也能唤醒 wfi" 是不丢失唤醒的依据, 来自源码注释引用的 Arm 手册. 规约没有时间和待处理中断, 表达不了这一点.
-pub open spec fn wfi_then_enable_asm(s: Pe, dev: ISet<int>, s2: Pe) -> bool {
-    waited(s, dev, s2)  // wfi
+pub open spec fn wfi_then_enable_asm(s: Pe, s2: Pe) -> bool {
+    waited(s, s.sw.lent, s2)  // wfi
 }
 
-pub open spec fn wfi_then_enable_req(s: Pe) -> bool {
-    irq_masked(s)
+pub open spec fn wfi_then_enable_req(s: Pe, dev: ISet<int>) -> bool {
+    irq_masked(s) && s.sw.lent.subset_of(dev)
 }
 
 pub open spec fn wfi_then_enable_ens(s: Pe, dev: ISet<int>, s2: Pe) -> bool {
@@ -864,8 +870,8 @@ pub open spec fn wfi_then_enable_ens(s: Pe, dev: ISet<int>, s2: Pe) -> bool {
 
 pub proof fn wfi_then_enable_ok(s: Pe, dev: ISet<int>, s2: Pe)
     requires
-        wfi_then_enable_req(s),
-        wfi_then_enable_asm(s, dev, s2),
+        wfi_then_enable_req(s, dev),
+        wfi_then_enable_asm(s, s2),
     ensures
         wfi_then_enable_ens(s, dev, s2),
         only_regs(s.x, s2.x, iset![]),
@@ -875,8 +881,8 @@ pub proof fn wfi_then_enable_ok(s: Pe, dev: ISet<int>, s2: Pe)
 /// The whole of `enable_local_and_halt`.
 pub proof fn halt_ok(s: Pe, dev: ISet<int>, s1: Pe, s2: Pe)
     requires
-        wfi_then_enable_req(s),
-        legal(s, DAIF),
+        wfi_then_enable_req(s, dev),
+        enable_local_req(s),
         wfi_then_enable_ens(s, dev, s1),
         enable_local_ens(s1, s2),
     ensures
@@ -889,7 +895,7 @@ pub proof fn halt_ok(s: Pe, dev: ISet<int>, s1: Pe, s2: Pe)
 
 pub proof fn wfi_then_enable_sat() -> (s: Pe)
     ensures
-        wfi_then_enable_req(s),
+        wfi_then_enable_req(s, ISet::empty()),
 {
     masked_state()
 }
@@ -897,7 +903,7 @@ pub proof fn wfi_then_enable_sat() -> (s: Pe)
 #[verifier::external_body]
 pub fn wfi_then_enable(dev: Ghost<ISet<int>>, Tracked(h): Tracked<&mut PeTok>)
     requires
-        wfi_then_enable_req(old(h)@),
+        wfi_then_enable_req(old(h)@, dev@),
     ensures
         wfi_then_enable_ens(old(h)@, dev@, final(h)@),
 {
@@ -953,17 +959,17 @@ pub fn disable_local(Tracked(h): Tracked<&mut PeTok>)
 
 // @site src/arch/arm/irq/ops.rs:46 level=derived name=wfi_forever
 // 作用: 关中断后在死循环里执行 wfi, 让本 CPU 永远停下.
-// 前提: IRQ 已屏蔽, 由前面的 disable_local 保证.
+// 前提: IRQ 已屏蔽, 由前面的 disable_local 保证. 参数 dev 包括设备此时可能写的全部字节 (sw.lent).
 // 保证: 每次 wfi 返回后 IRQ 仍屏蔽, 通用寄存器不变, dev 之外的内存不变, 所以循环多少次都不会处理 IRQ (halt_forever_ok). 函数不返回, 这由 Rust 的 loop 保证, 不靠汇编.
 // 注意: 参数 dev 同 wfi_then_enable.
 // 注意: 有 IRQ 一直待处理时, wfi 会立即返回, 循环变成忙等, 只多耗电.
 // 注意: 这里没有屏蔽 FIQ 和 SError, 它们到来时仍会进入陷入处理.
-pub open spec fn wfi_forever_asm(s: Pe, dev: ISet<int>, s2: Pe) -> bool {
-    waited(s, dev, s2)  // wfi
+pub open spec fn wfi_forever_asm(s: Pe, s2: Pe) -> bool {
+    waited(s, s.sw.lent, s2)  // wfi
 }
 
-pub open spec fn wfi_forever_req(s: Pe) -> bool {
-    irq_masked(s)
+pub open spec fn wfi_forever_req(s: Pe, dev: ISet<int>) -> bool {
+    irq_masked(s) && s.sw.lent.subset_of(dev)
 }
 
 pub open spec fn wfi_forever_ens(s: Pe, dev: ISet<int>, s2: Pe) -> bool {
@@ -972,8 +978,8 @@ pub open spec fn wfi_forever_ens(s: Pe, dev: ISet<int>, s2: Pe) -> bool {
 
 pub proof fn wfi_forever_ok(s: Pe, dev: ISet<int>, s2: Pe)
     requires
-        wfi_forever_req(s),
-        wfi_forever_asm(s, dev, s2),
+        wfi_forever_req(s, dev),
+        wfi_forever_asm(s, s2),
     ensures
         wfi_forever_ens(s, dev, s2),
         only_regs(s.x, s2.x, iset![]),
@@ -985,9 +991,11 @@ pub proof fn halt_forever_ok(s: Pe, dev: ISet<int>, t: spec_fn(nat) -> Pe, k: na
     requires
         disable_local_req(s),
         disable_local_ens(s, t(0)),
-        forall|j: nat| #[trigger] wfi_forever_asm(t(j), dev, t(j + 1)),
+        s.sw.lent.subset_of(dev),
+        forall|j: nat| #[trigger] wfi_forever_asm(t(j), t(j + 1)),
     ensures
-        irq_masked(t(k)),
+        wfi_forever_req(t(k), dev),
+        t(k).sw == s.sw,
         t(k).x == s.x,
         forall|i: int| !dev.contains(i) ==> #[trigger] t(k).mem[i] == s.mem[i],
     decreases k,
@@ -995,13 +1003,13 @@ pub proof fn halt_forever_ok(s: Pe, dev: ISet<int>, t: spec_fn(nat) -> Pe, k: na
     if k > 0 {
         let j = (k - 1) as nat;
         halt_forever_ok(s, dev, t, j);
-        assert(wfi_forever_asm(t(j), dev, t(j + 1)));
+        assert(wfi_forever_asm(t(j), t(j + 1)));
     }
 }
 
 pub proof fn wfi_forever_sat() -> (s: Pe)
     ensures
-        wfi_forever_req(s),
+        wfi_forever_req(s, ISet::empty()),
 {
     masked_state()
 }
@@ -1009,7 +1017,7 @@ pub proof fn wfi_forever_sat() -> (s: Pe)
 #[verifier::external_body]
 pub fn wfi_forever(dev: Ghost<ISet<int>>, Tracked(h): Tracked<&mut PeTok>)
     requires
-        wfi_forever_req(old(h)@),
+        wfi_forever_req(old(h)@, dev@),
     ensures
         wfi_forever_ens(old(h)@, dev@, final(h)@),
 {
@@ -1188,11 +1196,11 @@ pub proof fn empty_tlb() -> (r: (Pe, ISet<TlbEnt>))
 
 // @site src/arch/arm/mm/mod.rs:79 level=derived name=tlb_flush_addr
 // 作用: 清除本 CPU 上某一页的 TLB 项, 不分 ASID, 全局项也清除. 先用 dsb nshst 等前面的页表写入完成, 再 tlbi, 再用 dsb nsh 等清除完成, 最后 isb.
-// 前提: 操作数是 vaddr_to_vpn 的结果, 即高 20 位为 0. e 列出当前可能缓存的 TLB 项. 调用期间不迁移 CPU.
+// 前提: 操作数是 vaddr_to_vpn 的结果, 即高 20 位为 0. e 列出当前可能缓存的 TLB 项. 调用期间不迁移 CPU: IRQ 已屏蔽, 或禁止了抢占 (pinned).
 // 保证: 执行之前缓存的这一页的翻译不再留在本 CPU 上. 若之前没有未完成的 tlbi, tlb 就是原来的集合去掉这一页. 通用寄存器和内存不变.
 // 注意: tlb 是"可能还缓存着"的页, 不是"一定缓存着"的页. 所以集合里其他页没有去掉, 不表示它们还在缓存中.
 // 注意: tlb 只指执行之前缓存的翻译. 硬件随时会按当前页表重新填充 TLB, 没有建模. 所以调用者要先改好页表.
-// 注意: 前提中不迁移 CPU 这一条没有写进形式规约.
+// 注意: 现有的调用者都关了中断, 或在启动时还没有任务. 没有固定在一个 CPU 上时, 几条指令可能在不同的 CPU 上执行, 转写对这种情况不说结果.
 // 注意: 两条 dsb 对页表遍历和其他 CPU 的排序作用没有建模, 只记录了事件的先后.
 // 注意: 这一页若属于大页, 整个大页的项都会清除. 规约只保证去掉这一页.
 // 注意: 只作用于本 CPU. 别的 CPU 要各自执行.
@@ -1200,11 +1208,11 @@ pub open spec fn tlb_flush_addr_asm(s: Pe, e: ISet<TlbEnt>, rs: int, s2: Pe) -> 
     let t = dsb(s, e, "nshst"@);  // dsb nshst
     let t = emit(t, Ev::TlbiVa(t.x[rs]));  // tlbi vaae1, vpn
     let t = dsb(t, e, "nsh"@);  // dsb nsh
-    settle(emit(t, Ev::Isb), s2)  // isb
+    pinned(s) ==> settle(emit(t, Ev::Isb), s2)  // isb
 }
 
 pub open spec fn tlb_flush_addr_req(s: Pe, e: ISet<TlbEnt>, vpn: u64) -> bool {
-    tlb_view(s, e) && vpn <= VPN_MASK
+    pinned(s) && tlb_view(s, e) && vpn <= VPN_MASK
 }
 
 pub open spec fn tlb_flush_addr_ens(s: Pe, vpn: u64, s2: Pe) -> bool {
@@ -1284,7 +1292,7 @@ pub fn tlb_flush_addr(vpn: usize, e: Ghost<ISet<TlbEnt>>, Tracked(h): Tracked<&m
 
 // @site src/arch/arm/mm/mod.rs:92 level=derived name=flush_range_begin
 // 作用: tlb_flush_addr_range 的开头. 等本 CPU 前面的写入 (包括页表写入) 完成, 然后才开始 tlbi.
-// 前提: 无.
+// 前提: 从这里到 flush_range_end 不迁移 CPU: IRQ 已屏蔽, 或禁止了抢占 (pinned).
 // 保证: 只多出一条 dsb nshst 的记录; TLB, 寄存器, 内存不变.
 // 注意: 它只等写入, 不等 tlbi 完成, 所以不能代替最后的 dsb nsh. 它让页表遍历看到新的页表项, 这个作用没有建模.
 pub open spec fn flush_range_begin_asm(s: Pe, e: ISet<TlbEnt>, s2: Pe) -> bool {
@@ -1292,7 +1300,7 @@ pub open spec fn flush_range_begin_asm(s: Pe, e: ISet<TlbEnt>, s2: Pe) -> bool {
 }
 
 pub open spec fn flush_range_begin_req(s: Pe) -> bool {
-    true
+    pinned(s)
 }
 
 pub open spec fn flush_range_begin_ens(s: Pe, s2: Pe) -> bool {
@@ -1329,7 +1337,7 @@ pub fn flush_range_begin(Tracked(h): Tracked<&mut PeTok>)
 
 // @site src/arch/arm/mm/mod.rs:94 level=derived name=flush_range_page
 // 作用: tlb_flush_addr_range 的循环体. 对一页发出 tlbi vaae1.
-// 前提: 操作数是 vaddr_to_vpn 的结果, 即高 20 位为 0.
+// 前提: 操作数是 vaddr_to_vpn 的结果, 即高 20 位为 0. 不迁移 CPU, 同 flush_range_begin.
 // 保证: 发出了对这一页的清除, 其他都不变. 这一页的 TLB 项要等到后面的 dsb nsh 才保证消失.
 // 注意: 硬件可以提前清除. tlb 表示"可能还缓存着"的页, 所以在 dsb 之前让它保持不变是安全的.
 pub open spec fn flush_range_page_asm(s: Pe, rs: int, s2: Pe) -> bool {
@@ -1337,7 +1345,7 @@ pub open spec fn flush_range_page_asm(s: Pe, rs: int, s2: Pe) -> bool {
 }
 
 pub open spec fn flush_range_page_req(s: Pe, vpn: u64) -> bool {
-    vpn <= VPN_MASK
+    pinned(s) && vpn <= VPN_MASK
 }
 
 pub open spec fn flush_range_page_ens(s: Pe, vpn: u64, s2: Pe) -> bool {
@@ -1377,18 +1385,18 @@ pub fn flush_range_page(vpn: usize, Tracked(h): Tracked<&mut PeTok>)
 
 // @site src/arch/arm/mm/mod.rs:96 level=derived name=flush_range_end
 // 作用: tlb_flush_addr_range 的结尾. dsb nsh 等本 CPU 已发出的 tlbi 全部完成, isb 让后面的指令按新翻译重新取指.
-// 前提: e 列出当前可能缓存的 TLB 项.
+// 前提: e 列出当前可能缓存的 TLB 项. 不迁移 CPU, 同 flush_range_begin.
 // 保证: 所有已发出的 tlbi 都已生效, 只剩下没有被它们覆盖的 TLB 项. 寄存器和内存不变.
 // 注意: 三段合起来, 范围内每一页的旧翻译都清除 (flush_range_whole). 这要求范围的起点按页对齐. 起点不对齐时, 按 4096 步进可能漏掉最后一页 (flush_range_unaligned 给出反例). 函数没有写出这个要求. 现有的两处调用, 即 mm/tlb.rs 和内核栈, 给出的范围都按页对齐.
-// 注意: 从第一段到第三段不能迁移 CPU, 这一条没有写进形式规约.
+// 注意: 三段各自要求 pinned, 又都不改变它, 所以从第一段到第三段都在同一个 CPU 上 (flush_range_whole). 若中途迁移, dsb nsh 等的就不是前面发出的 tlbi, 转写对这种情况不说结果.
 // 注意: 三段汇编之间有编译器生成的循环代码, 它可能访问栈. 栈的映射不能是正在修改的映射.
 pub open spec fn flush_range_end_asm(s: Pe, e: ISet<TlbEnt>, s2: Pe) -> bool {
     let t = dsb(s, e, "nsh"@);  // dsb nsh
-    settle(emit(t, Ev::Isb), s2)  // isb
+    pinned(s) ==> settle(emit(t, Ev::Isb), s2)  // isb
 }
 
 pub open spec fn flush_range_end_req(s: Pe, e: ISet<TlbEnt>) -> bool {
-    tlb_view(s, e)
+    pinned(s) && tlb_view(s, e)
 }
 
 pub open spec fn flush_range_end_ens(s: Pe, e: ISet<TlbEnt>, s2: Pe) -> bool {
@@ -1496,6 +1504,7 @@ pub proof fn flush_range_iter_ok(s: Pe, start: u64, k: nat)
 /// The whole of `tlb_flush_addr_range`: no page that meets the range is left.
 pub proof fn flush_range_whole(s: Pe, e: ISet<TlbEnt>, start: u64, end: u64, s1: Pe, s2: Pe)
     requires
+        flush_range_begin_req(s),
         tlb_view(s, e),
         start % 4096 == 0,
         flush_range_begin_ens(s, s1),
@@ -1509,10 +1518,16 @@ pub proof fn flush_range_whole(s: Pe, e: ISet<TlbEnt>, start: u64, end: u64, s1:
         s2.tlb.subset_of(s.tlb),
         settle(Pe { tlb: s2.tlb, ev: s2.ev, ..s }, s2),
         quiet(s2.ev),
+        // every step's precondition holds, so all of it ran on one CPU
+        forall|k: nat| pinned(#[trigger] flush_range_iter(s1, start, k)),
+        flush_range_end_req(flush_range_iter(s1, start, steps(start as int, end as int, 4096)), e),
 {
     let n = steps(start as int, end as int, 4096);
     let t = flush_range_iter(s1, start, n);
     flush_range_iter_ok(s1, start, n);
+    assert forall|k: nat| pinned(#[trigger] flush_range_iter(s1, start, k)) by {
+        flush_range_iter_ok(s1, start, k);
+    }
     assert forall|a: u64| start <= a < end implies !s2.tlb.contains(
         #[trigger] vaddr_to_vpn(a) as int,
     ) by {
@@ -1586,18 +1601,19 @@ pub open spec fn not_asid0(e: ISet<TlbEnt>) -> ISet<TlbEnt> {
 
 // @site src/arch/arm/mm/mod.rs:110 level=derived name=tlb_flush_nonglobal
 // 作用: 清除本 CPU 上 ASID 为 0 的全部非全局 TLB 项. 内核一直只用 ASID 0, 所以这就是全部非全局映射.
-// 前提: 操作数的 ASID 字段 (位 63:48) 是要清除的 ASID, 这里整个操作数为 0. e 列出当前可能缓存的 TLB 项. 调用期间不迁移 CPU.
+// 前提: 操作数的 ASID 字段 (位 63:48) 是要清除的 ASID, 这里整个操作数为 0. e 列出当前可能缓存的 TLB 项. 调用期间不迁移 CPU: IRQ 已屏蔽, 或禁止了抢占 (pinned).
 // 保证: 剩下的 TLB 项都是全局的, 或属于别的 ASID. 寄存器和内存不变.
 // 注意: 全局项会留下. 改了全局映射后不能靠它刷新.
-// 注意: 前提中不迁移 CPU 这一条没有写进形式规约. 屏障的排序作用, 重新填充 TLB 和别的 CPU, 都没有建模, 同 tlb_flush_addr.
+// 注意: 不迁移 CPU 这一条, 以及屏障的排序作用, 重新填充 TLB 和别的 CPU, 都同 tlb_flush_addr.
 pub open spec fn tlb_flush_nonglobal_asm(s: Pe, e: ISet<TlbEnt>, rs: int, s2: Pe) -> bool {
     let t = dsb(s, e, "nshst"@);  // dsb nshst
     let t = emit(t, Ev::TlbiAsid(t.x[rs]));  // tlbi aside1, asid
     let t = dsb(t, e, "nsh"@);  // dsb nsh
-    settle(emit(t, Ev::Isb), s2)  // isb
+    pinned(s) ==> settle(emit(t, Ev::Isb), s2)  // isb
 }
 
 pub open spec fn tlb_flush_nonglobal_req(s: Pe, e: ISet<TlbEnt>, asid: u64) -> bool {
+    &&& pinned(s)
     &&& tlb_view(s, e)
     &&& asid == 0u64 << 48  // SHARED_ASID << ASID_SHIFT
 }
@@ -1667,18 +1683,18 @@ pub fn tlb_flush_nonglobal(asid: usize, e: Ghost<ISet<TlbEnt>>, Tracked(h): Trac
 
 // @site src/arch/arm/mm/mod.rs:116 level=derived name=tlb_flush_all
 // 作用: 清除本 CPU 上内核和用户的全部 TLB 项, 包括全局项.
-// 前提: e 列出当前可能缓存的 TLB 项. 调用期间不迁移 CPU.
+// 前提: e 列出当前可能缓存的 TLB 项. 调用期间不迁移 CPU: IRQ 已屏蔽, 或禁止了抢占 (pinned).
 // 保证: 执行之前缓存的翻译一条不剩. 寄存器和内存不变.
-// 注意: 前提中不迁移 CPU 这一条没有写进形式规约. 屏障的排序作用, 重新填充 TLB 和别的 CPU, 都没有建模, 同 tlb_flush_addr.
+// 注意: 不迁移 CPU 这一条, 以及屏障的排序作用, 重新填充 TLB 和别的 CPU, 都同 tlb_flush_addr.
 pub open spec fn tlb_flush_all_asm(s: Pe, e: ISet<TlbEnt>, s2: Pe) -> bool {
     let t = dsb(s, e, "nshst"@);  // dsb nshst
     let t = emit(t, Ev::TlbiAll);  // tlbi vmalle1
     let t = dsb(t, e, "nsh"@);  // dsb nsh
-    settle(emit(t, Ev::Isb), s2)  // isb
+    pinned(s) ==> settle(emit(t, Ev::Isb), s2)  // isb
 }
 
 pub open spec fn tlb_flush_all_req(s: Pe, e: ISet<TlbEnt>) -> bool {
-    tlb_view(s, e)
+    pinned(s) && tlb_view(s, e)
 }
 
 pub open spec fn tlb_flush_all_ens(s: Pe, s2: Pe) -> bool {
@@ -1799,10 +1815,53 @@ pub open spec fn line_clean(s: Pe, b: int, a: int) -> bool {
     forall|i: int| in_line(b, a, i) ==> !#[trigger] s.dirty.contains(i)
 }
 
+/// The line size the hardware reports, and so the one `dc` works on.
+pub open spec fn line_size(s: Pe) -> int {
+    dmin_line(s.sys[CTR_EL0]) as int
+}
+
+/// No device may be writing a byte of the line of `a`.
+pub open spec fn not_lent(s: Pe, b: int, a: int) -> bool {
+    forall|i: int| in_line(b, a, i) ==> !#[trigger] s.sw.lent.contains(i)
+}
+
+/// Owning a byte in `mem` includes the right to write it.
 pub open spec fn dc_req(s: Pe, b: int, addr: u64) -> bool {
-    &&& b > 0
+    &&& b == line_size(s)
     &&& cache_wf(s)
     &&& forall|i: int| in_line(b, addr as int, i) ==> #[trigger] s.mem.dom().contains(i)
+    &&& not_lent(s, b, addr as int)
+}
+
+/// Lending and taking back keep the cache consistent; other bytes are untouched.
+pub proof fn lent_cache_wf(s: Pe, b: ISet<int>, s1: Pe, dirty: ISet<int>, s2: Pe)
+    ensures
+        cache_wf(s) ==> cache_wf(lent_out(s, b)),
+        cache_wf(s1) && taken_back(s1, b, dirty, s2) ==> cache_wf(s2),
+        taken_back(s1, b, dirty, s2) ==> forall|i: int| !b.contains(i) ==> #[trigger] s2.mem[i] == s1.mem[i]
+            || !s1.mem.dom().contains(i),
+{
+    if cache_wf(s1) && taken_back(s1, b, dirty, s2) {
+        let r = lent_out(s2, b);
+        assert(s2.dram.dom() =~= s2.mem.dom());
+        assert forall|i: int| #[trigger] s2.mem.dom().contains(i) implies s2.mem[i] == (
+        if s2.cache.dom().contains(i) { s2.cache[i] } else { s2.dram[i] }) by {
+            if !b.contains(i) {
+                assert(r.mem.dom().contains(i) && r.mem[i] == s2.mem[i]);
+                assert(r.cache.dom().contains(i) == s2.cache.dom().contains(i));
+                assert(r.dram[i] == s2.dram[i]);
+            }
+        }
+    }
+    if taken_back(s1, b, dirty, s2) {
+        let r = lent_out(s2, b);
+        assert forall|i: int| !b.contains(i) implies #[trigger] s2.mem[i] == s1.mem[i]
+            || !s1.mem.dom().contains(i) by {
+            if s1.mem.dom().contains(i) {
+                assert(r.mem.dom().contains(i) && r.mem[i] == s2.mem[i]);
+            }
+        }
+    }
 }
 
 /// `wb` is what a clean of the line writes back. Hardware may keep one dirty
@@ -1853,14 +1912,16 @@ pub open spec fn drift_byte(b: int, s: Pe, t: Pe, i: int) -> bool {
 }
 
 /// `t` is `s` after the cache wrote back or dropped any lines it liked: every
-/// byte is "old or new". No CPU store and no device write happens meanwhile.
+/// byte is "old or new". No CPU store happens meanwhile; nothing is said about
+/// the bytes a device may be writing.
 /// `ev` is left to the user of this relation.
 pub open spec fn drift(b: int, s: Pe, t: Pe) -> bool {
     &&& t == (Pe { mem: t.mem, cache: t.cache, dirty: t.dirty, dram: t.dram, ev: t.ev, ..s })
     &&& cache_wf(t)
     &&& t.mem.dom() == s.mem.dom()
     &&& t.dirty.subset_of(s.dirty)
-    &&& forall|i: int| #[trigger] s.mem.dom().contains(i) ==> drift_byte(b, s, t, i)
+    &&& forall|i: int| #[trigger]
+        s.mem.dom().contains(i) && !s.sw.lent.contains(i) ==> drift_byte(b, s, t, i)
 }
 
 pub proof fn drift_trans(b: int, s: Pe, t: Pe, u: Pe)
@@ -1870,7 +1931,7 @@ pub proof fn drift_trans(b: int, s: Pe, t: Pe, u: Pe)
     ensures
         drift(b, s, u),
 {
-    assert forall|i: int| #[trigger] s.mem.dom().contains(i) implies drift_byte(b, s, u, i) by {
+    assert forall|i: int| #[trigger] s.mem.dom().contains(i) && !s.sw.lent.contains(i) implies drift_byte(b, s, u, i) by {
         assert(t.mem.dom().contains(i));
         assert(drift_byte(b, s, t, i) && drift_byte(b, t, u, i));
         if line_clean(s, b, i) {
@@ -1901,7 +1962,7 @@ pub proof fn clean_drift(b: int, s: Pe, a: int, wb: ISet<int>)
 {
     let t = clean_line(s, b, a, wb);
     assert(t.dram.dom() =~= s.dram.dom());
-    assert forall|i: int| #[trigger] s.mem.dom().contains(i) implies drift_byte(b, s, t, i) by {
+    assert forall|i: int| #[trigger] s.mem.dom().contains(i) && !s.sw.lent.contains(i) implies drift_byte(b, s, t, i) by {
         if line_clean(s, b, i) && wb.contains(i) {
             same_line(b, a, i);
             assert(line_clean(s, b, a));
@@ -1966,9 +2027,10 @@ pub open spec fn reads_dram(s: Pe, b: int, a: int) -> bool {
 
 // @site src/arch/arm/mm/mod.rs:160 level=derived name=dc_ivac
 // 作用: 让地址所在的缓存行失效, 使 CPU 之后读到设备写入内存的数据.
-// 前提: 整行都归调用者, 并且可写 (dc ivac 要求地址有写权限). 设备已写完. 行大小 b 与硬件一致. 行内没有脏字节, 否则结果取决于平台.
-// 保证: 发出了对这一行的失效 (记录 DcIvac). 在后面的 dsb sy 之前, 行内每个字节 CPU 读到的是旧值或主存中的值, 不确定是哪个. 主存中的这一行不变. 不改条件标志, 不动栈, 所以声明的 nostack 和 preserves_flags 属实.
-// 注意: 设备已写完, 行大小与硬件一致, 地址可写, 这三条没有写进形式规约.
+// 前提: 整行都归调用者, 可读可写 (dc ivac 要求地址有写权限). 设备已写完, 即行内没有字节在 sw.lent 中. 行大小 b 等于 CTR_EL0 报告的最小行. 行内没有脏字节, 否则结果取决于平台.
+// 保证: 发出了对这一行的失效 (记录 DcIvac). 在后面的 dsb sy 之前, 行内每个字节 CPU 读到的是旧值或主存中的值, 不确定是哪个. 主存中的这一行不变. 其他行里设备正在写的字节 (sw.lent) 不作保证. 不改条件标志, 不动栈, 所以声明的 nostack 和 preserves_flags 属实.
+// 注意: 可写这一条没有单独的条件: mem 的定义域就是调用者可读可写的字节. sw.lent 是幽灵状态, 由 axiom_lend 和 axiom_take_back 改变. 没有登记的设备写入检查不出来.
+// 注意: DminLine 是各级数据缓存中最小的行. 若某一级的行更大, 一次 dc 会影响更多字节, 没有建模.
 // 注意: 缓存维护操作要等随后的 dsb 才保证完成, 而循环后面没有 dsb. 所以函数返回时 CPU 仍可能读到旧数据 (dc_ivac_not_done 给出反例). 这是缺陷. 循环后若有 dsb sy, 范围内每个字节都读到主存的值 (dc_ivac_range).
 // 注意: 平台可以把它做成先写回再失效, 参数 flush 表示这种情况. 有脏字节时, 写回会盖掉设备写的数据, 直接丢弃会丢失 CPU 写的数据.
 // 注意: 源码没有写出"行内没有脏字节"的要求, 也没有对首尾作特殊处理. 起点向下对齐, 最后一行超出终点, 所以范围不按行对齐时, 首尾两行里范围之外 CPU 刚写的字节会丢失 (dc_ivac_loses). 空范围的起点若不对齐, 也会处理一行 (dc_empty_range).
@@ -1977,7 +2039,6 @@ pub open spec fn reads_dram(s: Pe, b: int, a: int) -> bool {
 // 注意: 缓存随时可能自己写回或丢弃一些行, 用 drift 表示, 参数 t 是执行时的状态.
 pub open spec fn dc_ivac_asm(
     s: Pe,
-    b: int,
     rs: int,
     t: Pe,
     done: bool,
@@ -1985,7 +2046,7 @@ pub open spec fn dc_ivac_asm(
     wb: ISet<int>,
     s2: Pe,
 ) -> bool {
-    let a = s.x[rs] as int;
+    let (a, b) = (s.x[rs] as int, line_size(s));
     &&& drift(b, s, t) && t.ev == s.ev
     // dc ivac, rs
     &&& flush ==> wb_ok(t, b, a, wb)
@@ -2002,6 +2063,9 @@ pub open spec fn dc_ivac_req(s: Pe, b: int, addr: u64) -> bool {
 pub open spec fn dc_ivac_ens(s: Pe, b: int, addr: u64, s2: Pe) -> bool {
     &&& s2.ev == s.ev.push(Ev::DcIvac(addr))
     &&& drift(b, s, s2)
+    // this line: old value or memory, and memory itself is unchanged
+    &&& forall|i: int| in_line(b, addr as int, i) ==> #[trigger] s2.dram[i] == s.dram[i] && (s2.mem[i]
+        == s.mem[i] || s2.mem[i] == s.dram[i])
 }
 
 pub proof fn dc_ivac_ok(
@@ -2016,7 +2080,7 @@ pub proof fn dc_ivac_ok(
 )
     requires
         dc_ivac_req(s, b, s.x[rs]),
-        dc_ivac_asm(s, b, rs, t, done, flush, wb, s2),
+        dc_ivac_asm(s, rs, t, done, flush, wb, s2),
     ensures
         dc_ivac_ens(s, b, s.x[rs], s2),
         only_regs(s.x, s2.x, iset![]),
@@ -2024,6 +2088,7 @@ pub proof fn dc_ivac_ok(
         s2.x[SP] == s.x[SP],  // nostack
 {
     let a = s.x[rs] as int;
+    dmin_line_ok(s.sys[CTR_EL0]);
     assert(line_clean(t, b, a));
     if done {
         if flush {
@@ -2036,35 +2101,52 @@ pub proof fn dc_ivac_ok(
         drift_trans(b, s, t, drop_line(t, b, a));
         let d = drop_line(t, b, a);
         assert(drift(b, s, d));
-        assert forall|i: int| #[trigger] s.mem.dom().contains(i) implies drift_byte(b, s, s2, i) by {
+        assert forall|i: int| #[trigger] s.mem.dom().contains(i) && !s.sw.lent.contains(i) implies drift_byte(b, s, s2, i) by {
             assert(drift_byte(b, s, d, i));
         }
     } else {
-        assert forall|i: int| #[trigger] s.mem.dom().contains(i) implies drift_byte(b, s, s2, i) by {
+        assert forall|i: int| #[trigger] s.mem.dom().contains(i) && !s.sw.lent.contains(i) implies drift_byte(b, s, s2, i) by {
             assert(drift_byte(b, s, t, i));
         }
+    }
+    assert forall|i: int| in_line(b, a, i) implies #[trigger] s2.dram[i] == s.dram[i] && (s2.mem[i]
+        == s.mem[i] || s2.mem[i] == s.dram[i]) by {
+        assert(s.mem.dom().contains(i) && !s.sw.lent.contains(i));
+        assert(drift_byte(b, s, s2, i));
+        same_line(b, a, i);
+        assert(line_clean(s, b, i));
     }
 }
 
 /// Two cached bytes, 0 and 1. The CPU sees `c0` and 5; main memory holds `d0`
-/// and `d1`. Byte 0 is dirty if `dirty`, byte 1 is clean.
+/// and `d1`. Byte 0 is dirty if `dirty`, byte 1 is clean. Lines have 64 bytes.
 pub open spec fn two_bytes(c0: u8, d0: u8, d1: u8, dirty: bool) -> Pe {
     Pe {
         mem: pe0().mem.insert(0, c0).insert(1, 5),
         cache: IMap::<int, u8>::empty().insert(0, c0).insert(1, 5),
         dram: pe0().dram.insert(0, d0).insert(1, d1),
         dirty: if dirty { iset![0int] } else { ISet::empty() },
-        ..pe0()
+        ..setsys(pe0(), CTR_EL0, 0x4_0000)
     }
+}
+
+/// DminLine = 4 means lines of 64 bytes.
+pub proof fn line_64()
+    ensures
+        dmin_line(0x4_0000) == 64,
+{
+    assert(4u64 << ((0x4_0000u64 >> 16) & 0xf) == 64) by (bit_vector);
 }
 
 pub proof fn two_bytes_wf(b: int, c0: u8, d0: u8, d1: u8, dirty: bool)
     ensures
+        line_size(two_bytes(c0, d0, d1, dirty)) == 64,
         cache_wf(two_bytes(c0, d0, d1, dirty)),
         forall|i: int| #[trigger] two_bytes(c0, d0, d1, dirty).mem.dom().contains(i),
         drift(b, two_bytes(c0, d0, d1, dirty), two_bytes(c0, d0, d1, dirty)),
 {
     let s = two_bytes(c0, d0, d1, dirty);
+    line_64();
     assert(s.dram.dom() =~= s.mem.dom());
 }
 
@@ -2072,7 +2154,7 @@ pub proof fn two_bytes_wf(b: int, c0: u8, d0: u8, d1: u8, dirty: bool)
 pub proof fn dc_ivac_not_done() -> (r: (Pe, Pe))
     ensures
         dc_ivac_req(r.0, 64, 0),
-        dc_ivac_asm(r.0, 64, 0, r.0, false, false, ISet::empty(), r.1),
+        dc_ivac_asm(r.0, 0, r.0, false, false, ISet::empty(), r.1),
         r.0.dram[0] == 9 && r.1.mem[0] == 7,
 {
     two_bytes_wf(64, 7, 9, 5, false);
@@ -2086,7 +2168,7 @@ pub proof fn dc_ivac_loses() -> (r: (Pe, Pe))
     ensures
         dc_req(r.0, 64, 32),
         r.0.x[0] == 32,
-        dc_ivac_asm(r.0, 64, 0, r.0, true, false, ISet::empty(), r.1),
+        dc_ivac_asm(r.0, 0, r.0, true, false, ISet::empty(), r.1),
         r.0.mem[0] == 7 && r.1.mem[0] == 0,
 {
     two_bytes_wf(64, 7, 0, 5, true);
@@ -2099,7 +2181,8 @@ pub proof fn dc_ivac_sat() -> (s: Pe)
     ensures
         dc_ivac_req(s, 64, 0),
 {
-    pe0()
+    line_64();
+    setsys(pe0(), CTR_EL0, 0x4_0000)
 }
 
 #[verifier::external_body]
@@ -2114,23 +2197,22 @@ pub unsafe fn dc_ivac(addr: usize, b: Ghost<int>, Tracked(h): Tracked<&mut PeTok
 
 // @site src/arch/arm/mm/mod.rs:162 level=derived name=dc_cvac
 // 作用: 把地址所在缓存行的脏数据写回内存, 使不参与缓存一致性的设备能读到 CPU 写的数据.
-// 前提: 整行都归调用者. 行大小 b 与硬件一致. 设备读完之前 CPU 不再写这段内存.
-// 保证: 发出了对这一行的写回 (记录 DcCvac). 在后面的 dsb sy 之前, 行内脏字节在主存中的值是旧值或 CPU 看到的值, 不确定是哪个. CPU 看到的脏字节不变. 没有脏字节的行在主存中不变. 不改条件标志, 不动栈, 所以声明的 nostack 和 preserves_flags 属实.
-// 注意: 后两条前提没有写进形式规约.
+// 前提: 整行都归调用者. 行大小 b 等于 CTR_EL0 报告的最小行. 行内没有字节正被设备写 (sw.lent).
+// 保证: 发出了对这一行的写回 (记录 DcCvac). 在后面的 dsb sy 之前, 行内脏字节在主存中的值是旧值或 CPU 看到的值, 不确定是哪个. CPU 看到的脏字节不变. 没有脏字节的行在主存中不变. 其他行里设备正在写的字节不作保证. 不改条件标志, 不动栈, 所以声明的 nostack 和 preserves_flags 属实.
+// 注意: 设备读完之前 CPU 不能再写这段内存. 这是对返回之后的要求, 不是执行这条指令时的条件, 所以不能写成前提. dc_cvac_range 把它写成引理的条件: 到 dsb sy 为止没有写过 (touched 为空).
 // 注意: 行内只要有一个脏字节, 硬件就可能写回整行, 干净的字节也一起写回. 设备若改过同一行的其他字节, 设备写的值会被旧值盖掉 (dc_cvac_overwrites 给出反例). 参数 wb 是实际写回的字节. 首尾两行会多写回范围之外的字节.
 // 注意: 循环后面没有 dsb, 所以函数返回时不保证已写回, 设备可能读到旧数据 (dc_cvac_not_done 给出反例). 这是缺陷. virtio 和 NVMe 驱动随后有 fence(SeqCst), 它编译成 dmb ish, 不是 dsb. 对不参与缓存一致性的设备, 看来不能靠它保证写回已完成.
 // 注意: 循环后若有 dsb sy, 范围内每个脏字节都已写回 (dc_cvac_range).
 // 注意: 缓存随时可能自己写回或丢弃一些行, 用 drift 表示, 参数 t 是执行时的状态.
 pub open spec fn dc_cvac_asm(
     s: Pe,
-    b: int,
     rs: int,
     t: Pe,
     done: bool,
     wb: ISet<int>,
     s2: Pe,
 ) -> bool {
-    let a = s.x[rs] as int;
+    let (a, b) = (s.x[rs] as int, line_size(s));
     &&& drift(b, s, t) && t.ev == s.ev
     // dc cvac, rs
     &&& wb_ok(t, b, a, wb)
@@ -2144,12 +2226,15 @@ pub open spec fn dc_cvac_req(s: Pe, b: int, addr: u64) -> bool {
 pub open spec fn dc_cvac_ens(s: Pe, b: int, addr: u64, s2: Pe) -> bool {
     &&& s2.ev == s.ev.push(Ev::DcCvac(addr))
     &&& drift(b, s, s2)
+    // this line: memory holds its old value or what the CPU sees
+    &&& forall|i: int| in_line(b, addr as int, i) ==> #[trigger] s2.dram[i] == s.dram[i] || s2.dram[i]
+        == s.mem[i]
 }
 
 pub proof fn dc_cvac_ok(s: Pe, b: int, rs: int, t: Pe, done: bool, wb: ISet<int>, s2: Pe)
     requires
         dc_cvac_req(s, b, s.x[rs]),
-        dc_cvac_asm(s, b, rs, t, done, wb, s2),
+        dc_cvac_asm(s, rs, t, done, wb, s2),
     ensures
         dc_cvac_ens(s, b, s.x[rs], s2),
         only_regs(s.x, s2.x, iset![]),
@@ -2159,11 +2244,17 @@ pub proof fn dc_cvac_ok(s: Pe, b: int, rs: int, t: Pe, done: bool, wb: ISet<int>
     let a = s.x[rs] as int;
     let d = if done { clean_line(t, b, a, wb) } else { t };
     if done {
+        dmin_line_ok(s.sys[CTR_EL0]);
         clean_drift(b, t, a, wb);
         drift_trans(b, s, t, d);
     }
-    assert forall|i: int| #[trigger] s.mem.dom().contains(i) implies drift_byte(b, s, s2, i) by {
+    assert forall|i: int| #[trigger] s.mem.dom().contains(i) && !s.sw.lent.contains(i) implies drift_byte(b, s, s2, i) by {
         assert(drift_byte(b, s, d, i));
+    }
+    assert forall|i: int| in_line(b, a, i) implies #[trigger] s2.dram[i] == s.dram[i] || s2.dram[i]
+        == s.mem[i] by {
+        assert(s.mem.dom().contains(i) && !s.sw.lent.contains(i));
+        assert(drift_byte(b, s, s2, i));
     }
 }
 
@@ -2171,7 +2262,7 @@ pub proof fn dc_cvac_ok(s: Pe, b: int, rs: int, t: Pe, done: bool, wb: ISet<int>
 pub proof fn dc_cvac_not_done() -> (r: (Pe, Pe))
     ensures
         dc_cvac_req(r.0, 64, 0),
-        dc_cvac_asm(r.0, 64, 0, r.0, false, iset![0int], r.1),
+        dc_cvac_asm(r.0, 0, r.0, false, iset![0int], r.1),
         r.1.mem[0] == 7 && r.1.dram[0] == 0,
 {
     two_bytes_wf(64, 7, 0, 5, true);
@@ -2185,7 +2276,7 @@ pub proof fn dc_cvac_not_done() -> (r: (Pe, Pe))
 pub proof fn dc_cvac_overwrites() -> (r: (Pe, Pe))
     ensures
         dc_cvac_req(r.0, 64, 0),
-        dc_cvac_asm(r.0, 64, 0, r.0, true, iset![0int, 1int], r.1),
+        dc_cvac_asm(r.0, 0, r.0, true, iset![0int, 1int], r.1),
         !r.0.dirty.contains(1),
         r.0.dram[1] == 9 && r.1.dram[1] == 5,
 {
@@ -2300,6 +2391,7 @@ pub proof fn dc_cvac_range(b: int, a: int, n: nat, t: spec_fn(int) -> Pe, s2: Pe
         a % b == 0,
         a + n * b <= u64::MAX,
         cache_wf(t(0)),
+        forall|i: int| a <= i < a + n * b ==> !#[trigger] t(0).sw.lent.contains(i),
         forall|k: int|
             0 <= k < n ==> dc_cvac_ens(#[trigger] t(k), b, line_va(a, b, k), t(k + 1)),
         dsb_sy(t(n as int), b, ISet::empty(), s2),
@@ -2338,6 +2430,7 @@ pub proof fn dc_ivac_range(b: int, a: int, n: nat, t: spec_fn(int) -> Pe, s2: Pe
         a + n * b <= u64::MAX,
         cache_wf(t(0)),
         forall|i: int| a <= i < a + n * b ==> !#[trigger] t(0).dirty.contains(i),
+        forall|i: int| a <= i < a + n * b ==> !#[trigger] t(0).sw.lent.contains(i),
         forall|k: int|
             0 <= k < n ==> dc_ivac_ens(#[trigger] t(k), b, line_va(a, b, k), t(k + 1)),
         dsb_sy(t(n as int), b, ISet::empty(), s2),
@@ -2385,7 +2478,7 @@ pub proof fn dsb_sy_sat() -> (r: (Pe, Pe, Pe, Pe))
     clean_drift(64, s, 0, iset![0int]);
     let c = clean_line(s, 64, 0, iset![0int]);
     let s2 = emit(c, Ev::Dsb("sy"@));
-    assert forall|i: int| #[trigger] s.mem.dom().contains(i) implies drift_byte(64, s, s2, i) by {
+    assert forall|i: int| #[trigger] s.mem.dom().contains(i) && !s.sw.lent.contains(i) implies drift_byte(64, s, s2, i) by {
         assert(drift_byte(64, s, c, i));
     }
     assert forall|a: u64| #[trigger] dc_pending(s.ev, Ev::DcCvac(a)) implies a == 0 by {}
@@ -2396,7 +2489,7 @@ pub proof fn dsb_sy_sat() -> (r: (Pe, Pe, Pe, Pe))
     drop_drift(64, u, 0);
     let d = drop_line(u, 64, 0);
     let u2 = emit(d, Ev::Dsb("sy"@));
-    assert forall|i: int| #[trigger] u.mem.dom().contains(i) implies drift_byte(64, u, u2, i) by {
+    assert forall|i: int| #[trigger] u.mem.dom().contains(i) && !u.sw.lent.contains(i) implies drift_byte(64, u, u2, i) by {
         assert(drift_byte(64, u, d, i));
     }
     (s, s2, u, u2)
@@ -2445,7 +2538,8 @@ pub proof fn dc_cvac_sat() -> (s: Pe)
     ensures
         dc_cvac_req(s, 64, 0),
 {
-    pe0()
+    line_64();
+    setsys(pe0(), CTR_EL0, 0x4_0000)
 }
 
 #[verifier::external_body]
@@ -2461,17 +2555,28 @@ pub unsafe fn dc_cvac(addr: usize, b: Ghost<int>, Tracked(h): Tracked<&mut PeTok
 // ============================================================ page table root
 // @site src/arch/arm/mm/mod.rs:180 level=derived name=set_ttbr
 // 作用: 把根页表地址同时写入 TTBR0_EL1 和 TTBR1_EL1, 然后 isb.
-// 前提: ttbr 是根页表的物理地址, 按 4096 对齐, 小于 2^48 (所以 ASID 为 0, CnP 位为 0). 新页表对内核代码, 数据, 栈的映射与旧页表相同, 否则下一条指令就取不到. 新页表已写好, 页表遍历能看到.
-// 保证: 两个寄存器都等于 ttbr, 随后有一条 isb; 其他都不变. 旧的 TLB 项还在.
+// 前提: ttbr 是根页表的物理地址, 按 4096 对齐, 小于 2^48 (所以 ASID 为 0, CnP 位为 0). 新页表已写好, 本 CPU 的页表遍历能看到 (在 sw.pt 中). 正在使用的内核代码, 数据, 栈的页 (sw.live) 在新旧页表中指向相同的物理页, 否则下一条指令就取不到.
+// 保证: 两个寄存器都等于 ttbr, 随后有一条 isb; 其他都不变, 内核正在用的页仍指向原来的物理页. 旧的 TLB 项还在.
 // 注意: 调用者 activate_page_table 接着调用 tlb_flush_all_excluding_global. 两步合起来后, ASID 0 的非全局项都清除, 读回的根页表就是新的 (activate_whole). 两步之间不能访问用户地址.
-// 注意: 写寄存器之前没有 dsb. 新页表的写入是否已对页表遍历可见, 这里没有保证, 源码也没有说明.
-// 注意: 前提中关于新页表内容的两条没有写进形式规约.
+// 注意: 写寄存器之前没有 dsb. 新页表的写入是否已对页表遍历可见, 这里没有保证, 源码也没有说明. 所以它是调用者的前提, 现有的调用者没有给出理由.
+// 注意: sw.pt 和 sw.live 是幽灵状态, 由调用者用 axiom_set_sw 声明, 不是从 mem 中的页表项算出来的. 映射的权限和内存属性没有比较.
+// 注意: 第一次激活内核页表时, 旧页表是启动页表, 它用 1 GiB 的全局块映射内核代码, 新页表用较小的页或块映射同一段地址. 从写 TTBR 到后面的 tlbi vmalle1 之间, 新旧两种大小的翻译可能同时在 TLB 中. 架构要求改变块大小时先断开映射并刷新 (break-before-make), 否则可能发生 TLB 冲突异常, 或得到不确定的翻译. 这里没有先断开. Linux 换 TTBR1 时特意避开这种冲突 (cpu_replace_ttbr1 的注释). 这是读代码得出的, 没有运行验证, 规约没有建模.
 // 注意: 用户和内核共用一张根页表. "用户用低半部分表项, 内核用高半部分表项"只是软件的约定. 启动代码把两边的地址宽度都设为 48 位, 所以用户页除了自己的地址, 还能从高位全为 1 的别名地址 (0xffff_0000_0000_0000 加上用户地址) 访问到. 页表项的用户权限位对别名同样有效, 启动代码也没有关闭用户态对这一半地址的访问.
 // 注意: 按用户地址执行的 tlbi vaae1 不覆盖别名的 TLB 项 (user_alias 给出反例). 用户态若先访问别名, 解除映射后只刷新用户地址, 旧翻译可能还在. 按 ASID 的全部刷新可以清掉它. 这是读代码得出的, 没有运行验证.
 pub open spec fn set_ttbr_asm(s: Pe, rs: int, s2: Pe) -> bool {
     let t = msr(s, TTBR0_EL1, rs);  // msr ttbr0_el1, ttbr
     let t = msr(t, TTBR1_EL1, rs);  // msr ttbr1_el1, ttbr
-    settle(emit(t, Ev::Isb), s2)  // isb
+    // isb. If the kernel is not mapped as before, nothing is known from here on.
+    kernel_kept(s, s.sys[TTBR1_EL1], s.x[rs]) ==> settle(emit(t, Ev::Isb), s2)
+}
+
+/// The walker sees both tables, and they send every page of the kernel's code,
+/// data and stacks to the same frame.
+pub open spec fn kernel_kept(s: Pe, old: u64, new: u64) -> bool {
+    &&& s.sw.pt.dom().contains(old) && s.sw.pt.dom().contains(new)
+    &&& forall|p: int| #[trigger]
+        s.sw.live.contains(p) ==> s.sw.pt[old].dom().contains(p) && s.sw.pt[new].dom().contains(p)
+            && s.sw.pt[new][p] == s.sw.pt[old][p]
 }
 
 /// A root page table address with ASID 0 and CnP clear.
@@ -2483,10 +2588,12 @@ pub open spec fn set_ttbr_req(s: Pe, ttbr: u64) -> bool {
     &&& legal(s, TTBR0_EL1)
     &&& legal(s, TTBR1_EL1)
     &&& root_ok(ttbr)
+    &&& kernel_kept(s, s.sys[TTBR1_EL1], ttbr)
 }
 
 pub open spec fn set_ttbr_ens(s: Pe, ttbr: u64, s2: Pe) -> bool {
-    settle(emit(setsys(setsys(s, TTBR0_EL1, ttbr), TTBR1_EL1, ttbr), Ev::Isb), s2)
+    &&& settle(emit(setsys(setsys(s, TTBR0_EL1, ttbr), TTBR1_EL1, ttbr), Ev::Isb), s2)
+    &&& kernel_kept(s2, s.sys[TTBR1_EL1], s2.sys[TTBR1_EL1])
 }
 
 pub proof fn set_ttbr_ok(s: Pe, rs: int, s2: Pe)
@@ -2548,6 +2655,7 @@ pub proof fn user_alias() -> (r: (Pe, ISet<TlbEnt>, Pe))
 /// The whole of `activate_page_table`.
 pub proof fn activate_whole(s: Pe, e: ISet<TlbEnt>, root: u64, s1: Pe, s2: Pe)
     requires
+        pinned(s),  // DisabledLocalIrqGuard, or boot
         tlb_view(s, e),
         set_ttbr_req(s, root),
         set_ttbr_ens(s, root, s1),
@@ -2632,19 +2740,20 @@ pub fn read_ttbr(Tracked(h): Tracked<&mut PeTok>) -> (ret: usize)
 // ============================================================ counters and features
 // @site src/arch/arm/mod.rs:76 level=derived name=read_cntfrq
 // 作用: 读 CNTFRQ_EL0, 得到计数器的频率 (Hz).
-// 前提: CNTFRQ_EL0 可访问.
-// 保证: 返回 CNTFRQ_EL0 的值; 除输出寄存器外什么都不变.
-// 注意: 固件已写入正确的频率, 这一条没有写进形式规约. 若小于 TIMER_FREQ, 时钟步长算出来是 0, 时钟中断会不停触发; 若是其他错误的值, 时钟周期就不对.
+// 前提: CNTFRQ_EL0 可访问, 固件已把计数器的实际频率 counter_hz() 写进去.
+// 保证: 返回计数器的实际频率, 即 CNTFRQ_EL0 的值; 除输出寄存器外什么都不变.
+// 注意: CNTFRQ_EL0 只是固件写入的一个数, 硬件不检查它, 代码也没有检查. 若小于 TIMER_FREQ, 时钟步长算出来是 0, 时钟中断会不停触发; 若是其他错误的值, 时钟周期就不对.
 pub open spec fn read_cntfrq_asm(s: Pe, rd: int, s2: Pe) -> bool {
     s2 == mrs(s, rd, CNTFRQ_EL0)  // mrs rd, cntfrq_el0
 }
 
 pub open spec fn read_cntfrq_req(s: Pe) -> bool {
-    legal(s, CNTFRQ_EL0)
+    legal(s, CNTFRQ_EL0) && s.sys[CNTFRQ_EL0] == counter_hz()
 }
 
 pub open spec fn read_cntfrq_ens(s: Pe, ret: u64, s2: Pe) -> bool {
     &&& ret == s.sys[CNTFRQ_EL0]
+    &&& ret == counter_hz()
     &&& only_out(s, s2)
 }
 
@@ -2663,7 +2772,7 @@ pub proof fn read_cntfrq_sat() -> (s: Pe)
     ensures
         read_cntfrq_req(s),
 {
-    pe0()
+    setsys(pe0(), CNTFRQ_EL0, counter_hz())
 }
 
 #[verifier::external_body]
@@ -2838,10 +2947,12 @@ pub fn enable_el0_counter(Tracked(h): Tracked<&mut PeTok>)
 }
 
 // ============================================================ PSCI
-/// The firmware behind `smc`/`hvc`: which of the two it answers, and the PSCI
-/// functions requested so far.
+/// The firmware behind `smc`/`hvc`: which of the two it answers, whether it can
+/// be trusted to follow the standards, and the PSCI functions requested so far.
 pub ghost struct Firmware {
     pub smc: bool,
+    /// It implements PSCI and follows the SMC calling convention v1.0.
+    pub psci: bool,
     pub calls: Seq<u32>,
 }
 
@@ -2860,7 +2971,7 @@ pub open spec fn smccc_regs() -> ISet<int> {
 // 前提: 固件响应的指令就是 smc 参数指明的那条 (smc 或 hvc). 功能号是这两个之一. 固件实现了 PSCI, 并遵守 SMC 调用约定 v1.0.
 // 保证: 成功时不返回. 若返回, 说明请求没有成功: 固件收到了这个功能号, x0 到 x17 和条件标志可能改变, x18 到 x30, 栈指针, 内存不变. 会改变的寄存器都声明了.
 // 注意: 返回后 x0 中的错误码被丢弃. poweroff 和 restart 在返回后打印错误, 再停下 CPU, 不会继续运行.
-// 注意: "成功时不返回"和"固件不改其他状态"都是对固件的信任, 无法从汇编证明. 固件遵守约定这一条写成了转写的一部分, 不是前提.
+// 注意: "成功时不返回"和"固件不改其他状态"都是对固件的信任, 无法从汇编证明. 它们是前提中"遵守约定" (Firmware 的 psci) 的含义: 固件不遵守约定时, 转写对调用后的状态什么也不说.
 // 注意: 汇编没有声明浮点寄存器被改动. 这是对的: SMC 调用约定 (DEN0028B 2.8 节) 规定 smc 和 hvc 保留全部 SIMD 和浮点寄存器.
 // 注意: 在 power::init 之前, 或设备树中没有合适的 PSCI 节点时, 函数什么都不做就返回.
 /// Holds only for a call that returns. `x0` is the full register: `in("w0")`
@@ -2877,13 +2988,15 @@ pub open spec fn psci_call_asm(
 ) -> bool {
     &&& x0 as u32 == func  // in("w0") func
     // smc #0 / hvc #0
-    &&& smc == f.smc ==> f2 == (Firmware { calls: f.calls.push(x0 as u32), ..f })
-    &&& settle(Pe { x: s2.x, nzcv: nz, ..s }, s2)
-    &&& forall|r: int| !(0 <= r <= 17) ==> #[trigger] s2.x[r] == s.x[r]
+    &&& smc == f.smc && f.psci ==> {
+        &&& f2 == (Firmware { calls: f.calls.push(x0 as u32), ..f })
+        &&& settle(Pe { x: s2.x, nzcv: nz, ..s }, s2)
+        &&& forall|r: int| !(0 <= r <= 17) ==> #[trigger] s2.x[r] == s.x[r]
+    }
 }
 
 pub open spec fn psci_call_req(f: Firmware, smc: bool, func: u32) -> bool {
-    &&& f.smc == smc
+    &&& f.smc == smc && f.psci
     &&& func == SYSTEM_OFF || func == SYSTEM_RESET
 }
 
@@ -2916,7 +3029,7 @@ pub proof fn psci_call_sat() -> (f: Firmware)
     ensures
         psci_call_req(f, true, SYSTEM_OFF),
 {
-    Firmware { smc: true, calls: Seq::empty() }
+    Firmware { smc: true, psci: true, calls: Seq::empty() }
 }
 
 #[verifier::external_body]
@@ -2955,9 +3068,9 @@ pub proof fn ctl_bits(a: u64, b: u64)
 
 // @site src/arch/arm/timer/mod.rs:106 level=derived name=enable_timer
 // 作用: 把 CNTV_CTL_EL0 设为 1: 打开虚拟定时器, 不屏蔽它的中断.
-// 前提: CNTV_CTL_EL0 可访问. 中断线已映射, 回调已注册.
-// 保证: ENABLE 为 1, IMASK 为 0, 所以计数到达 CNTV_CVAL_EL0 时就产生中断. CNTV_CVAL_EL0 不变. 通用寄存器只改动 tmp, 内存不变.
-// 注意: 前提中后两条没有写进形式规约.
+// 前提: CNTV_CTL_EL0 可访问. 定时器的中断线已映射, 回调已注册 (sw.timer_irq).
+// 保证: ENABLE 为 1, IMASK 为 0. 若 IRQ 已屏蔽, CNTV_CVAL_EL0 不变, 所以计数到达它时就产生中断. 通用寄存器只改动 tmp, 内存不变.
+// 注意: sw.timer_irq 是幽灵状态, 由调用者用 axiom_set_sw 声明. init_impl 在这条指令之前先映射中断线, 再注册回调. 若没有映射, 中断到来时 claim_interrupt 会直接结束它, 时钟不走.
 // 注意: CNTV_CTL_EL0 的 ISTATUS 位由硬件给出, 规约不说它是什么.
 // 注意: 这时 CNTV_CVAL_EL0 还没有设置, 里面是什么都可能, 所以中断可能立即挂起 (enable_timer_early). 随后的 set_next_timer 写入未来的时刻会撤销它. timer::init 在内核第一次开中断之前调用, 所以这个中断会先挂起. 引导程序若没有屏蔽 IRQ, 只是提前进一次回调, 因为回调和 COUNTER_VAL 都已设好.
 // 注意: 后面没有 isb, 生效的时刻没有保证.
@@ -2968,13 +3081,15 @@ pub open spec fn enable_timer_asm(s: Pe, rd: int, s2: Pe) -> bool {
 }
 
 pub open spec fn enable_timer_req(s: Pe) -> bool {
-    legal(s, CNTV_CTL_EL0)
+    legal(s, CNTV_CTL_EL0) && s.sw.timer_irq
 }
 
 pub open spec fn enable_timer_ens(s: Pe, s2: Pe) -> bool {
     &&& settle(Pe { x: s2.x, ..setsys(s, CNTV_CTL_EL0, 1) }, s2)
     &&& s2.x[SP] == s.x[SP]
-    &&& forall|now: u64| #[trigger] timer_fires(s2, now) <==> now >= s.sys[CNTV_CVAL_EL0]
+    // with IRQs on, the callback may already have run and moved CVAL
+    &&& irq_masked(s) ==> forall|now: u64| #[trigger]
+        timer_fires(s2, now) <==> now >= s.sys[CNTV_CVAL_EL0]
 }
 
 pub proof fn enable_timer_ok(s: Pe, rd: int, s2: Pe)
@@ -3024,7 +3139,7 @@ pub unsafe fn enable_timer(Tracked(h): Tracked<&mut PeTok>)
 // @site src/arch/arm/timer/mod.rs:137 level=derived name=set_timer_cval
 // 作用: 把下一次时钟中断的时刻写入 CNTV_CVAL_EL0.
 // 前提: CNTV_CVAL_EL0 可访问.
-// 保证: CNTV_CVAL_EL0 等于写入的值. 计数到达这个时刻之前不会产生中断, 所以写入未来的时刻会撤销当前的中断. 定时器的开关和屏蔽位, 通用寄存器, 内存都不变.
+// 保证: 若 IRQ 已屏蔽, CNTV_CVAL_EL0 等于写入的值, 计数到达这个时刻之前不会产生中断, 所以写入未来的时刻会撤销当前的中断. 若没有屏蔽, 时钟中断可能紧接着又改写它, 这两点都不保证. 现有的两处调用都屏蔽了 IRQ. 定时器的开关和屏蔽位, 通用寄存器, 内存都不变.
 // 注意: CNTV_TVAL_EL0 和 ISTATUS 位会随之改变, 规约对它们不作保证.
 // 注意: 前面对 COUNTER_VAL 先读后写, 屏蔽 IRQ 时才不会被另一次时钟中断打断. 这是外层函数的要求, 不是这条指令的.
 // 注意: 新时刻是旧时刻加固定步长, 不看当前计数. 处理迟了一个步长以上时, 新时刻已经过去, 中断会立即再次触发, 直到追上.
@@ -3039,7 +3154,8 @@ pub open spec fn set_timer_cval_req(s: Pe) -> bool {
 
 pub open spec fn set_timer_cval_ens(s: Pe, when: u64, s2: Pe) -> bool {
     &&& settle(setsys(s, CNTV_CVAL_EL0, when), s2)
-    &&& forall|now: u64| now < when ==> !#[trigger] timer_fires(s2, now)
+    &&& irq_masked(s) ==> s2.sys[CNTV_CVAL_EL0] == when && forall|now: u64|
+        now < when ==> !#[trigger] timer_fires(s2, now)
 }
 
 pub proof fn set_timer_cval_ok(s: Pe, rs: int, s2: Pe)
@@ -3056,6 +3172,7 @@ pub proof fn set_timer_cval_ok(s: Pe, rs: int, s2: Pe)
 pub proof fn timer_start_ok(s: Pe, s1: Pe, when: u64, s2: Pe)
     requires
         enable_timer_req(s),
+        irq_masked(s),  // from the boot protocol; IRQs are first enabled later
         enable_timer_ens(s, s1),
         legal(s, CNTV_CVAL_EL0),
         set_timer_cval_ens(s1, when, s2),
@@ -3088,22 +3205,24 @@ pub unsafe fn set_timer_cval(when: usize, Tracked(h): Tracked<&mut PeTok>)
 // ============================================================ trap setup
 // @site src/arch/arm/trap/trap.rs:59 level=derived name=set_vbar
 // 作用: 把 VBAR_EL1 设为异常向量表 __vectors 的地址.
-// 前提: VBAR_EL1 可访问; 向量表按 2048 字节对齐 (trap.S 里有 .balign 2048). 本 CPU 上只调用一次, 且在任何陷入之前.
-// 保证: VBAR_EL1 等于向量表地址, 低 11 位为 0; 其他都不变.
-// 注意: 前提中只调用一次, 在任何陷入之前, 这两条没有写进形式规约.
+// 前提: VBAR_EL1 可访问; 向量表按 2048 字节对齐 (trap.S 里有 .balign 2048). 本 CPU 上还没有设置过 (sw.vec 为假), 所以只调用一次. D, A, I, F 全部屏蔽, 所以之前和执行时都不会有中断或 SError 进来.
+// 保证: VBAR_EL1 等于向量表地址, 低 11 位为 0; 记下已经设置过 (sw.vec), 其他都不变.
+// 注意: "在任何陷入之前"还包括同步异常, 例如缺页. 会不会有同步异常取决于之前执行的代码, 不是一个状态能说明的, 所以前提里只有屏蔽位. 屏蔽位来自启动协议 (bsp_boot 的前提), 启动代码自己没有设置.
 // 注意: 后面没有 isb. 在下一次上下文同步之前发生的异常可能仍用旧的向量表. 所以不仅调用之前, 调用之后到下一条 isb 之前也不能有异常, 函数的安全说明只写了前一半.
 // 注意: 之后的陷入都跳到向量表, 所以向量表的代码必须满足自己的规约, 并在每个活动页表中都有映射. 这一点在这里表达不了, 是高阶的.
 pub open spec fn set_vbar_asm(s: Pe, rs: int, s2: Pe) -> bool {
-    s2 == msr(s, VBAR_EL1, rs)  // msr vbar_el1, rs
+    s2 == (Pe { sw: Sw { vec: true, ..s.sw }, ..msr(s, VBAR_EL1, rs) })  // msr vbar_el1, rs
 }
 
 pub open spec fn set_vbar_req(s: Pe, vectors: u64) -> bool {
     &&& legal(s, VBAR_EL1)
     &&& vectors % 2048 == 0
+    &&& !s.sw.vec
+    &&& s.sys[DAIF] & 0x3c0 == 0x3c0  // D, A, I, F
 }
 
 pub open spec fn set_vbar_ens(s: Pe, vectors: u64, s2: Pe) -> bool {
-    &&& s2 == setsys(s, VBAR_EL1, vectors)
+    &&& s2 == (Pe { sw: Sw { vec: true, ..s.sw }, ..setsys(s, VBAR_EL1, vectors) })
     &&& s2.sys[VBAR_EL1] & 0x7ff == 0
     &&& s2.ev == s.ev  // no isb
 }
@@ -3124,7 +3243,8 @@ pub proof fn set_vbar_sat() -> (s: Pe)
     ensures
         set_vbar_req(s, 0),
 {
-    pe0()
+    assert(0x3c0u64 & 0x3c0 == 0x3c0) by (bit_vector);
+    setsys(pe0(), DAIF, 0x3c0)
 }
 
 #[verifier::external_body]

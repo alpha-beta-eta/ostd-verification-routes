@@ -1,0 +1,18 @@
+RISCV riscv-ipi-queue-rlx-lock
+(* 变体: P0 上锁没有 aq. 解锁的 fence rw,w 仍把上锁排在固件的 amoor 之前 *)
+(* ostd/src/smp.rs:124-138 把函数放进 CALL_QUEUES 再 send_ipi (P0), :163-175 处理 (P1). l 是队列锁, q 是队列, t 是固件的 ipi_type.
+   P0 的 ecall 之后按 OpenSBI v1.7 lib/sbi/sbi_ipi.c:81: 若已有 IPI 未处理, 只做一次 Relaxed 的 fetch_or, 没有其他屏障.
+   P1 按 :253 以 amoswap.d.aqrl 取走 ipi_type, 再进入内核处理. 中断的送达本身没有建模.
+   问题: P1 收到了这次 IPI, 拿到锁却看到空队列. *)
+{
+ l=0; q=0; t=0;
+ 0:x1=q; 0:x4=l; 0:x5=t; 0:x8=1;
+ 1:x1=q; 1:x4=l; 1:x5=t; 1:x8=1; 1:x2=9;
+}
+ P0                    | P1                         ;
+ amoor.w x6,x8,(x4)    | amoswap.d.aq.rl x7,x0,(x5) ;
+ sw x8,0(x1)           | amoor.w.aq x6,x8,(x4)      ;
+ fence rw,w            | lw x2,0(x1)                ;
+ sw x0,0(x4)           | fence rw,w                 ;
+ amoor.d x9,x8,(x5)    | sw x0,0(x4)                ;
+exists (0:x6=0 /\ 1:x7=1 /\ 1:x6=0 /\ 1:x2=0)

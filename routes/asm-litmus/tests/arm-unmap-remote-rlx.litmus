@@ -1,0 +1,27 @@
+AArch64 arm-unmap-remote-rlx
+(* 变体: P0 写页表项和解锁都用普通写 *)
+(* ostd/src/mm/tlb.rs:101-109 (P0 把刷新请求放进 FLUSH_OPS), :251-262 do_remote_flush (P1), sync/spin.rs:109-121,
+   ostd/src/arch/arm/mm/mod.rs:76-88. l 是自旋锁, q 是请求队列. IPI 本身没有建模.
+   Arm 目前只支持一个 CPU, 这个测试说的是将来支持多核时现有代码够不够.
+   问题: P1 看到请求并刷新本 CPU 之后, 还能不能用旧翻译. NSH 换成 ISH, 理由同 arm-unmap-local. *)
+{
+ int x=1; int l=0; int q=0;
+ [PTE(x)]=(oa:PA(x),valid:1);
+ 0:X3=PTE(x); 0:X4=l; 0:X5=q;
+ pteval_t 0:X0=(oa:PA(x),valid:0);
+ 1:X1=x; 1:X4=l; 1:X5=q;
+}
+ P0             | P1             ;
+ MOV W8,#1      | MOV W2,#9      ;
+ STR X0,[X3]    | MOV W8,#1      ;
+ LDAXR W6,[X4]  | LDAXR W6,[X4]  ;
+ STXR W7,W8,[X4]| STXR W7,W8,[X4];
+ STR W8,[X5]    | LDR W10,[X5]   ;
+ STR WZR,[X4]   | STLR WZR,[X4]  ;
+                | DSB ISHST      ;
+                | LSR X9,X1,#12  ;
+                | TLBI VAAE1,X9  ;
+                | DSB ISH        ;
+                | ISB            ;
+                | LDR W2,[X1]    ;
+exists (0:X6=0 /\ 0:X7=0 /\ 1:X6=0 /\ 1:X7=0 /\ 1:X10=1 /\ 1:X2=1)

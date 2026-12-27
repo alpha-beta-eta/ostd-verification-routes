@@ -1,0 +1,15 @@
+RISCV riscv-virtio-notify
+(* virtio 队列 (驱动代码在 kernel, 不是汇编处; 它决定门铃之前内存部分的次序). 设备按另一个 CPU 上的线程处理, 如 QEMU 或 vhost;
+   真实的不一致 DMA 设备不在此列. P0: queue.rs:357-361 写 idx, fence(SeqCst), should_notify (:489-494) 读 used.flags.
+   P1 (设备): 清 NO_NOTIFY 标志 g, 全屏障, 再查 idx.
+   问题: 驱动认为不用通知, 设备又没看到新的 idx, 队列停住. *)
+{
+ i=0; g=1;
+ 0:x1=i; 0:x4=g; 0:x8=1;
+ 1:x1=i; 1:x4=g;
+}
+ P0           | P1           ;
+ sw x8,0(x1)  | sw x0,0(x4)  ;
+ fence rw,rw  | fence rw,rw  ;
+ lw x6,0(x4)  | lw x6,0(x1)  ;
+exists (0:x6=1 /\ 1:x6=0)

@@ -1,6 +1,8 @@
 """Classify OSTD inline assembly by what its specification must talk about.
 
-Input: results/asm-inv-ostd.jsonl (from asm-inv).
+Usage: classify.py results/asm-inv-ostd.jsonl [results/asm-sites.jsonl]
+asm-inv parses Rust with syn and does not look inside macro_rules! bodies;
+the second file lists every site, and the ones asm-inv missed are added.
 Output (stdout): one JSON object per asm site / dependency path:
   {"kind":K,"file":F,"line":L,"fn":P,"what":S,"class":C,"concept":X}
 Classes (data definition):
@@ -33,7 +35,9 @@ RULES = [
     ("memmodel", "dma-cache", "asm", r"::sync_dma_range::(dc|cbo)"),
     ("value", "cache-geometry", "asm", r"::sync_dma_range::mrs"),
     ("device", "fpu", "asm", r"(fpu\.S|fninit|movfcsr2gr|movgr2fcsr)"),
-    ("device", "mmio", "asm", r"io_mem\.rs::(read|write)_once"),
+    ("device", "mmio", "asm", r"io_mem\.rs::((read|write)_once|do_(copy|memset)_mmio_impl)"),
+    ("device", "hypervisor-csr", "asm", r"/riscv/vm/csr\.rs"),
+    ("device", "firmware-call", "asm", r"::psci_call::"),
     ("device", "vmx", "asm", r"/vm/"),
     ("device", "interrupt-controller", "asm", r"gicv3\.rs::(init_cpu_interfaces|claim_interrupt|complete_interrupt)"),
     ("device", "timer", "asm", r"(timer/mod\.rs::|enable_cpu_features)"),
@@ -64,6 +68,30 @@ RULES = [
     ("device", "tdx-memory", "dep", r"tdx_guest::(tdcall::accept_page|tdcall::write_td_metadata|tdvmcall::map_gpa|tdvmcall::report_fatal|unaccepted)"),
 ]
 
+# asm-sites.jsonl names the nearest `fn` above the macro; these two bodies are
+# outside any function, so name the macro instead.
+MACRO_FN = {("src/arch/x86/io/io_mem.rs", 114): "do_copy_mmio_impl",
+            ("src/arch/x86/io/io_mem.rs", 131): "do_memset_mmio_impl"}
+
+def template(text):
+    """First argument of an asm! in a macro body, with metavariables kept as $x."""
+    arg = re.match(r"asm!\(\s*(concat!\((?:[^()]|\([^()]*\))*\)|\"[^\"]*\"|\$\w+)", text).group(1)
+    if not arg.startswith("concat!"):
+        return arg.strip('"')
+    return "".join(s or v or m for s, v, m in
+                   re.findall(r'"([^"]*)"|stringify!\((\$\w+)\)|(\$\w+)', arg))
+
+def macro_sites(inv, sites_path):
+    """The sites of asm-sites.jsonl that asm-inv did not see, as asm-inv rows."""
+    known = {(r["file"], r["line"]) for r in inv if r["kind"] == "asm"}
+    out = []
+    for s in map(json.loads, open(sites_path, encoding="utf-8")):
+        k = (s["file"], s["line"])
+        if k not in known:
+            out.append({"kind": "asm", "file": k[0], "line": k[1], "fn": MACRO_FN.get(k, s["fn"]),
+                        "template": [template(s["text"])], "includes": s["include"]})
+    return out
+
 def key(r):
     if r["kind"] == "asm":
         t = "\n".join(r["template"])
@@ -72,10 +100,12 @@ def key(r):
         return f'{r["file"]}::{r["fn"]}::{what}', what, "asm"
     return r["path"], r["path"], "dep"
 
-def main(path):
+def main(path, sites_path=None):
     unmatched = []
-    for line in open(path):
-        r = json.loads(line)
+    rows = [json.loads(line) for line in open(path, encoding="utf-8")]
+    if sites_path:
+        rows += macro_sites(rows, sites_path)
+    for r in rows:
         k, what, kind = key(r)
         hits = [x for x in RULES if x[2] == kind and re.search(x[3], k)]
         if not hits:
@@ -88,4 +118,5 @@ def main(path):
         sys.stderr.write("unmatched:\n" + "\n".join(sorted(set(unmatched))) + "\n")
         sys.exit(1)
 
-main(sys.argv[1])
+if __name__ == "__main__":
+    main(*sys.argv[1:])

@@ -1,0 +1,6 @@
+X86_64 x86-invlpg
+(* x86 的 TLB 刷新 *)
+{ }
+ P0 ;
+ invlpg (%rax) ;
+exists (true)

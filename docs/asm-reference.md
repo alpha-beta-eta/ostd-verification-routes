@@ -1,10 +1,6 @@
 # Rust Reference 对汇编的要求
 
-> **更正（2026-12-27）**：原来的清单漏了 15 处，OSTD 自己的汇编一共是 123 处，不是 108 处。
-> 其中 6 处写在 `macro_rules!` 里（RISC-V 的 `vm/csr.rs` 3 处，Arm 的 `power.rs` 1 处，
-> x86 的 `io_mem.rs` 2 处），9 处在 x86 的 `cpu/local.rs`。本文的统计仍按 108 处计算。
-> 补全后的清单是 [`results/asm-sites.jsonl`](../results/asm-sites.jsonl)，123 处的 Verus
-> 规约见[逐处规约](asm-verus.md)。
+本文原先只统计了 108 处，漏掉了 `macro_rules!` 宏体里的 15 处；2026-12-27 补齐后按 123 处重算。
 
 [全部汇编的规约](asm-spec-catalog.md)把每处汇编的规约分成三层：Rust 一侧、
 编译器约定、机器码一侧。中间一层的依据应当是 Rust Reference。本文先读了 Reference
@@ -22,7 +18,7 @@
    `undefined.asm` 把“错误使用内联汇编”列为 UB，`asm.validity.non-exhaustive`
    又说汇编的规则“可能包括几千页架构手册”。所以证明 OSTD 没有 UB，必须证明
    机器码一层：三层规约里的第三层不是可选的。
-2. **Reference 的规则只约束 `asm!`。OSTD 108 处汇编中 38 处是 `global_asm!`**，
+2. **Reference 的规则只约束 `asm!`。OSTD 123 处汇编中 38 处是 `global_asm!`**，
    其中 11 处属于需要高阶逻辑的 15 处。对 `global_asm!`，Reference 只限制它能用
    哪些操作数、选项和汇编器指令；它的语义只能经 Rust 一侧的 `extern` 声明，
    按调用约定（`undefined.call`）和 Rust 运行时的假设（`undefined.runtime`）
@@ -66,7 +62,7 @@
 
 | 规则 | 内容 | 与 OSTD 的关系 |
 | --- | --- | --- |
-| `undefined.asm` | 错误使用内联汇编，细节见汇编一章的规则 | 70 处 `asm!` |
+| `undefined.asm` | 错误使用内联汇编，细节见汇编一章的规则 | 85 处 `asm!` |
 | `undefined.call` | 用错误的调用约定调用函数，或展开越过不允许展开的帧 | 38 处 `global_asm!` 都经 `extern` 声明调用 |
 | `undefined.runtime` | 违反 Rust 运行时的假设。其一：栈帧被释放时必须已执行其中局部变量的析构函数（`longjmp` 会违反）。其二：硬浮点目标上舍入模式和浮点异常必须是默认值 | 任务退出时释放内核栈；OSTD 各目标都是软浮点 |
 | `undefined.target-feature` | 执行用当前平台不支持的特性编译的代码 | 只约束编译器生成的代码，不约束汇编 |
@@ -127,9 +123,9 @@
 
 ## 对三层规约的意义
 
-**编译器约定一层的依据因宏而异。** 70 处 `asm!` 的依据是 `asm.rules`；38 处
+**编译器约定一层的依据因宏而异。** 85 处 `asm!` 的依据是 `asm.rules`；38 处
 `global_asm!` 的依据是 Rust 一侧 `extern` 声明的调用约定，加上 Rust 运行时的
-假设。规约目录目前把两者都写成自由文本，108 处总共只引用了 6 次规则编号。下一版
+假设。规约目录目前把两者都写成自由文本，123 处总共只引用了 10 次规则编号。下一版
 格式应当让每条编译器约定都注明依据：`asm!` 写规则编号，`global_asm!` 写调用
 约定和运行时假设。
 

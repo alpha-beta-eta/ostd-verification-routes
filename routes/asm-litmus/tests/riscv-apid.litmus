@@ -1,0 +1,13 @@
+RISCV riscv-apid
+(* arch/riscv/boot/ap_boot.S:94-97 的 ap_cmpxchg_load: 两个 AP 用 lr.d/sc.d (没有 aq/rl) 取 CPU 号.
+   问题: 两个 AP 都成功, 却拿到同一个号. *)
+{
+ t=1;
+ 0:x5=t; 0:x7=9;
+ 1:x5=t; 1:x7=9;
+}
+ P0              | P1              ;
+ lr.d x6,(x5)    | lr.d x6,(x5)    ;
+ addi x8,x6,1    | addi x8,x6,1    ;
+ sc.d x7,x8,(x5) | sc.d x7,x8,(x5) ;
+exists (0:x7=0 /\ 1:x7=0 /\ 0:x6=1 /\ 1:x6=1)

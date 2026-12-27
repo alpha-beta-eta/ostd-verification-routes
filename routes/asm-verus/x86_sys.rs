@@ -23,6 +23,21 @@ pub ghost struct Mach {
     pub gdt: u64,
     /// Launch state of the current VMCS; meaningful only if `c.vmcs_ptr` is Some.
     pub launched: bool,
+    /// Outside 64-bit mode: the cached descriptors of CS, DS, ES and SS have
+    /// base 0 and limit 4 GiB, so an offset is a linear address, and CS is a
+    /// 32-bit segment. Not used in 64-bit mode.
+    pub flat: bool,
+    /// Linear addresses that the active translation maps to themselves,
+    /// readable, writable and executable. All of them while paging is off.
+    /// Only the boot code uses this field.
+    pub id: ISet<int>,
+    /// Host virtual addresses (as in `c.mem`) whose memory the guest can change
+    /// under the EPT and the controls of the current VMCS.
+    pub guest_mem: ISet<int>,
+    /// What the page tables at each physical root map, writable: virtual to
+    /// physical. NX is not modelled; the boot tables leave it clear where code
+    /// runs. Only the AP boot code uses this field.
+    pub tables: IMap<int, IMap<int, int>>,
 }
 
 pub type MachTok = Token<Mach>;
@@ -43,7 +58,20 @@ pub spec const USER_SS: u64 = 0x2B;  // index 5, RPL 3
 pub spec const USER_CS: u64 = 0x33;  // index 6, RPL 3
 
 pub open spec fn mach0() -> Mach {
-    Mach { c: cpu0(), rip: 0, cs: KERNEL_CS, ss: 0, tss: 0, idt: 0, gdt: 0, launched: false }
+    Mach {
+        c: cpu0(),
+        rip: 0,
+        cs: KERNEL_CS,
+        ss: 0,
+        tss: 0,
+        idt: 0,
+        gdt: 0,
+        launched: false,
+        flat: true,
+        id: ISet::new(|a: int| true),
+        guest_mem: ISet::new(|a: int| false),
+        tables: IMap::total(|root: int| IMap::empty()),
+    }
 }
 
 pub open spec fn store(s: Cpu, a: int, v: u64) -> Cpu {
@@ -196,6 +224,11 @@ pub proof fn pop_regs_ok(s: Cpu, l: Seq<int>)
             }
         }
     }
+}
+
+/// Every address of `[a, a + n)` is in `s`.
+pub open spec fn covers(s: ISet<int>, a: int, n: int) -> bool {
+    forall|x: int| a <= x < a + n ==> #[trigger] s.contains(x)
 }
 
 /// None of `[a, a + n)` is ours: something else, such as the CPU, may write it.
@@ -588,7 +621,7 @@ pub open spec fn trap_common_asm(s: Cpu, fl: u64, s2: Cpu, from_kernel: bool) ->
 // 前提 (内核态): IDT 已装入, 第 i 项指向 _trap_handler_i; GDT 是 gdt::init_on_cpu 装入的那一份; 被打断处的 CS 是内核代码段, GS 是内核基址, 也就是 TSS 的地址; 被打断的 rsp 向下按 16 对齐后, 下方 184 字节可写. 若 CPU 为这个向量压入错误码, trap.S 也必须按有错误码处理.
 // 前提 (用户态): TSS.sp0 指向一个 16 字节对齐的 TrapFrame 的末尾; KERNEL_GS_BASE 存着内核的 GS 基址; IDT 和 GDT 已装入.
 // 保证 (内核态): 进入 trap_handler 时 rdi 指向完整的 TrapFrame, DF, IF 和 NT 为 0, 栈按 ABI 对齐, GS 不变.
-// 保证 (内核态往返): 设被打断处的 SS 是 0 或 0x10. 只要 trap_handler 返回时 rsp 复原, IF = 0, NT = 0, GS 是当前 CPU 的内核基址, GDT 已装入, 且没有改 TrapFrame (handler_returned), iretq 之后 rip, cs, ss, rsp 和 15 个通用寄存器与被打断时相同, rflags 等于 CPU 保存的值. 若 trap_handler 改了 TrapFrame 里的 rip, 就从新的 rip 继续.
+// 保证 (内核态往返): 设被打断处的 SS 是 0 或 0x10. 只要 trap_handler 返回时 rsp 复原, IF = 0, NT = 0, GS 是当前 CPU 的内核基址, GDT 已装入, 且没有改 TrapFrame (handler_returned), iretq 之后 rip, cs, ss, rsp 和 15 个通用寄存器与被打断时相同, rflags 等于 CPU 保存的值. 若 trap_handler 改了 TrapFrame 里的 rip, 就从新的 rip 继续. 若处理程序返回时 IDT 仍已装入, 也没有拿走这段代码的内存, 下一次陷入的前提再次成立 (kernel_trap_again).
 // 保证 (用户态): 到达 user_trap_entry 时 rsp 指向 TrapFrame 的 trap_num, 上面各字段已填好, 通用寄存器仍是用户的值, GS 已换回内核基址.
 // 注意: 没有为 NMI, #MC, #DF 配置 IST. NMI 或 #MC 若在内核态到达而 GS 还是用户的, 保存的 CS 是内核段, 不会执行 swapgs, trap_handler 就带着用户的 GS 基址运行 (trap_nmi_window). 这样的窗口有三段: syscall_entry 的 swapgs 之前; enter_user_mode 的 swapgs 之后; 从用户态陷入时, 从 CPU 转到入口, 到 _trap_from_user 的 swapgs 为止.
 // 注意: 从用户态陷入时, 栈从 TrapFrame 的末尾向下长, 直到 user_trap_entry 换回内核栈. 这期间到达的 NMI 或 #MC 会把自己的帧和 trap_handler 的栈放在 TrapFrame 里和它的下方, 覆盖 UserContext 附近的内核数据. syscall.S 里还有同样的窗口, 见 syscall.
@@ -968,6 +1001,29 @@ pub proof fn kernel_trap_roundtrip(
         rd_eq(h.c.mem, r.c.mem, f + 8 * k, 8);
     }
     frame_restored(r, fl, f, t, i as u64, e);
+}
+
+/// After the iretq the next trap in the same code finds its premise again, if
+/// the handler kept an IDT in place and took no memory away.
+pub proof fn kernel_trap_again(t: Mach, i: int, err: u64, cr2: u64, ret: u64, h: Mach, r: Mach, fl: u64, j: int)
+    requires
+        trap_kernel_req(t, i),
+        trap_kernel_ens(t, i, err, cr2, ret, h),
+        t.ss == 0 || t.ss == 0x10,
+        handler_returned(h, r),
+        forall|a: int| h.c.r[RDI] <= a < h.c.r[RDI] + FRAME_SIZE ==> #[trigger] r.c.mem[a] == h.c.mem[a],
+        idt_installed(r.idt),
+        r.c.mem.dom() == h.c.mem.dom(),
+        0 <= j < 256,
+        cpu_pushes_error(j) ==> stub_expects_error(j),
+    ensures
+        trap_kernel_req(trap_kernel_return(r, fl), j),
+{
+    kernel_trap_roundtrip(t, i, err, cr2, ret, h, r, fl);
+    let f = frame_at(t.c.r[RSP] as int);
+    let s2 = trap_kernel_return(r, fl);
+    assert(s2.c.r[RSP] == t.c.r[RSP]);
+    owns_sub(t.c.mem, s2.c.mem, f - 8, FRAME_SIZE + 8, f - 8, FRAME_SIZE + 8);
 }
 
 /// The flags the CPU saves are a fixed point of `iretq`, so the round trip
@@ -1783,6 +1839,11 @@ pub spec const VM_INSTRUCTION_ERROR: int = 0x4400;
 
 pub spec const EXIT_REASON: int = 0x4402;
 
+/// VM-exit controls, and "load IA32_EFER" in them.
+pub spec const EXIT_CONTROLS: int = 0x400C;
+
+pub spec const LOAD_EFER: u64 = 0x20_0000;
+
 /// Link-time address of __vm_exit_handler.
 pub uninterp spec fn vm_exit_handler_addr() -> u64;
 
@@ -1854,12 +1915,15 @@ pub open spec fn host_state_ok(s: Mach) -> bool {
 /// after the VM exit. General registers, FPU and unlisted system registers are
 /// whatever the guest left; the listed host state is loaded from the VMCS. A
 /// VM entry that fails on guest state ends here too, with bit 31 of the exit
-/// reason set and the launch state as before. That the guest cannot
-/// reach host memory is an assumption about the EPT and the VMCS controls.
-pub open spec fn guest_ran(e: Cpu, launched: bool, x: Mach) -> bool {
+/// reason set and the launch state as before. `reach` is the host memory the
+/// guest can change; it stays the same because the guest has no VMFUNC and
+/// the EPT itself is not in it.
+pub open spec fn guest_ran(e: Cpu, launched: bool, reach: ISet<int>, x: Mach) -> bool {
     &&& x.rip == e.vmcs[HOST_RIP]
     &&& x.c.r[RSP] == e.vmcs[HOST_RSP]
-    &&& x.c.mem == e.mem
+    &&& x.c.mem.dom() == e.mem.dom()
+    &&& forall|a: int| e.mem.dom().contains(a) && !reach.contains(a) ==> #[trigger] x.c.mem[a] == e.mem[a]
+    &&& x.guest_mem == reach
     &&& x.c.rflags == 2
     &&& x.cs == e.vmcs[HOST_CS_SELECTOR] && x.ss == e.vmcs[HOST_SS_SELECTOR]
     &&& x.tss == e.vmcs[HOST_TR_BASE] && x.idt == e.vmcs[HOST_IDTR_BASE] && x.gdt
@@ -1868,8 +1932,8 @@ pub open spec fn guest_ran(e: Cpu, launched: bool, x: Mach) -> bool {
     &&& x.c.sys[CR0] & !CR0_KEPT == e.vmcs[HOST_CR0] & !CR0_KEPT
     &&& x.c.sys[CR3] == e.vmcs[HOST_CR3] && x.c.sys[CR4] == e.vmcs[HOST_CR4]
     &&& x.c.sys[FS_BASE] == e.vmcs[HOST_FS_BASE] && x.c.sys[GS_BASE] == e.vmcs[HOST_GS_BASE]
-    &&& x.c.sys[EFER] == e.vmcs[HOST_EFER]
-    &&& forall|f: int| is_host_field(f) ==> #[trigger] x.c.vmcs[f] == e.vmcs[f]
+    &&& e.vmcs[EXIT_CONTROLS] & LOAD_EFER != 0 ==> x.c.sys[EFER] == e.vmcs[HOST_EFER]
+    &&& forall|f: int| kept_field(f) ==> #[trigger] x.c.vmcs[f] == e.vmcs[f]
     &&& x.c.vmcs_ptr == e.vmcs_ptr && x.c.vmx_on == e.vmx_on
     &&& if x.c.vmcs[EXIT_REASON] & 0x8000_0000 == 0 { x.launched } else { x.launched == launched }
 }
@@ -1878,14 +1942,21 @@ pub open spec fn is_host_field(f: int) -> bool {
     f == HOST_EFER || f == HOST_CS_SELECTOR || f == HOST_SS_SELECTOR || HOST_CR0 <= f <= HOST_RIP
 }
 
+/// Fields that running the guest does not change.
+pub open spec fn kept_field(f: int) -> bool {
+    is_host_field(f) || f == EXIT_CONTROLS
+}
+
 // @site src/arch/x86/vm/vmx/context_switch.rs:34 level=derived name=vcpu_run
 // 作用: __vcpu_run 保存宿主的 rbp, rbx, r12..r15, 把当前 rsp 写进 VMCS 的 HOST_RSP, 装入客户机寄存器, 用 vmlaunch 或 vmresume 进入客户机. VM exit 后 CPU 跳到 __vm_exit_handler, 把客户机寄存器存回 VcpuRegs, 恢复宿主寄存器, 返回 0. 进入失败时返回 1.
-// 前提: VMX 已打开, 当前 VMCS 归调用者独占, 中断已关; VMCS 的宿主状态区等于当前宿主状态 (CR0 只比较 ET, NW, CD 以外的位), HOST_RIP 是 __vm_exit_handler; 退出控制要求装入 EFER; regs 指向的 128 字节和栈顶下方 72 字节可写, 互不重叠.
-// 前提: VMCS 的控制位和 EPT 使客户机碰不到宿主内存. 这一条和"退出控制装入 EFER"没有写进 _req, 而是假定在 guest_ran 里.
+// 前提: VMX 已打开, 当前 VMCS 归调用者独占, 中断已关; VMCS 的宿主状态区等于当前宿主状态 (CR0 只比较 ET, NW, CD 以外的位), HOST_RIP 是 __vm_exit_handler; 退出控制的第 21 位为 1 (装入 EFER); regs 指向的 128 字节和栈顶下方 72 字节可写, 互不重叠.
+// 前提: VMCS 的控制位和 EPT 使客户机碰不到调用者拥有的内存. 客户机能改到的宿主地址记在 Mach.guest_mem 里, _req 要求它与调用者的内存不相交.
 // 保证 (成功, 返回 0): regs 里是 VM exit 时客户机的 15 个通用寄存器, rsp 一项不动 (它在 VMCS 里); 宿主的 rsp, rbx, rbp, r12..r15 不变; CR3, CR4, EFER, FS 和 GS 基址, TR, IDTR, GDTR 的基址不变, CR0 除 ET, NW, CD 外不变; CS 和 SS 不变; 中断仍关, DF 和 NT 为 0.
 // 保证 (失败, 返回 1): regs, 控制寄存器, MSR, FPU 和 launch 状态都不变, 宿主寄存器同样恢复. VMCS 只有 HOST_RSP 和 VM-instruction error 两个字段可能改变.
 // 保证: launched 与 VMCS 的 launch 状态 (Mach.launched) 不符时一定返回 1. 返回 0 且 EXIT_REASON 的第 31 位为 0 时, launch 状态变为已启动, 否则不变.
 // 保证: 返回后宿主状态区仍与宿主状态相符, 前提再次成立, 可以接着再次调用 (vcpu_run_again). 客户机恢复运行时的通用寄存器与退出时相同 (guest_roundtrip).
+// 注意: guest_mem 是幽灵状态, 没有从 EPT 的内容和控制位算出来. 它与真实情况相符, 要靠 GuestPhysMemSpace 和 vmcs.rs 设置控制位的代码. guest_ran 假定运行客户机不会改变它 (没有打开 VMFUNC, 客户机也改不到 EPT).
+// 注意: 退出控制的第 9 位 (回到 64 位模式) 不必列为前提. 它为 0 时 VM entry 的检查不通过, 从失败路径返回 1.
 // 注意: 成功返回后 FPU 是客户机留下的状态, 汇编不保存. 保存和恢复由 GuestModeHooks 负责, vcpu_run 的 Safety 注释没有提到.
 // 注意: KERNEL_GS_BASE, STAR, LSTAR, FMASK 等没有列出的 MSR 可能是客户机的值, 由 Rust 一侧恢复. VM exit 还把 GDTR 和 IDTR 的界限设为 0xFFFF, 规约只描述基址.
 // 注意: 返回 0 只说明发生了 VM exit. 客户机状态检查失败也从这里返回, 要看 EXIT_REASON 的第 31 位.
@@ -1922,7 +1993,7 @@ pub open spec fn vcpu_run_asm(
             &&& s2 == near_ret(Mach { c, ..s })  // ret
         },
         Some(x) => {
-            &&& guest_ran(c, s.launched, x)
+            &&& guest_ran(c, s.launched, s.guest_mem, x)
             &&& x.rip == vm_exit_handler_addr() ==> vm_exit_asm(x, fl, s2)
         },
     }
@@ -1954,6 +2025,8 @@ pub open spec fn vcpu_run_req(s: Mach, regs: u64) -> bool {
     let sp = s.c.r[RSP] as int;
     &&& s.c.vmx_on && s.c.vmcs_ptr is Some
     &&& host_state_ok(s)
+    &&& s.c.vmcs[EXIT_CONTROLS] & LOAD_EFER != 0
+    &&& forall|a: int| #[trigger] s.c.mem.dom().contains(a) ==> !s.guest_mem.contains(a)
     &&& s.cs == KERNEL_CS
     &&& s.c.rflags & IF == 0 && s.c.rflags & DF == 0
     &&& sp >= VSTACK
@@ -1973,7 +2046,8 @@ pub open spec fn vcpu_run_ens(s: Mach, regs: u64, launched: u64, x: Option<Mach>
     &&& s2.cs == s.cs && s2.ss == s.ss && s2.tss == s.tss && s2.idt == s.idt && s2.gdt == s.gdt
     &&& s2.c.vmcs_ptr == s.c.vmcs_ptr && s2.c.vmx_on == s.c.vmx_on
     &&& forall|f: int|
-        is_host_field(f) && f != HOST_RSP ==> #[trigger] s2.c.vmcs[f] == s.c.vmcs[f]
+        kept_field(f) && f != HOST_RSP ==> #[trigger] s2.c.vmcs[f] == s.c.vmcs[f]
+    &&& s2.guest_mem == s.guest_mem
     &&& s2.c.sys.dom() == s.c.sys.dom()
     &&& mem_frame2(s.c.mem, s2.c.mem, sp - VSTACK, VSTACK, regs as int, VREGS_SIZE)
     &&& rd64(s2.c.mem, regs + 56) == rd64(s.c.mem, regs + 56)
@@ -2178,7 +2252,8 @@ pub proof fn vm_exit_ok(s: Mach, ret: u64, c: Cpu, x: Mach, fl: u64, s2: Mach)
         forall|i: int|
             0 <= i < 6 ==> rd64(c.mem, s.c.r[RSP] - 16 - 8 * i) == s.c.r[#[trigger] host_regs()[i]],
         mem_frame(s.c.mem, c.mem, s.c.r[RSP] - VSTACK, VSTACK),
-        guest_ran(c, s.launched, x),
+        s.c.vmcs[EXIT_CONTROLS] & LOAD_EFER != 0,
+        guest_ran(c, s.launched, s.guest_mem, x),
         (s.c.r[RSI] != 0) == s.launched,
         vm_exit_asm(x, fl, s2),
     ensures
@@ -2190,6 +2265,11 @@ pub proof fn vm_exit_ok(s: Mach, ret: u64, c: Cpu, x: Mach, fl: u64, s2: Mach)
     let l = guest_slots();
     guest_slots_ok();
     let m0 = c.mem;
+    assert(x.c.mem =~= m0) by {
+        assert forall|a: int| m0.dom().contains(a) implies #[trigger] x.c.mem[a] == m0[a] by {
+            assert(s.c.mem.dom().contains(a));
+        }
+    }
     let m1 = wr64(m0, sp - 64, x.c.r[RDI]);
     owns_sub(s.c.mem, m0, sp - VSTACK, VSTACK, sp - 64, 8);
     wr64_ok(m0, sp - 64, x.c.r[RDI]);
@@ -2236,7 +2316,7 @@ pub proof fn vm_exit_ok(s: Mach, ret: u64, c: Cpu, x: Mach, fl: u64, s2: Mach)
         assert(m0[j] == s.c.mem[j]);
     }
     assert(is_host_field(HOST_CR0) && is_host_field(HOST_CS_SELECTOR) && is_host_field(HOST_SS_SELECTOR));
-    assert forall|f: int| is_host_field(f) && f != HOST_RSP implies #[trigger] s2.c.vmcs[f] == s.c.vmcs[f] by {
+    assert forall|f: int| kept_field(f) && f != HOST_RSP implies #[trigger] s2.c.vmcs[f] == s.c.vmcs[f] by {
         assert(x.c.vmcs[f] == c.vmcs[f]);
     }
     assert(fl & !0x8D5u64 == 2u64 & !0x8D5u64 ==> fl & 0x200 == 0 && fl & 0x400 == 0 && fl & 0x4000 == 0) by (bit_vector);
@@ -2254,7 +2334,8 @@ pub proof fn vcpu_run_again(s: Mach, regs: u64, launched: u64, x: Option<Mach>, 
     let sp = s.c.r[RSP] as int;
     owns_sub(s.c.mem, s2.c.mem, sp - VSTACK, VSTACK, sp - VSTACK, VSTACK);
     owns_sub(s.c.mem, s2.c.mem, regs as int, VREGS_SIZE, regs as int, VREGS_SIZE);
-    assert forall|f: int| is_host_field(f) && f != HOST_RSP implies #[trigger] s2.c.vmcs[f] == s.c.vmcs[f] by {}
+    assert(kept_field(HOST_CR0) && kept_field(EXIT_CONTROLS));
+    assert forall|f: int| kept_field(f) && f != HOST_RSP implies #[trigger] s2.c.vmcs[f] == s.c.vmcs[f] by {}
     assert(is_host_field(HOST_EFER) && is_host_field(HOST_CS_SELECTOR) && is_host_field(HOST_SS_SELECTOR));
 }
 
@@ -2285,8 +2366,17 @@ pub proof fn vcpu_run_sat() -> (s: Mach)
         vcpu_run_req(s, 0x2000),
 {
     assert(2u64 & 0x200 == 0 && 2u64 & 0x400 == 0) by (bit_vector);
-    let vmcs = cpu0().vmcs.insert(HOST_RIP, vm_exit_handler_addr()).insert(HOST_CS_SELECTOR, KERNEL_CS);
-    Mach { c: Cpu { vmx_on: true, vmcs_ptr: Some(0x5000), vmcs, ..setr(cpu0(), RSP, 0x9000) }, ..mach0() }
+    assert(0x20_0000u64 & 0x20_0000 != 0) by (bit_vector);
+    let vmcs = cpu0().vmcs.insert(HOST_RIP, vm_exit_handler_addr()).insert(HOST_CS_SELECTOR, KERNEL_CS).insert(
+        EXIT_CONTROLS,
+        LOAD_EFER,
+    );
+    let mem: Mem = IMap::new(|a: int| 0 <= a < 0x1_0000, |a: int| 0u8);
+    Mach {
+        c: Cpu { mem, vmx_on: true, vmcs_ptr: Some(0x5000), vmcs, ..setr(cpu0(), RSP, 0x9000) },
+        guest_mem: ISet::new(|a: int| 0x10_0000 <= a < 0x20_0000),
+        ..mach0()
+    }
 }
 
 /// The guest's behaviour is the ghost result: None if the VM entry failed.
@@ -2317,6 +2407,18 @@ pub open spec fn off(l: Items, i: nat) -> nat
 /// Memory at `a` holds the items.
 pub open spec fn holds_items(m: Mem, a: int, l: Items) -> bool {
     forall|i: int| 0 <= i < l.len() ==> rd(m, a + off(l, i as nat), (#[trigger] l[i]).0) == l[i].1
+}
+
+/// A 32-bit entry point: the value the linker gave its symbol, and the
+/// physical address its code is loaded at.
+pub ghost struct EntrySym {
+    pub linked: u64,
+    pub phys: u64,
+}
+
+/// The symbol is linked at its physical address, which fits in 4 bytes.
+pub open spec fn linked_at_phys(e: EntrySym) -> bool {
+    e.linked == e.phys && e.phys <= u32::MAX
 }
 
 // @site src/arch/x86/boot/multiboot/mod.rs:17 level=derived name=multiboot_header
@@ -2370,10 +2472,10 @@ pub proof fn multiboot_header_sat() -> (r: (int, int))
 
 // @site src/arch/x86/boot/multiboot2/mod.rs:16 level=derived name=multiboot2_header
 // 作用: 在 .multiboot2_header 段放 56 字节的 Multiboot 2 头, 带三个标签: 入口地址, 信息请求, 结束.
-// 前提: 链接脚本把它放在镜像前部, 装载器只在前 32768 字节里找, 并要求 8 字节对齐. x86_64.ld.template 满足.
-// 保证: 魔数, 架构 (i386), 长度, 校验和四个字相加模 2^32 为 0; 长度等于整个头的大小; 每个标签从 8 的倍数处开始, 大小与内容一致; 入口地址是 __multiboot_boot.
+// 前提: 链接脚本把它放在镜像前部, 装载器只在前 32768 字节里找, 并要求 8 字节对齐; __multiboot_boot 链接在物理地址上, 且低于 4 GiB. x86_64.ld.template 满足.
+// 保证: 魔数, 架构 (i386), 长度, 校验和四个字相加模 2^32 为 0; 长度等于整个头的大小; 每个标签从 8 的倍数处开始, 大小与内容一致; 入口地址是 __multiboot_boot 的物理地址.
 // 注意: 信息请求标签是必需的, 要求内存表 (6) 和新版 ACPI RSDP (15). 按规范, 不能满足时装载器应拒绝启动, 只有 ACPI 1.0 的机器可能受影响. GRUB 的实际做法没有核对.
-// 注意: 入口地址只有 32 位, 正确的前提是 .bsp_boot 链接在物理地址上. 标签之间的填充字节用 pad 表示, 值不作保证.
+// 注意: 标签之间的填充字节用 pad 表示, 值不作保证.
 pub open spec fn multiboot2_items(entry: u32, pad: u32) -> Items {
     seq![
         (4nat, 0xE852_50D6nat),  // .long MB2_MAGIC
@@ -2396,11 +2498,12 @@ pub open spec fn multiboot2_items(entry: u32, pad: u32) -> Items {
     ]
 }
 
-pub open spec fn multiboot2_header_asm(m: Mem, a: int, entry: u32, pad: u32) -> bool {
-    holds_items(m, a, multiboot2_items(entry, pad))
+pub open spec fn multiboot2_header_asm(m: Mem, a: int, e: EntrySym, pad: u32) -> bool {
+    holds_items(m, a, multiboot2_items(e.linked as u32, pad))
 }
 
-pub open spec fn multiboot2_header_req(image: int, a: int) -> bool {
+pub open spec fn multiboot2_header_req(image: int, a: int, e: EntrySym) -> bool {
+    &&& linked_at_phys(e)
     &&& a % 8 == 0  // .align 8
     &&& image <= a && a + 56 <= image + 32768
 }
@@ -2410,24 +2513,24 @@ pub open spec fn mb2_tag(m: Mem, a: int, ty: nat, flags: nat, size: nat) -> bool
     a % 8 == 0 && rd(m, a, 2) == ty && rd(m, a + 2, 2) == flags && rd(m, a + 4, 4) == size
 }
 
-pub open spec fn multiboot2_header_ens(m: Mem, image: int, a: int, entry: u32) -> bool {
+pub open spec fn multiboot2_header_ens(m: Mem, image: int, a: int, e: EntrySym) -> bool {
     &&& a % 8 == 0 && image <= a && a + 56 <= image + 32768
     &&& rd(m, a, 4) == 0xE852_50D6 && rd(m, a + 4, 4) == 0 && rd(m, a + 8, 4) == 56
     &&& (rd(m, a, 4) + rd(m, a + 4, 4) + rd(m, a + 8, 4) + rd(m, a + 12, 4)) % 0x1_0000_0000 == 0
-    &&& mb2_tag(m, a + 16, 3, 1, 12) && rd(m, a + 24, 4) == entry  // optional
+    &&& mb2_tag(m, a + 16, 3, 1, 12) && rd(m, a + 24, 4) == e.phys  // optional
     &&& mb2_tag(m, a + 32, 1, 0, 16) && rd(m, a + 40, 4) == 6 && rd(m, a + 44, 4) == 15  // required
     &&& mb2_tag(m, a + 48, 0, 0, 8)
 }
 
-pub proof fn multiboot2_header_ok(m: Mem, image: int, a: int, entry: u32, pad: u32)
+pub proof fn multiboot2_header_ok(m: Mem, image: int, a: int, e: EntrySym, pad: u32)
     requires
-        multiboot2_header_req(image, a),
-        multiboot2_header_asm(m, a, entry, pad),
+        multiboot2_header_req(image, a, e),
+        multiboot2_header_asm(m, a, e, pad),
     ensures
-        multiboot2_header_ens(m, image, a, entry),
-        off(multiboot2_items(entry, pad), 17) == 56,  // the length field is right
+        multiboot2_header_ens(m, image, a, e),
+        off(multiboot2_items(e.linked as u32, pad), 17) == 56,  // the length field is right
 {
-    let l = multiboot2_items(entry, pad);
+    let l = multiboot2_items(e.linked as u32, pad);
     reveal_with_fuel(off, 18);
     assert(l.len() == 17);
     assert(l[0].0 == 4 && l[1].0 == 4 && l[2].0 == 4 && l[3].0 == 4 && l[4].0 == 2 && l[5].0 == 2
@@ -2435,18 +2538,18 @@ pub proof fn multiboot2_header_ok(m: Mem, image: int, a: int, entry: u32, pad: u
         && l[12].0 == 4 && l[13].0 == 4 && l[14].0 == 2 && l[15].0 == 2 && l[16].0 == 4);
 }
 
-pub proof fn multiboot2_header_sat() -> (r: (int, int))
+pub proof fn multiboot2_header_sat() -> (r: (int, int, EntrySym))
     ensures
-        multiboot2_header_req(r.0, r.1),
+        multiboot2_header_req(r.0, r.1, r.2),
 {
-    (0x800_0000, 0x800_0010)
+    (0x800_0000, 0x800_0010, EntrySym { linked: 0x800_1248, phys: 0x800_1248 })
 }
 
 // @site src/arch/x86/boot/pvh/mod.rs:30 level=derived name=pvh_note
 // 作用: 在 .note.Xen 段放一条 ELF note, 告诉 QEMU, Cloud Hypervisor, Firecracker 内核的 32 位 PVH 入口在哪里.
-// 前提: 链接脚本把这个段放进 PT_NOTE 段. x86_64.ld.template 满足. __pvh_boot 链接在物理地址上.
-// 保证: note 的名字是 "Xen", 名字和描述各 4 字节, 类型是 18 (XEN_ELFNOTE_PHYS32_ENTRY), 描述是 __pvh_boot 的物理地址.
-// 注意: "段放进 PT_NOTE"和"__pvh_boot 链接在物理地址上"由链接脚本决定, 没有写进 _req.
+// 前提: 这个段是 PT_NOTE 段的开头, 20 字节都在段内; __pvh_boot 链接在物理地址上, 且低于 4 GiB. x86_64.ld.template 满足.
+// 保证: 从 PT_NOTE 段的起点就能读到这条 note. note 的名字是 "Xen", 名字和描述各 4 字节, 类型是 18 (XEN_ELFNOTE_PHYS32_ENTRY), 描述是 __pvh_boot 的物理地址.
+// 注意: 两条前提都由链接脚本决定, 是读脚本核对的. 手边已构建的内核没有打开 pvh_boot, 它的 PT_NOTE 段是空的, 所以没有用成品核对.
 // 注意: 只有打开 pvh_boot 特性时才编译. 描述只写 4 字节, 装载器须按 descsz 读取. 有的装载器固定读 8 字节, 这时后面 4 字节应为 0, 代码没有写出它们, 规约也不保证.
 pub open spec fn pvh_items(entry: u32) -> Items {
     seq![
@@ -2461,30 +2564,36 @@ pub open spec fn pvh_items(entry: u32) -> Items {
     ]
 }
 
-pub open spec fn pvh_note_asm(m: Mem, a: int, entry: u32) -> bool {
-    holds_items(m, a, pvh_items(entry))
+pub open spec fn pvh_note_asm(m: Mem, a: int, e: EntrySym) -> bool {
+    holds_items(m, a, pvh_items(e.linked as u32))
 }
 
-pub open spec fn pvh_note_req(a: int) -> bool {
-    a % 4 == 0  // .align 4
+/// `seg` is the PT_NOTE segment: address and size.
+pub open spec fn pvh_note_req(a: int, seg: (int, int), e: EntrySym) -> bool {
+    &&& a % 4 == 0  // .align 4
+    &&& seg.0 == a && seg.1 >= 20
+    &&& linked_at_phys(e)
 }
 
-pub open spec fn pvh_note_ens(m: Mem, a: int, entry: u32) -> bool {
+pub open spec fn pvh_note_ens(m: Mem, seg: (int, int), e: EntrySym) -> bool {
+    let a = seg.0;
     let (namesz, descsz) = (rd(m, a, 4), rd(m, a + 4, 4));
     &&& rd(m, a + 8, 4) == 18
     &&& namesz == 4 && descsz == 4
     &&& rd(m, a + 12, 1) == 0x58 && rd(m, a + 13, 1) == 0x65 && rd(m, a + 14, 1) == 0x6E && rd(m, a + 15, 1) == 0
     // the descriptor follows the name, padded to 4 bytes
-    &&& rd(m, a + 12 + (namesz + 3) / 4 * 4, descsz) == entry
+    &&& rd(m, a + 12 + (namesz + 3) / 4 * 4, descsz) == e.phys
+    &&& 12 + (namesz + 3) / 4 * 4 + descsz <= seg.1
 }
 
-pub proof fn pvh_note_ok(m: Mem, a: int, entry: u32)
+pub proof fn pvh_note_ok(m: Mem, a: int, seg: (int, int), e: EntrySym)
     requires
-        pvh_note_req(a),
-        pvh_note_asm(m, a, entry),
+        pvh_note_req(a, seg, e),
+        pvh_note_asm(m, a, e),
     ensures
-        pvh_note_ens(m, a, entry),
+        pvh_note_ens(m, seg, e),
 {
+    let entry = e.linked as u32;
     let l = pvh_items(entry);
     reveal_with_fuel(off, 9);
     assert(l.len() == 8);
@@ -2492,11 +2601,11 @@ pub proof fn pvh_note_ok(m: Mem, a: int, entry: u32)
         && l[4] == (1nat, 0x65nat) && l[5] == (1nat, 0x6Enat) && l[6] == (1nat, 0nat) && l[7] == (4nat, entry as nat));
 }
 
-pub proof fn pvh_note_sat() -> (a: int)
+pub proof fn pvh_note_sat() -> (r: (int, (int, int), EntrySym))
     ensures
-        pvh_note_req(a),
+        pvh_note_req(r.0, r.1, r.2),
 {
-    0x800_0050
+    (0x800_0048, (0x800_0048, 20), EntrySym { linked: 0x800_1238, phys: 0x800_1238 })
 }
 
 // ============================================================ bzImage setup
@@ -2512,9 +2621,9 @@ pub ghost struct HdrSyms {
 
 // @site libs/linux-bzimage/setup/src/x86/mod.rs:25 level=derived name=linux_header
 // 作用: 在镜像偏移 0x1F1 处放 Linux x86 启动协议 2.15 的 setup header, 供 GRUB, QEMU 和 EFI 装载器读取.
-// 前提: 镜像从 .header 段的起点开始 (linker.ld 和 builder 保证), 所以偏移就是文件偏移.
+// 前提: 镜像文件从 .header 段的起点开始 (linker.ld 和 builder 保证), 所以段内偏移就是文件偏移.
 // 保证: 各字段落在协议规定的偏移上: boot_flag 0xAA55 在 0x1FE, "HdrS" 在 0x202, 版本 0x20F 在 0x206, loadflags 为 LOADED_HIGH, code32_start 和 pref_address 是 0x100000, relocatable_kernel 为 0; 64 位目标的 xloadflags 是 0xB, 并给出 handover 偏移; 32 位目标这两项是 0.
-// 注意: "镜像从 .header 段的起点开始"没有写进 _req. 参数 img 就是这个段的起点.
+// 注意: 上面的前提写成 file == sec, 即文件起点等于 .header 段的起点. 依据是读 linker.ld (.header 是第一个 PT_LOAD 段, 在 0xFF000) 和 builder 的 to_flat_binary (文件偏移 = 地址 - 0xFF000).
 // 注意: 0x201 处的跳转偏移比协议规定的多 1. 协议把头的末尾定为 0x202 加这个字节, 代码写的是 hdr_end - jump_addr, 从 0x201 算起, 所以装载器算出的末尾是 0x26D, 实际是 0x26C (linux_header_jump_off_by_one). 后果是多读 1 字节.
 // 注意: xloadflags 声明支持 64 位入口 (位 0), 但 entry_legacy64 只会停机. 位 1 声明可以装到 4 GiB 以上, 而内核入口只恒等映射低 4 GiB.
 // 注意: syssize 为 0, builder 也不回填. 装载器须按文件大小计算保护模式代码的长度.
@@ -2564,15 +2673,17 @@ pub open spec fn linux_items(x64: bool, y: HdrSyms) -> Items {
     ]
 }
 
-/// `img` is the start of the .header section; `.org 0x01f1`.
-pub open spec fn linux_header_asm(m: Mem, img: int, x64: bool, y: HdrSyms) -> bool {
-    holds_items(m, img + HDR_START, linux_items(x64, y))
+/// `sec` is the start of the .header section; `.org 0x01f1`.
+pub open spec fn linux_header_asm(m: Mem, sec: int, x64: bool, y: HdrSyms) -> bool {
+    holds_items(m, sec + HDR_START, linux_items(x64, y))
 }
 
-pub open spec fn linux_header_req(img: int, y: HdrSyms) -> bool {
-    img >= 0
+/// `file` is where the image file starts; loaders count from there.
+pub open spec fn linux_header_req(file: int, sec: int) -> bool {
+    file == sec
 }
 
+/// `img` is the start of the image file.
 pub open spec fn linux_header_ens(m: Mem, img: int, x64: bool, y: HdrSyms) -> bool {
     &&& rd(m, img + 0x1F1, 1) == 7
     &&& rd(m, img + 0x1F4, 4) == 0
@@ -2635,15 +2746,15 @@ pub proof fn linux_offsets(x64: bool, y: HdrSyms)
         && l[40].0 == 4);
 }
 
-pub proof fn linux_header_ok(m: Mem, img: int, x64: bool, y: HdrSyms)
+pub proof fn linux_header_ok(m: Mem, file: int, sec: int, x64: bool, y: HdrSyms)
     requires
-        linux_header_req(img, y),
-        linux_header_asm(m, img, x64, y),
+        linux_header_req(file, sec),
+        linux_header_asm(m, sec, x64, y),
     ensures
-        linux_header_ens(m, img, x64, y),
+        linux_header_ens(m, file, x64, y),
 {
     let l = linux_items(x64, y);
-    let a = img + HDR_START;
+    let a = sec + HDR_START;
     linux_offsets(x64, y);
     item_at(m, a, l, 0, 0, (1, 7));
     item_at(m, a, l, 2, 3, (4, 0));
@@ -2670,7 +2781,6 @@ pub proof fn linux_header_ok(m: Mem, img: int, x64: bool, y: HdrSyms)
 pub proof fn linux_header_jump_off_by_one(m: Mem, img: int, x64: bool, y: HdrSyms)
     requires
         linux_header_asm(m, img, x64, y),
-        img >= 0,
     ensures
         ({
             let hdr_end = HDR_START + off(linux_items(x64, y), 41);
@@ -2680,14 +2790,14 @@ pub proof fn linux_header_jump_off_by_one(m: Mem, img: int, x64: bool, y: HdrSym
         }),
 {
     linux_offsets(x64, y);
-    linux_header_ok(m, img, x64, y);
+    linux_header_ok(m, img, img, x64, y);
 }
 
-pub proof fn linux_header_sat() -> (r: (int, HdrSyms))
+pub proof fn linux_header_sat() -> (r: (int, int))
     ensures
         linux_header_req(r.0, r.1),
 {
-    (0, HdrSyms { init_size: 0x100_0000, handover: 3 })
+    (0xF_F000, 0xF_F000)
 }
 
 // @site libs/linux-bzimage/setup/src/x86/mod.rs:42 level=derived name=payload
@@ -2967,14 +3077,96 @@ pub proof fn efi_setup_sat() -> (r: (Mach, EfiSyms))
     (s, y)
 }
 
+// ---- the kernel image, as the setup code or another loader leaves it ----
+
+/// PT_LOAD segments: physical address, and the bytes there after loading.
+pub type Segs = Seq<(int, Seq<u8>)>;
+
+pub open spec fn image_loaded(m: Mem, l: Segs) -> bool {
+    forall|i: int, j: int|
+        0 <= i < l.len() && 0 <= j < l[i].1.len() ==> m.dom().contains(l[i].0 + j) && m[l[i].0 + j]
+            == #[trigger] l[i].1[j]
+}
+
+/// One segment holds all of `[a, a + n)`.
+pub open spec fn segs_cover(l: Segs, a: int, n: int) -> bool {
+    exists|i: int| 0 <= i < l.len() && (#[trigger] l[i]).0 <= a && a + n <= l[i].0 + l[i].1.len()
+}
+
+/// So a loaded image gives the boot code its memory.
+pub proof fn image_owns(m: Mem, l: Segs, a: int, n: int, b: int, k: int)
+    requires
+        image_loaded(m, l),
+        segs_cover(l, a, n),
+        a <= b && b + k <= a + n,
+    ensures
+        owns(m, b, k),
+{
+    let i = choose|i: int| 0 <= i < l.len() && (#[trigger] l[i]).0 <= a && a + n <= l[i].0 + l[i].1.len();
+    assert forall|x: int| b <= x < b + k implies #[trigger] m.dom().contains(x) by {
+        let j = x - l[i].0;
+        assert(m[l[i].0 + j] == l[i].1[j]);
+        assert(l[i].0 + j == x);
+    }
+}
+
+/// The kernel ELF file, with the physical addresses of its entry points.
+pub ghost struct KImage {
+    pub segs: Segs,
+    pub boot: int,  // start of .bsp_boot
+    pub boot_end: int,  // end of .bsp_boot.stack, boot_stack_top
+    pub linux32: u64,  // __linux32_boot
+    pub linux64: u64,  // __linux64_boot
+    pub pvh: u64,  // __pvh_boot
+    pub multiboot: u64,  // __multiboot_boot
+}
+
+/// What x86_64.ld.template and the `.org` directives fix.
+pub open spec fn kimage_ok(k: KImage) -> bool {
+    &&& k.linux32 == 0x800_1000 && k.linux64 == 0x800_1200
+    &&& 0 <= k.boot <= k.linux32 && k.linux64 < k.boot_end <= 0x8000_0000
+    &&& k.boot <= k.pvh < k.boot_end && k.boot <= k.multiboot < k.boot_end
+    // .bsp_boot and .bsp_boot.stack are one PT_LOAD segment
+    &&& segs_cover(k.segs, k.boot, k.boot_end - k.boot)
+}
+
+/// An instance for the `_sat` lemmas: the boot segment as it is in `m`, at
+/// the addresses of a real build.
+pub open spec fn kimage0(m: Mem) -> KImage {
+    KImage {
+        segs: seq![(0x800_1000int, Seq::new(0x4_9000, |j: int| m[0x800_1000 + j]))],
+        boot: 0x800_1000,
+        boot_end: 0x804_A000,
+        linux32: 0x800_1000,
+        linux64: 0x800_1200,
+        pvh: 0x800_1238,
+        multiboot: 0x800_1248,
+    }
+}
+
+pub proof fn kimage0_loaded(m: Mem)
+    requires
+        owns(m, 0x800_1000, 0x4_9000),
+    ensures
+        image_loaded(m, kimage0(m).segs),
+        kimage_ok(kimage0(m)),
+{
+    let l = kimage0(m).segs;
+    assert(l[0].0 == 0x800_1000 && l[0].1.len() == 0x4_9000);
+    assert(segs_cover(l, 0x800_1000, 0x4_9000));
+}
+
 // @site libs/linux-bzimage/setup/src/x86/amd64_efi/mod.rs:19 level=derived name=enter_kernel64
 // 作用: 把 boot_params 的地址放进 rsi, 跳到内核的 Linux 64 位入口 (0x8001200).
 // 前提: 编译器分给 entrypoint 的寄存器不是 rsi. 这个前提调用者控制不了, 见注意.
-// 前提: 入口处已装入内核镜像; boot_params 在低 4 GiB 内 (内核入口只恒等映射这一段).
-// 保证: 到达入口时 rsi = boot_params, rax = 入口地址, 其他寄存器, rflags 和内存不变.
-// 注意: 代码没有关中断, 不保证到达入口时 IF = 0. 内核的 64 位入口开头就是 cli 和 cld, 所以不依赖它.
+// 前提: 内核镜像的各个段已装到规定的物理地址 (image_loaded); 当前页表恒等映射启动段和启动栈, 可读可写可执行; boot_params 在低 4 GiB 内 (内核入口只恒等映射这一段).
+// 前提: 已在 64 位模式, CR4.LA57 = 0. 内核入口需要这两条, 自己不检查.
+// 保证: 到达入口时 rsi = boot_params, rax = 入口地址, 其他寄存器, rflags 和内存不变, 镜像仍在原处. 内核入口的前提随之成立 (setup_to_bsp), boot_params 就是 __linux_boot 的参数 (linux_params_arrive).
+// 注意: 代码没有关中断, 不保证到达入口时 IF = 0. 内核的 64 位入口开头就是 cli 和 cld, 所以不依赖它. 若这期间来了中断, 固件的处理程序会改写 rsp 下方的内存, "内存不变"不包括这种情形.
+// 注意: setup 也不检查 LA57. 固件若以 5 级分页启动, 这条前提不成立. 这是读代码得出的.
 // 注意: 缺陷. 代码先写 rsi 再读 {0}, 却没有声明 rsi 被改写. 编译器把 entrypoint 分到 rsi 时, 会跳到 boot_params 的地址去执行 (enter_kernel64_bad).
-// 注意: "已装入内核镜像"没有写进 _req.
+// 注意: 镜像的内容是参数 (KImage), 不是从 ELF 文件算出来的. 装入由 loader.rs 的 load_elf 完成, 它没有规约.
+// 注意: "可执行"没有保证. 内核装在 LOADER_DATA 类型的内存里, 而 builder 生成的 PE 头声明了 NX_COMPAT (pe_header.rs 的 dll_flags = 0x100). 按这个声明, 固件可以把这类内存设为不可执行, 这时跳转会缺页. setup 没有改内存属性. 这是读代码得出的, 没有在这样的固件上试过.
 // 注意: PE 入口用 AnyPages 分配 boot_params, 没有限制在 4 GiB 以下. 前提中的这一条目前没有保证.
 /// `e` and `b` are the registers the compiler picked for {0} and {1}.
 pub open spec fn enter_kernel64_asm(s: Mach, e: int, b: int, s2: Mach) -> bool {
@@ -2983,25 +3175,33 @@ pub open spec fn enter_kernel64_asm(s: Mach, e: int, b: int, s2: Mach) -> bool {
     s2 == (Mach { c, rip: c.r[RAX], ..s })  // jmp rax
 }
 
-pub open spec fn enter_kernel64_req(s: Mach, e: int, b: int) -> bool {
+pub open spec fn enter_kernel64_req(s: Mach, e: int, b: int, k: KImage) -> bool {
     &&& is_reg(e) && is_reg(b) && e != b
     &&& e != RSI  // not enforced by the asm! operands
     &&& s.c.r[b] < 0x1_0000_0000
+    &&& s.c.r[e] == k.linux64
+    &&& kimage_ok(k) && image_loaded(s.c.mem, k.segs)
+    &&& covers(s.id, k.boot, k.boot_end - k.boot)
+    // what the 64-bit entry needs and does not check
+    &&& s.c.sys[CR0] & 1 == 1 && s.c.sys[CR0] & 0x8000_0000 != 0 && s.c.sys[CR4] & 0x20 != 0
+    &&& s.c.sys[EFER] & 0x500 == 0x500 && s.c.sys[CR4] & 0x1000 == 0  // LA57
 }
 
-pub open spec fn enter_kernel64_ens(s: Mach, entry: u64, params: u64, s2: Mach) -> bool {
-    &&& s2.rip == entry
+pub open spec fn enter_kernel64_ens(s: Mach, entry: u64, params: u64, k: KImage, s2: Mach) -> bool {
+    &&& s2.rip == entry && entry == k.linux64
+    &&& image_loaded(s2.c.mem, k.segs)
+    &&& covers(s2.id, k.boot, k.boot_end - k.boot)
     &&& s2.c.r[RSI] == params && params < 0x1_0000_0000
     &&& s2 == (Mach { c: Cpu { r: s2.c.r, ..s.c }, rip: s2.rip, ..s })
     &&& only_regs(s.c.r, s2.c.r, iset![RSI, RAX])
 }
 
-pub proof fn enter_kernel64_ok(s: Mach, e: int, b: int, s2: Mach)
+pub proof fn enter_kernel64_ok(s: Mach, e: int, b: int, k: KImage, s2: Mach)
     requires
-        enter_kernel64_req(s, e, b),
+        enter_kernel64_req(s, e, b, k),
         enter_kernel64_asm(s, e, b, s2),
     ensures
-        enter_kernel64_ens(s, s.c.r[e], s.c.r[b], s2),
+        enter_kernel64_ens(s, s.c.r[e], s.c.r[b], k, s2),
 {
 }
 
@@ -3017,18 +3217,22 @@ pub proof fn enter_kernel64_bad(s: Mach, b: int, s2: Mach)
 
 pub proof fn enter_kernel64_sat() -> (s: Mach)
     ensures
-        enter_kernel64_req(s, RCX, RDX),
+        enter_kernel64_req(s, RCX, RDX, kimage0(s.c.mem)),
 {
-    mach0()
+    kimage0_loaded(cpu0().mem);
+    assert(0x8000_0001u64 & 1 == 1 && 0x8000_0001u64 & 0x8000_0000 != 0 && 0x20u64 & 0x20 != 0 && 0x20u64 & 0x1000 == 0
+        && 0x500u64 & 0x500 == 0x500) by (bit_vector);
+    let sys = cpu0().sys.insert(CR0, 0x8000_0001).insert(CR4, 0x20).insert(EFER, 0x500);
+    Mach { c: Cpu { sys, ..setr(setr(cpu0(), RCX, 0x800_1200), RDX, 0x9_0000) }, ..mach0() }
 }
 
 // @site libs/linux-bzimage/setup/src/x86/legacy_i386/mod.rs:10 level=derived name=legacy32_setup
 // 作用: 32 位 Linux 启动协议的入口. 借用 boot_params 里的 4 字节当栈, 取得自己的运行地址, 与链接地址不符就停机. 然后换成自己的栈和 GDT, 以 cdecl 约定调用 main_legacy32(boot_params).
 // 前提: 32 位保护模式, 分页关闭, 段是平坦的, 中断已关, DF = 0; esi 是 boot_params 的地址, 其中偏移 0x1E4 处的 scratch 字段可写; 镜像内的启动栈可写.
-// 保证: 到达 main_legacy32 时镜像就在链接地址上; esp 是栈顶减 8, [esp] 是返回地址, [esp + 4] 是 boot_params; GDTR 指向自己的 GDT, CS = 8, 装入 ds, es, fs, gs 的选择子 (ax) 是 16.
+// 保证: 到达 main_legacy32 时镜像就在链接地址上; esp 是栈顶减 8, [esp] 是返回地址, [esp + 4] 是 boot_params; GDTR 指向自己的 GDT, CS = 8, 段仍是平坦的, 装入 ds, es, fs, gs 的选择子 (ax) 是 16.
 // 保证: 除 scratch 字段和启动栈最上面 8 字节外, 内存不变.
 // 注意: 装载地址不对时停机, 规约只描述到达的情形.
-// 注意: "段是平坦的"没有写进 _req, 段描述符没有建模.
+// 注意: "段是平坦的"用幽灵状态 Mach.flat 表示. 转写只在 flat 为真时才描述内存访问, 因为偏移这时才等于线性地址. 新 GDT 的三个描述符作为参数 gdt_words 给出, 前提要求它们就是 setup.S 里的常量.
 // 注意: SS 没有重新装入, 仍是装载器的选择子, 靠段描述符缓存工作. 新 GDT 只有 3 项, 之后任何重新装入 SS 的操作都会出错. ds, es, fs, gs 本身没有建模, 规约只说装入时 ax 的值.
 // 注意: CPU 装入段寄存器时会把 GDT 中描述符的访问位置 1, 所以 GDT 的 24 字节不算在调用者的内存里.
 // 注意: 没有 cld, 也没有 cli. IF = 0 是 32 位启动协议规定的. DF = 0 不在协议里, 是这里额外的假设, 而 main_legacy32 的调用约定需要它.
@@ -3036,9 +3240,16 @@ pub proof fn enter_kernel64_sat() -> (s: Mach)
 pub ghost struct Legacy32Syms {
     pub load_address: u32,  // as linked
     pub gdt_loaded: u32,
+    pub gdtr: u32,
     pub gdt: u32,
+    pub gdt_words: Seq<u64>,  // the descriptors there, before the CPU sets Accessed
     pub stack_top: u32,
     pub main: u32,
+}
+
+/// A present 32-bit code or data descriptor with base 0 and limit 4 GiB.
+pub open spec fn flat_desc(d: u64) -> bool {
+    d & 0xFFEF_90FF_FFFF_FFFF == 0x00CF_9000_0000_FFFF
 }
 
 /// Registers hold zero-extended 32-bit values. `at` is where load_address
@@ -3050,10 +3261,12 @@ pub open spec fn legacy32_setup_asm(s: Mach, y: Legacy32Syms, at: u32, ret: u32,
     let top = y.stack_top as int;  // mov esp, offset __stack_top
     let m = wr(m, top - 4, 4, 8);  // push 8
     let m = wr(m, top - 8, 4, y.gdt_loaded as nat);  // mov eax, offset gdt_loaded; push eax
-    let (eip, cs) = (rd(m, top - 8, 4), rd(m, top - 4, 4));  // lgdt [gdtr]; retf
+    let gdt = rd(m, y.gdtr + 2, 4);  // lgdt [gdtr]
+    let (eip, cs) = (rd(m, top - 8, 4), rd(m, top - 4, 4));  // retf
     let ax = (y.gdt_loaded as u64 & !0xFFFFu64) | 16;  // mov ax, 16; mov ds, ax ...
     let m = wr(m, top - 4, 4, esi as nat);  // push esi
     let m = wr(m, top - 8, 4, ret as nat);  // call main_legacy32
+    s.flat ==> {
     &&& eax == y.load_address  // cmp eax, offset load_address; jne halt
     &&& eip == y.gdt_loaded
     &&& flags_ok(fl, s.c.rflags)
@@ -3066,13 +3279,16 @@ pub open spec fn legacy32_setup_asm(s: Mach, y: Legacy32Syms, at: u32, ret: u32,
         },
         rip: y.main as u64,
         cs: cs as u64,
-        gdt: y.gdt as u64,
+        gdt: gdt as u64,
+        flat: flat_desc(y.gdt_words[1]) && flat_desc(y.gdt_words[2]),  // cs, then ds and es; ss is kept
         ..s
     })
+    }
 }
 
 pub open spec fn legacy32_setup_req(s: Mach, y: Legacy32Syms) -> bool {
     let (scratch, top) = (s.c.r[RSI] + 0x1E4, y.stack_top as int);
+    &&& s.flat
     &&& scratch + 4 <= 0x1_0000_0000
     &&& s.c.sys[CR0] & 1 == 1 && s.c.sys[CR0] & 0x8000_0000 == 0  // PE, not PG
     &&& s.c.rflags & IF == 0  // boot protocol
@@ -3081,12 +3297,17 @@ pub open spec fn legacy32_setup_req(s: Mach, y: Legacy32Syms) -> bool {
     &&& owns(s.c.mem, scratch, 4) && owns(s.c.mem, top - 8, 8)
     &&& apart(scratch, 4, top - 8, 8)
     &&& not_owned(s.c.mem, y.gdt as int, 24)  // the CPU sets Accessed bits there
+    // gdtr and gdt in setup.S
+    &&& owns(s.c.mem, y.gdtr as int, 6)
+    &&& rd(s.c.mem, y.gdtr as int, 2) == 23 && rd(s.c.mem, y.gdtr + 2, 4) == y.gdt
+    &&& apart(y.gdtr as int, 6, scratch, 4) && apart(y.gdtr as int, 6, top - 8, 8)
+    &&& y.gdt_words == seq![0u64, 0x00CF_9A00_0000_FFFF, 0x00CF_9200_0000_FFFF]
 }
 
 pub open spec fn legacy32_setup_ens(s: Mach, y: Legacy32Syms, at: u32, ret: u32, s2: Mach) -> bool {
     let (scratch, top) = (s.c.r[RSI] + 0x1E4, y.stack_top as int);
     &&& at == y.load_address
-    &&& s2.rip == y.main && s2.cs == 8 && s2.gdt == y.gdt
+    &&& s2.rip == y.main && s2.cs == 8 && s2.gdt == y.gdt && s2.flat
     &&& s2.c.r[RSP] == top - 8
     &&& rd(s2.c.mem, top - 8, 4) == ret
     &&& rd(s2.c.mem, top - 4, 4) == s.c.r[RSI]
@@ -3124,6 +3345,12 @@ pub proof fn legacy32_setup_ok(s: Mach, y: Legacy32Syms, at: u32, ret: u32, fl: 
     let m3 = wr(m2, top - 8, 4, y.gdt_loaded as nat);
     wr_at(m2, top - 8, 4, y.gdt_loaded as nat);
     rd_wr_other(m2, top - 8, 4, y.gdt_loaded as nat, top - 4, 4);
+    assert forall|b: int| y.gdtr <= b < y.gdtr + 6 implies #[trigger] m3[b] == m0[b] by {
+        assert(m3[b] == m2[b] && m2[b] == m1[b] && m1[b] == m0[b]);
+    }
+    rd_eq(m0, m3, y.gdtr + 2, 4);
+    assert(0x00CF_9A00_0000_FFFFu64 & 0xFFEF_90FF_FFFF_FFFF == 0x00CF_9000_0000_FFFF
+        && 0x00CF_9200_0000_FFFFu64 & 0xFFEF_90FF_FFFF_FFFF == 0x00CF_9000_0000_FFFF) by (bit_vector);
     owns_sub(m0, m3, top - 8, 8, top - 4, 4);
     let m4 = wr(m3, top - 4, 4, esi as nat);
     wr_at(m3, top - 4, 4, esi as nat);
@@ -3175,7 +3402,8 @@ pub proof fn legacy32_setup_runs(s: Mach, y: Legacy32Syms, ret: u32) -> (s2: Mac
         },
         rip: y.main as u64,
         cs: rd(m3, top - 4, 4) as u64,
-        gdt: y.gdt as u64,
+        gdt: rd(m3, y.gdtr + 2, 4) as u64,
+        flat: flat_desc(y.gdt_words[1]) && flat_desc(y.gdt_words[2]),
         ..s
     }
 }
@@ -3187,21 +3415,31 @@ pub proof fn legacy32_setup_sat() -> (r: (Mach, Legacy32Syms))
     let y = Legacy32Syms {
         load_address: 0x10_000B,
         gdt_loaded: 0x10_0030,
+        gdtr: 0x20_0000,
         gdt: 0x20_0010,
+        gdt_words: seq![0u64, 0x00CF_9A00_0000_FFFF, 0x00CF_9200_0000_FFFF],
         stack_top: 0x30_1000,
         main: 0x10_1000,
     };
     assert(1u64 & 1 == 1 && 1u64 & 0x8000_0000 == 0 && 2u64 & 0x200 == 0 && 2u64 & 0x400 == 0) by (bit_vector);
-    let mem = IMap::new(|a: int| !(0x20_0010 <= a < 0x20_0028), |a: int| 0u8);
+    let m0: Mem = IMap::new(|a: int| !(0x20_0010 <= a < 0x20_0028), |a: int| 0u8);
+    pow256_values();
+    let m1 = wr(m0, 0x20_0000, 2, 23);
+    wr_at(m0, 0x20_0000, 2, 23);
+    rd_wr_same(m0, 0x20_0000, 2, 23);
+    let mem = wr(m1, 0x20_0002, 4, 0x20_0010);
+    wr_at(m1, 0x20_0002, 4, 0x20_0010);
+    rd_wr_same(m1, 0x20_0002, 4, 0x20_0010);
+    rd_wr_other(m1, 0x20_0002, 4, 0x20_0010, 0x20_0000, 2);
     (Mach { c: Cpu { mem, ..setsys(setr(cpu0(), RSI, 0x9_0000), CR0, 1) }, ..mach0() }, y)
 }
 
 // @site libs/linux-bzimage/setup/src/x86/legacy_i386/mod.rs:48 level=derived name=enter_kernel32
 // 作用: 把 boot_params 的地址放进 esi, 跳到内核的 Linux 32 位入口 (0x8001000).
 // 前提: 编译器分给 entrypoint 的寄存器不是 esi. 这个前提调用者控制不了, 见注意.
-// 前提: 入口处已装入内核镜像; 32 位保护模式, 分页关闭, 中断已关.
-// 保证: 到达入口时 esi = boot_params, eax = 入口地址, 其他寄存器和内存不变.
-// 注意: "已装入内核镜像"没有写进 _req.
+// 前提: 内核镜像的各个段已装到规定的物理地址 (image_loaded); 32 位保护模式, 段是平坦的, 分页关闭, CR4.LA57 = 0, 中断已关.
+// 保证: 到达入口时 esi = boot_params, eax = 入口地址, 其他寄存器和内存不变, 镜像仍在原处. 内核入口的前提随之成立 (setup_to_bsp), boot_params 就是 __linux_boot 的参数 (linux_params_arrive).
+// 注意: 镜像的内容是参数 (KImage), 不是从 ELF 文件算出来的. 装入由 loader.rs 的 load_elf 完成, 它没有规约.
 // 注意: 缺陷. 与 amd64 的那一处相同: 先写 esi 再读 {0}, 没有声明 esi 被改写. 编译器把 entrypoint 分到 esi 时会跳错 (enter_kernel32_bad).
 /// Registers hold zero-extended 32-bit values.
 pub open spec fn enter_kernel32_asm(s: Mach, e: int, b: int, s2: Mach) -> bool {
@@ -3214,28 +3452,32 @@ pub open spec fn is_reg32(i: int) -> bool {
     0 <= i < 8 && i != RSP
 }
 
-pub open spec fn enter_kernel32_req(s: Mach, e: int, b: int) -> bool {
+pub open spec fn enter_kernel32_req(s: Mach, e: int, b: int, k: KImage) -> bool {
     &&& is_reg32(e) && is_reg32(b) && e != b
     &&& e != RSI  // not enforced by the asm! operands
-    &&& s.c.r[e] < 0x1_0000_0000 && s.c.r[b] < 0x1_0000_0000
+    &&& s.c.r[e] == k.linux32 && s.c.r[b] < 0x1_0000_0000
+    &&& kimage_ok(k) && image_loaded(s.c.mem, k.segs)
+    &&& s.flat
     &&& s.c.sys[CR0] & 1 == 1 && s.c.sys[CR0] & 0x8000_0000 == 0  // PE, not PG
+    &&& s.c.sys[CR4] & 0x1000 == 0  // LA57, which the kernel entry does not check
     &&& s.c.rflags & IF == 0
 }
 
-pub open spec fn enter_kernel32_ens(s: Mach, entry: u32, params: u32, s2: Mach) -> bool {
-    &&& s2.rip == entry
+pub open spec fn enter_kernel32_ens(s: Mach, entry: u32, params: u32, k: KImage, s2: Mach) -> bool {
+    &&& s2.rip == entry && entry == k.linux32
+    &&& image_loaded(s2.c.mem, k.segs) && s2.flat
     &&& s2.c.r[RSI] == params
     &&& s2.c.rflags & IF == 0
     &&& s2 == (Mach { c: Cpu { r: s2.c.r, ..s.c }, rip: s2.rip, ..s })
     &&& only_regs(s.c.r, s2.c.r, iset![RSI, RAX])
 }
 
-pub proof fn enter_kernel32_ok(s: Mach, e: int, b: int, s2: Mach)
+pub proof fn enter_kernel32_ok(s: Mach, e: int, b: int, k: KImage, s2: Mach)
     requires
-        enter_kernel32_req(s, e, b),
+        enter_kernel32_req(s, e, b, k),
         enter_kernel32_asm(s, e, b, s2),
     ensures
-        enter_kernel32_ens(s, s.c.r[e] as u32, s.c.r[b] as u32, s2),
+        enter_kernel32_ens(s, s.c.r[e] as u32, s.c.r[b] as u32, k, s2),
 {
 }
 
@@ -3250,10 +3492,11 @@ pub proof fn enter_kernel32_bad(s: Mach, b: int, s2: Mach)
 
 pub proof fn enter_kernel32_sat() -> (s: Mach)
     ensures
-        enter_kernel32_req(s, RCX, RDX),
+        enter_kernel32_req(s, RCX, RDX, kimage0(s.c.mem)),
 {
-    assert(2u64 & 0x200 == 0 && 1u64 & 1 == 1 && 1u64 & 0x8000_0000 == 0) by (bit_vector);
-    Mach { c: setsys(cpu0(), CR0, 1), ..mach0() }
+    kimage0_loaded(cpu0().mem);
+    assert(0u64 & 0x1000 == 0 && 2u64 & 0x200 == 0 && 1u64 & 1 == 1 && 1u64 & 0x8000_0000 == 0) by (bit_vector);
+    Mach { c: setsys(setr(setr(cpu0(), RCX, 0x800_1000), RDX, 0x9_0000), CR0, 1), ..mach0() }
 }
 
 // @site libs/linux-bzimage/setup/src/x86/legacy_i386/mod.rs:65 level=derived name=setup_hlt
@@ -3686,6 +3929,17 @@ pub proof fn va_index(base: int, i4: int, i3: int, x: int)
         (base + x) % 0x20_0000 == x % 0x20_0000,
         0 <= x / 0x4000_0000 < 4,
 {
+    let (b, y) = (base as u64, x as u64);
+    let v = (base + x) as u64;
+    assert(v == add(b, y));
+    assert(y < 0x1_0000_0000 && (b == 0 || b == 0xFFFF_8000_0000_0000 || (b == 0xFFFF_FFFF_8000_0000 && y
+        < 0x8000_0000)) && v == add(b, y) ==> {
+        &&& v / 0x80_0000_0000 % 512 == b / 0x80_0000_0000 % 512
+        &&& v / 0x4000_0000 % 512 == add(b / 0x4000_0000 % 512, y / 0x4000_0000)
+        &&& v / 0x20_0000 % 512 == y / 0x20_0000 % 512
+        &&& v % 0x20_0000 == y % 0x20_0000
+        &&& y / 0x4000_0000 < 4
+    }) by (bit_vector);
 }
 
 pub proof fn upper_words_at(pt: int, g: int)
@@ -3751,8 +4005,109 @@ pub open spec fn entry_type(k: BootKind) -> u64 {
     }
 }
 
+/// The entry point of each protocol. Both Multiboot versions share one.
+pub open spec fn entry_of(i: KImage, k: BootKind) -> u64 {
+    match k {
+        BootKind::Linux32 => i.linux32,
+        BootKind::Linux64 => i.linux64,
+        BootKind::Pvh => i.pvh,
+        _ => i.multiboot,
+    }
+}
+
+// The descriptors in bsp_boot.S; Accessed is set in all of them, so the CPU
+// does not write there.
+pub spec const KCODE64: u64 = 0x00AF_9B00_0000_FFFF;
+
+pub spec const KDATA: u64 = 0x00CF_9300_0000_FFFF;
+
+pub spec const KCODE32: u64 = 0x00CF_9B00_0000_FFFF;
+
+/// boot_gdtr is at `a`, gdt right after it at `a + 16`.
+pub spec const GDT_AREA: int = 48;
+
+pub open spec fn boot_gdt_ok(m: Mem, a: int) -> bool {
+    &&& owns(m, a, GDT_AREA)
+    &&& rd(m, a, 2) == 31 && rd64(m, a + 2) == a + 16
+    &&& rd64(m, a + 16) == 0 && rd64(m, a + 24) == KCODE64
+    &&& rd64(m, a + 32) == KDATA && rd64(m, a + 40) == KCODE32
+}
+
+pub proof fn boot_gdt_frame(m: Mem, m2: Mem, a: int)
+    requires
+        boot_gdt_ok(m, a),
+        m2.dom() == m.dom(),
+        forall|b: int| a <= b < a + GDT_AREA ==> #[trigger] m2[b] == m[b],
+    ensures
+        boot_gdt_ok(m2, a),
+{
+    owns_sub(m, m2, a, GDT_AREA, a, GDT_AREA);
+    rd_eq(m, m2, a, 2);
+    rd_eq(m, m2, a + 2, 8);
+    rd_eq(m, m2, a + 16, 8);
+    rd_eq(m, m2, a + 24, 8);
+    rd_eq(m, m2, a + 32, 8);
+    rd_eq(m, m2, a + 40, 8);
+}
+
+/// Some memory that holds the table, for the `_sat` lemmas.
+pub proof fn boot_gdt_make(m: Mem, a: int) -> (m2: Mem)
+    requires
+        owns(m, a, GDT_AREA),
+        0 <= a < 0x1_0000_0000,
+    ensures
+        boot_gdt_ok(m2, a),
+        mem_frame(m, m2, a, GDT_AREA),
+{
+    pow256_values();
+    let m1 = wr(m, a, 2, 31);
+    owns_sub(m, m, a, GDT_AREA, a, 2);
+    wr_at(m, a, 2, 31);
+    rd_wr_same(m, a, 2, 31);
+    let m2 = wr64(m1, a + 2, (a + 16) as u64);
+    owns_sub(m, m1, a, GDT_AREA, a + 2, 8);
+    wr64_ok(m1, a + 2, (a + 16) as u64);
+    rd_eq(m1, m2, a, 2);
+    let m3 = wr64(m2, a + 16, 0);
+    owns_sub(m, m2, a, GDT_AREA, a + 16, 8);
+    wr64_ok(m2, a + 16, 0);
+    let m4 = wr64(m3, a + 24, KCODE64);
+    owns_sub(m, m3, a, GDT_AREA, a + 24, 8);
+    wr64_ok(m3, a + 24, KCODE64);
+    let m5 = wr64(m4, a + 32, KDATA);
+    owns_sub(m, m4, a, GDT_AREA, a + 32, 8);
+    wr64_ok(m4, a + 32, KDATA);
+    let m6 = wr64(m5, a + 40, KCODE32);
+    owns_sub(m, m5, a, GDT_AREA, a + 40, 8);
+    wr64_ok(m5, a + 40, KCODE32);
+    assert forall|b: int| a <= b < a + 10 implies #[trigger] m6[b] == m2[b] by {
+        assert(m6[b] == m5[b] && m5[b] == m4[b] && m4[b] == m3[b] && m3[b] == m2[b]);
+    }
+    rd_eq(m2, m6, a, 2);
+    rd_eq(m2, m6, a + 2, 8);
+    rd64_frame(m3, m4, a + 24, 8, a + 16);
+    rd64_frame(m4, m5, a + 32, 8, a + 16);
+    rd64_frame(m5, m6, a + 40, 8, a + 16);
+    rd64_frame(m4, m5, a + 32, 8, a + 24);
+    rd64_frame(m5, m6, a + 40, 8, a + 24);
+    rd64_frame(m5, m6, a + 40, 8, a + 32);
+    owns_sub(m, m6, a, GDT_AREA, a, GDT_AREA);
+    assert forall|b: int| !(a <= b < a + GDT_AREA) implies #[trigger] m6[b] == m[b] by {
+        assert(m6[b] == m5[b] && m5[b] == m4[b] && m4[b] == m3[b] && m3[b] == m2[b] && m2[b] == m1[b]);
+    }
+    m6
+}
+
+/// Linear addresses the tables at `root` map to themselves. `walk` looks at
+/// PRESENT only; the boot tables set WRITE and leave NX clear everywhere.
+pub open spec fn ident(m: Mem, root: int) -> ISet<int> {
+    ISet::new(|x: int| 0 <= x < 0x8000_0000_0000 && walk(m, root, x) == Some(x))
+}
+
 /// Physical addresses, except the `_va` ones.
 pub ghost struct BspSyms {
+    pub img: KImage,
+    pub gdtr: u64,  // boot_gdtr
     pub pt: u64,  // boot_page_table_start
     pub stack_top: u64,  // boot_stack_top
     pub gdt: u64,
@@ -3813,19 +4168,29 @@ pub open spec fn edx_eax(v: u64) -> u64 {
 
 // @site src/arch/x86/boot/mod.rs:41 level=derived name=bsp_boot
 // 作用: 启动 CPU 的五个入口 (Linux 32 位和 64 位, PVH, Multiboot 1 和 2). 每个入口把启动信息和协议编号压到启动栈, 建立启动页表, 进入 64 位模式并换到高地址, 清零 .bss, 设 GS 基址, 按编号弹出参数, 调用对应的 Rust 入口.
-// 前提 (32 位入口): 保护模式, 段是平坦的, 分页关闭, CR4.LA57 = 0. 参数在 esi (Linux), ebx (PVH) 或 eax 和 ebx (Multiboot).
-// 前提 (64 位入口): 已在 64 位模式, CR4.LA57 = 0, rsi 是 boot_params; 当前页表恒等映射启动段和启动栈, 并且可写可执行.
-// 前提: 镜像装在链接脚本规定的物理地址, 都在低 2 GiB 内; 启动页表按 4096 对齐; 页表, 启动栈, .bss 归它独占, 互不重叠.
+// 前提: 执行从所选协议的入口开始, 镜像的各个段已装到规定的物理地址 (boot_entry_ok); boot_gdtr 指向的 GDT 是 bsp_boot.S 里的四个描述符, 不与页表, 启动栈, .bss 重叠.
+// 前提 (32 位入口): 保护模式, 段是平坦的 (Mach.flat), 分页关闭, CR4.LA57 = 0. 参数在 esi (Linux), ebx (PVH) 或 eax 和 ebx (Multiboot).
+// 前提 (64 位入口): 已在 64 位模式, CR4.LA57 = 0, rsi 是 boot_params; 当前页表恒等映射启动段和启动栈, 并且可写可执行 (Mach.id).
+// 前提: 启动页表, 启动栈, .bss 都在低 2 GiB 内; 启动页表按 4096 对齐; 页表, 启动栈, .bss 归它独占, 互不重叠.
 // 保证: 到达 Rust 入口时参数正确: Linux 和 PVH 是 rdi, Multiboot 是 rdi = 魔数, rsi = 信息地址; rsp 是启动栈顶的高地址减 8, 对应的物理地址处是返回地址, 栈按 ABI 对齐; rbp = 0; GS 基址是 __cpu_local_start; IF = 0, DF = 0.
-// 保证: CR3 指向启动页表, 它的 3584 项除访问位和脏位外全部确定 (boot_tables_ok), 恒等映射和线性映射各覆盖低 4 GiB, 内核映射覆盖低 2 GiB (boot_maps); .bss 全为 0.
+// 保证: CR3 指向启动页表, 它的 3584 项除访问位和脏位外全部确定 (boot_tables_ok), 恒等映射和线性映射各覆盖低 4 GiB, 内核映射覆盖低 2 GiB (boot_maps), GDT 不变; .bss 全为 0.
 // 保证: 除页表, .bss 和启动栈最上面 32 字节外, 内存不变; 除 CR0, CR3, CR4, EFER, FS 和 GS 基址外, 系统寄存器不变.
 // 注意: 这里的内存按物理地址编号. 换到高地址以后的访问按 boot_maps 换算成物理地址.
 // 注意: Multiboot 魔数不对时执行 jmp halt. 这条 32 位跳转的目标 halt 链接在高地址, 回绕后落到物理地址 0x80000000 加 halt 的装载地址, 不是 halt (bsp_halt_wraps). 只影响这条出错路径.
-// 注意: 32 位模式切到 64 位模式后, 规约假定 rsp 的高 32 位为 0, 代码没有清除它. r8..r15 的值不作保证.
-// 注意: "段是平坦的", "镜像已装入"和 64 位入口处"当前页表恒等映射启动段"没有写进 _req.
+// 注意: 32 位模式切到 64 位模式后, 转写假定 rsp 的高 32 位为 0, 代码没有清除它. 这是 CPU 的行为, 手册不保证, 调用者也无法建立, 所以不是前提, 没有写进 _req. r8..r15 的值不作保证.
+// 注意: Mach.flat 和 Mach.id 是幽灵状态, 没有从段描述符缓存和固件页表算出来. 转写只在 boot_entry_ok 和 boot_gdt_ok 成立时才描述效果, 否则执行的不是这段代码.
 // 注意: 规约只说页表的内容, 不说 TLB. 64 位入口写 CR3 时, 固件页表的全局项可能还留在 TLB 里.
+// 注意: 从换 GDT 到 Rust 装好 IDT 之间没有可用的 IDT. 这段时间来 NMI 或 #MC, 机器多半会三重故障 (推断, 没有试过). 规约只描述没有 NMI 的情形.
 // 注意: LA57 没有检查. 64 位入口若在 5 级分页下进入, 启动页表会被错误解释.
 // 注意: 64 位入口不设置 CR4.PGE. ds, es, fs, gs 的选择子没有建模. 三次 call 和 retf 之间的栈内容只写出最后留下的部分.
+/// Execution starts at the entry point of `k`, the image is in place, and
+/// addresses mean what the code expects.
+pub open spec fn boot_entry_ok(s: Mach, y: BspSyms, k: BootKind) -> bool {
+    &&& s.rip == entry_of(y.img, k)
+    &&& image_loaded(s.c.mem, y.img.segs)
+    &&& if k is Linux64 { covers(s.id, y.img.boot, y.img.boot_end - y.img.boot) } else { s.flat }
+}
+
 /// Everything up to the far return into long_mode_in_low_address. `ret_pt`
 /// is the return address of `call page_table_setup`.
 pub open spec fn bsp_setup_tables(m: Mem, y: BspSyms, k: BootKind, r: IMap<int, u64>, ret_pt: u64) -> Mem {
@@ -3870,6 +4235,11 @@ pub open spec fn bsp_boot_asm(
     s2: Mach,
 ) -> bool {
     let sp = y.stack_top - info_size(k);
+    let gdt = if k is Linux64 {
+        rd64(bsp_setup_tables(s.c.mem, y, k, s.c.r, ret_pt), y.gdtr + 2)  // push rdx; lgdt [boot_gdtr]
+    } else {
+        rd(boot_info_save(s.c.mem, y.stack_top as int, k, s.c.r), y.gdtr + 2, 4) as u64  // lgdt [boot_gdtr]
+    };
     let m0 = bsp_setup_tables(s.c.mem, y, k, s.c.r, ret_pt);
     let m = fill(m0, y.bss as int, y.bss_len, 0);  // long_mode: rep stosb
     let t = rd64(m, sp);  // pop rax
@@ -3882,6 +4252,7 @@ pub open spec fn bsp_boot_asm(
     } else {
         (y.pvh_va, rd64(m, sp + 8), s2.c.r[RSI], 16int)  // pop rdi; __pvh_entry
     };
+    boot_entry_ok(s, y, k) && boot_gdt_ok(s.c.mem, y.gdtr as int) ==> {
     &&& ad_updated(wr64(m, sp + n - 8, ret), hw, y.pt as int)
     &&& magic_ok(k, s.c.r)
     &&& 1 <= t <= 5  // else jmp halt
@@ -3904,9 +4275,12 @@ pub open spec fn bsp_boot_asm(
         rip: tgt,
         cs: rd(m0, sp - 4, 4) as u64,  // retf
         ss: 0,  // mov ax, 0; mov ss, ax
-        gdt: y.gdt,  // lgdt [boot_gdtr]
+        gdt,
+        flat: s2.flat,
+        id: ident(hw, y.pt as int),  // mov cr3
         ..s
     })
+    }
 }
 
 pub open spec fn bsp_syms_ok(y: BspSyms) -> bool {
@@ -3916,6 +4290,13 @@ pub open spec fn bsp_syms_ok(y: BspSyms) -> bool {
     &&& apart(pt, PT_SIZE, top - 4096, 4096)
     &&& apart(pt, PT_SIZE, bss, n)
     &&& apart(top - 4096, 4096, bss, n)
+    &&& y.gdt == y.gdtr + 16 && y.gdtr + GDT_AREA <= 0x8000_0000
+    &&& apart(y.gdtr as int, GDT_AREA, pt, PT_SIZE)
+    &&& apart(y.gdtr as int, GDT_AREA, top - 4096, 4096)
+    &&& apart(y.gdtr as int, GDT_AREA, bss, n)
+    &&& kimage_ok(y.img)
+    &&& y.img.boot <= y.gdtr && y.img.boot <= pt && pt + PT_SIZE <= top && y.gdtr < top
+    &&& y.img.boot_end == top
 }
 
 pub open spec fn bsp_boot_req(s: Mach, y: BspSyms, k: BootKind) -> bool {
@@ -3929,6 +4310,8 @@ pub open spec fn bsp_boot_req(s: Mach, y: BspSyms, k: BootKind) -> bool {
     } else {
         c[CR0] & PG == 0
     }
+    &&& boot_entry_ok(s, y, k)
+    &&& boot_gdt_ok(s.c.mem, y.gdtr as int)
     &&& bsp_syms_ok(y)
     &&& owns(s.c.mem, y.pt as int, PT_SIZE)
     &&& owns(s.c.mem, y.stack_top - 4096, 4096)
@@ -3962,6 +4345,8 @@ pub open spec fn bsp_boot_ens(s: Mach, y: BspSyms, k: BootKind, ret: u64, s2: Ma
         cs: s2.cs,
         ss: s2.ss,
         gdt: s2.gdt,
+        flat: s2.flat,
+        id: s2.id,
         ..s
     })
     // paging
@@ -3969,6 +4354,8 @@ pub open spec fn bsp_boot_ens(s: Mach, y: BspSyms, k: BootKind, ret: u64, s2: Ma
     &&& c2[CR0] & PG != 0 && c2[CR4] & 0x20 != 0 && c2[EFER] & 0x500 == 0x500
     &&& boot_tables_ok(m, y.pt as int)
     &&& boot_maps(m, y.pt as int)
+    &&& covers(s2.id, 0, 0x1_0000_0000)
+    &&& boot_gdt_ok(m, y.gdtr as int)
     &&& c2[GS_BASE] == y.cpu_local_va
     // .bss
     &&& forall|b: int| y.bss <= b < y.bss + y.bss_len ==> #[trigger] m[b] == 0
@@ -4267,6 +4654,38 @@ pub proof fn bsp_mem_ok(m: Mem, y: BspSyms, k: BootKind, r: IMap<int, u64>, ret_
     }
 }
 
+/// boot_gdtr read during setup, and the table at the end.
+pub proof fn bsp_gdt_ok(m: Mem, y: BspSyms, k: BootKind, r: IMap<int, u64>, ret_pt: u64)
+    requires
+        bsp_syms_ok(y),
+        boot_gdt_ok(m, y.gdtr as int),
+        owns(m, y.pt as int, PT_SIZE),
+        owns(m, y.stack_top - 4096, 4096),
+    ensures
+        rd(boot_info_save(m, y.stack_top as int, k, r), y.gdtr + 2, 4) == y.gdt,
+        rd64(bsp_setup_tables(m, y, k, r, ret_pt), y.gdtr + 2) == y.gdt,
+{
+    hide(boot_info_save);
+    hide(bsp_setup_tables);
+    hide(boot_tables_ok);
+    let (a, top) = (y.gdtr as int, y.stack_top as int);
+    let mi = boot_info_save(m, top, k, r);
+    let m0 = bsp_setup_tables(m, y, k, r, ret_pt);
+    owns_sub(m, m, top - 4096, 4096, top - 32, 32);
+    boot_info_ok(m, top, k, r);
+    bsp_setup_ok(m, y, k, r, ret_pt);
+    assert forall|b: int| a <= b < a + GDT_AREA implies #[trigger] m0[b] == m[b] && mi[b] == m[b] by {
+        assert(mi[b] == m[b]);
+    }
+    assert forall|b: int| a <= b < a + GDT_AREA implies #[trigger] mi[b] == m[b] by {
+        assert(m0[b] == m[b]);
+    }
+    rd_eq(m, m0, a + 2, 8);
+    rd_eq(m, mi, a + 2, 8);
+    rd_split(mi, a + 2);
+    rd_bound(mi, a + 2, 4);
+}
+
 pub proof fn bsp_boot_ok(s: Mach, y: BspSyms, k: BootKind, ret_pt: u64, ret: u64, fsb: u64, fl: u64, hw: Mem, s2: Mach)
     requires
         bsp_boot_req(s, y, k),
@@ -4305,6 +4724,14 @@ pub proof fn bsp_boot_ok(s: Mach, y: BspSyms, k: BootKind, ret_pt: u64, ret: u64
     let c = s.c.sys;
     bsp_bits(sp as u64, y.cpu_local_va, s.c.rflags, fl, c[CR0], c[CR4], c[EFER]);
     boot_maps_ok(m2, pt);
+    assert(covers(s2.id, 0, 0x1_0000_0000)) by {
+        reveal(boot_maps);
+        assert forall|x: int| 0 <= x < 0 + 0x1_0000_0000 implies #[trigger] s2.id.contains(x) by {
+            assert(walk(m2, pt, x) == Some(x));
+        }
+    }
+    bsp_gdt_ok(m, y, k, s.c.r, ret_pt);
+    boot_gdt_frame(m, m2, y.gdtr as int);
     assert(walk(m2, pt, KERNEL_VMA + (top - 8)) == Some(top - 8)) by {
         reveal(boot_maps);
     }
@@ -4330,6 +4757,7 @@ pub proof fn bsp_boot_runs(s: Mach, y: BspSyms, k: BootKind, ret_pt: u64, ret: u
     owns_sub(m, m, top - 4096, 4096, top - 32, 32);
     boot_info_ok(m, top, k, s.c.r);
     bsp_mem_ok(m, y, k, s.c.r, ret_pt, ret);
+    bsp_gdt_ok(m, y, k, s.c.r, ret_pt);
     let mb = fill(bsp_setup_tables(m, y, k, s.c.r, ret_pt), y.bss as int, y.bss_len, 0);
     let hw = wr64(mb, top - 8, ret);
     let fl = s.c.rflags & !IF & !DF;
@@ -4350,10 +4778,75 @@ pub proof fn bsp_boot_runs(s: Mach, y: BspSyms, k: BootKind, ret_pt: u64, ret: u
         cs: 8,
         ss: 0,
         gdt: y.gdt,
+        id: ident(hw, y.pt as int),
         ..s
     };
     assert(ad_updated(hw, hw, y.pt as int));
     (fl, hw, s2)
+}
+
+/// From the setup code's jump to Rust: the entry premise of bsp_boot holds
+/// at the target, and __linux_boot gets the boot_params the setup code had.
+pub proof fn linux_params_arrive(a: Mach, params: u64, y: BspSyms, x64: bool, b: Mach, ret: u64, c: Mach)
+    requires
+        x64 ==> enter_kernel64_ens(a, y.img.linux64, params, y.img, b),
+        !x64 ==> params <= u32::MAX && enter_kernel32_ens(a, y.img.linux32 as u32, params as u32, y.img, b),
+        bsp_boot_ens(b, y, if x64 { BootKind::Linux64 } else { BootKind::Linux32 }, ret, c),
+    ensures
+        boot_entry_ok(b, y, if x64 { BootKind::Linux64 } else { BootKind::Linux32 }),
+        c.rip == y.linux_va && c.c.r[RDI] == params,
+        params < 0x1_0000_0000 ==> walk(c.c.mem, y.pt as int, params as int) == Some(params as int),
+{
+    hide(walk);
+    hide(boot_tables_ok);
+}
+
+/// The bytes of the file at boot_gdtr are the table.
+pub open spec fn gdt_in_image(l: Segs, gdtr: int) -> bool {
+    forall|m: Mem| #[trigger] image_loaded(m, l) ==> boot_gdt_ok(m, gdtr)
+}
+
+/// `kimage0` of such a memory is an image with the table in it.
+pub proof fn gdt_in_image0(m: Mem)
+    requires
+        boot_gdt_ok(m, 0x800_14F0),
+    ensures
+        gdt_in_image(kimage0(m).segs, 0x800_14F0),
+{
+    let (l, g) = (kimage0(m).segs, 0x800_14F0int);
+    assert forall|m2: Mem| #[trigger] image_loaded(m2, l) implies boot_gdt_ok(m2, g) by {
+        assert(l[0].0 == 0x800_1000 && l[0].1.len() == 0x4_9000);
+        assert(segs_cover(l, 0x800_1000, 0x4_9000));
+        image_owns(m2, l, 0x800_1000, 0x4_9000, g, GDT_AREA);
+        assert forall|b: int| g <= b < g + GDT_AREA implies #[trigger] m2[b] == m[b] by {
+            assert(m2[l[0].0 + (b - 0x800_1000)] == l[0].1[b - 0x800_1000]);
+        }
+        rd_eq(m, m2, g, 2);
+        rd_eq(m, m2, g + 2, 8);
+        rd_eq(m, m2, g + 16, 8);
+        rd_eq(m, m2, g + 24, 8);
+        rd_eq(m, m2, g + 32, 8);
+        rd_eq(m, m2, g + 40, 8);
+    }
+}
+
+/// The setup code's jump gives bsp_boot its whole premise. What is left to
+/// the loader is the layout (`bsp_syms_ok`), the table in the file, and .bss.
+pub proof fn setup_to_bsp(a: Mach, e: int, p: int, y: BspSyms, x64: bool, b: Mach)
+    requires
+        x64 ==> enter_kernel64_req(a, e, p, y.img) && enter_kernel64_ens(a, a.c.r[e], a.c.r[p], y.img, b),
+        !x64 ==> enter_kernel32_req(a, e, p, y.img) && enter_kernel32_ens(a, a.c.r[e] as u32, a.c.r[p] as u32, y.img, b),
+        legal(a.c, CR0) && legal(a.c, CR3) && legal(a.c, CR4) && legal(a.c, EFER) && legal(a.c, FS_BASE) && legal(a.c, GS_BASE),
+        bsp_syms_ok(y),
+        gdt_in_image(y.img.segs, y.gdtr as int),
+        owns(a.c.mem, y.bss as int, y.bss_len as int),
+        y.img.boot <= y.stack_top - 4096,
+    ensures
+        bsp_boot_req(b, y, if x64 { BootKind::Linux64 } else { BootKind::Linux32 }),
+{
+    let (k, n) = (y.img, y.img.boot_end - y.img.boot);
+    image_owns(b.c.mem, k.segs, k.boot, n, y.pt as int, PT_SIZE);
+    image_owns(b.c.mem, k.segs, k.boot, n, y.stack_top - 4096, 4096);
 }
 
 /// `jmp halt` in 32-bit code: `halt` is linked at KERNEL_VMA + lma, and the
@@ -4371,7 +4864,11 @@ pub proof fn bsp_boot_sat() -> (r: (Mach, BspSyms))
     ensures
         bsp_boot_req(r.0, r.1, BootKind::Multiboot2),
 {
+    let m = boot_gdt_make(cpu0().mem, 0x800_14F0);
+    kimage0_loaded(m);
     let y = BspSyms {
+        img: kimage0(m),
+        gdtr: 0x800_14F0,
         pt: 0x800_2000,
         stack_top: 0x804_A000,
         gdt: 0x800_1500,
@@ -4386,12 +4883,24 @@ pub proof fn bsp_boot_sat() -> (r: (Mach, BspSyms))
         pvh_va: 0xFFFF_FFFF_8810_3000,
     };
     assert(1u64 & 1 == 1 && 1u64 & 0x8000_0000 == 0 && 0u64 & 0x1000 == 0) by (bit_vector);
-    (Mach { c: setsys(cpu0(), CR0, 1), ..mach0() }, y)
+    (Mach { c: Cpu { mem: m, ..setsys(cpu0(), CR0, 1) }, rip: 0x800_1248, ..mach0() }, y)
 }
 
 // ---- ap_boot.S ----
 
+/// AP_BOOT_START_PA, also the SIPI vector 8.
+pub spec const AP_CODE: int = 0x8000;
+
+/// Start of the linear mapping of physical memory.
+pub spec const LINEAR: int = 0xFFFF_8000_0000_0000;
+
 pub ghost struct ApSyms {
+    pub code: Seq<u8>,  // the .ap_boot section as linked
+    pub long_entry: u64,  // ap_boot_from_long_mode
+    pub ap_gdtr: u64,
+    pub tmp_words: Seq<u64>,  // the descriptors in ap_gdt, before the CPU sets Accessed
+    pub kern: (int, int),  // physical range of .text, .data and .bss
+    pub gdtr: u64,  // boot_gdtr
     pub gdt: u64,  // gdt in bsp_boot.S
     pub root_cell: u64,  // __boot_page_table_pointer, 4 bytes, at its low copy
     pub arr_cell: u64,  // __ap_boot_info_array_pointer
@@ -4405,18 +4914,77 @@ pub open spec fn ap_slot(m: Mem, arr: int, i: int) -> (u64, u64) {
     (rd64(m, arr + i * 16), rd64(m, arr + i * 16 + 8))
 }
 
+/// The copy of .ap_boot at 0x8000, except the root cell, which the BSP fills
+/// in afterwards, and ap_gdt, where the CPU sets Accessed bits.
+pub open spec fn ap_code_at(m: Mem, y: ApSyms) -> bool {
+    forall|b: int|
+        AP_CODE <= b < AP_CODE + y.code.len() && !(y.root_cell <= b < y.root_cell + 4) && !(y.tmp_gdt <= b
+            < y.tmp_gdt + 24) ==> #[trigger] m.dom().contains(b) && m[b] == y.code[b - AP_CODE]
+}
+
+/// `map` sends `[va, va + n)` to `[pa, pa + n)`.
+pub open spec fn maps_to(map: IMap<int, int>, va: int, n: int, pa: int) -> bool {
+    forall|x: int| va <= x < va + n ==> #[trigger] map.dom().contains(x) && map[x] == pa + (x - va)
+}
+
+/// What the AP needs from the tables at the new root: the code at 0x8000 and
+/// the GDT at the same addresses, and the kernel at KERNEL_VMA.
+pub open spec fn ap_map_ok(map: IMap<int, int>, y: ApSyms) -> bool {
+    &&& maps_to(map, AP_CODE, y.code.len() as int, AP_CODE)
+    &&& maps_to(map, y.gdt as int, 32, y.gdt as int)
+    &&& maps_to(map, KERNEL_VMA + y.kern.0, y.kern.1 - y.kern.0, y.kern.0)
+}
+
+/// The tables whose root the BSP stored in the root cell.
+pub open spec fn new_root(m: Mem, y: ApSyms) -> int {
+    rd(m, y.root_cell as int, 4) as int
+}
+
+/// Execution starts at the entry point, and the addresses it uses before the
+/// new tables are loaded mean what the code expects.
+pub open spec fn ap_entry_ok(s: Mach, y: ApSyms, from_real: bool) -> bool {
+    if from_real {
+        s.cs == 0x800 && s.rip == 0  // SIPI vector 8
+    } else {
+        &&& s.rip == y.long_entry
+        &&& covers(s.id, AP_CODE, y.code.len() as int)
+        &&& covers(s.id, y.gdtr as int, GDT_AREA)
+    }
+}
+
+/// The table used between real mode and 64-bit mode.
+pub open spec fn ap_tmp_gdt_ok(m: Mem, y: ApSyms) -> bool {
+    &&& owns(m, y.ap_gdtr as int, 10)
+    &&& rd(m, y.ap_gdtr as int, 2) == 23 && rd64(m, y.ap_gdtr + 2) == y.tmp_gdt
+    &&& y.tmp_words.len() == 3 && flat_desc(y.tmp_words[1]) && flat_desc(y.tmp_words[2])
+}
+
+pub open spec fn ap_premise(s: Mach, y: ApSyms, from_real: bool) -> bool {
+    &&& ap_entry_ok(s, y, from_real)
+    &&& ap_code_at(s.c.mem, y)
+    &&& from_real ==> ap_tmp_gdt_ok(s.c.mem, y)
+    &&& boot_gdt_ok(s.c.mem, y.gdtr as int)
+    &&& s.tables.dom().contains(new_root(s.c.mem, y))
+    &&& ap_map_ok(s.tables[new_root(s.c.mem, y)], y)
+}
+
 // @site src/arch/x86/boot/mod.rs:47 level=derived name=ap_boot
 // 作用: 其他 CPU 的入口, 分实模式 (SIPI) 和 64 位模式 (ACPI 唤醒邮箱) 两个. 装入启动 CPU 准备的 GDT 和页表, 进入 64 位模式, 用 lock xadd 领取一个 CPU 编号, 按编号取自己的栈和 CPU-local 基址, 调用 ap_early_entry(编号).
-// 前提: 启动 CPU 已把这段代码复制到物理地址 0x8000, 写好页表根, 信息数组的地址和内容, 并且这些写入对本 CPU 可见. 领到的编号 id 满足 1 <= id < num_cpus. 该项的栈顶按 16 对齐. CR4.LA57 = 0.
-// 前提 (64 位入口): 已在 64 位模式, 当前页表恒等映射 0x8000 处的代码和 boot_gdtr.
+// 前提: 启动 CPU 已把这段代码复制到物理地址 0x8000 (ap_code_at), 写好页表根, 信息数组的地址和内容. boot_gdtr 指向的 GDT 和 bsp_boot 留下的一样. 领到的编号 id 满足 1 <= id < num_cpus. 该项的栈顶按 16 对齐. CR4.LA57 = 0.
+// 前提: 新页表恒等映射 0x8000 处的代码和 GDT, 在 KERNEL_VMA 处映射内核镜像 (ap_map_ok), 在线性映射区映射信息数组和本 CPU 的栈.
+// 前提 (实模式入口): 从 CS:IP = 0x800:0 开始 (SIPI 向量 8), CR0 的 PE 和 PG 都为 0; ap_gdtr 指向 ap_gdt, 其中两个描述符是平坦的.
+// 前提 (64 位入口): 已在 64 位模式, 从 ap_boot_from_long_mode 开始, 当前页表恒等映射 0x8000 处的代码, boot_gdtr 和 GDT.
 // 保证: 到达入口时 rdi = id; rsp 是数组第 id-1 项的栈顶减 8, 栈顶下方是返回地址, 栈按 ABI 对齐; GS 基址是该项的 CPU-local 地址; rbp = 0; CR3 是启动 CPU 给出的页表根; NXE, PAE, PGE, 分页都已打开; IF = 0, DF = 0.
-// 保证: 计数器加 1, 所以每个 CPU 领到的编号都不同 (ap_ids_distinct). 除计数器和自己栈顶的 8 字节外内存不变.
-// 注意: 新页表根的内容没有写进 _req. 代码依赖它恒等映射 0x8000 处的启动代码, boot_gdtr 和其中的 GDT; 在 KERNEL_VMA 处映射 .text 和 .data; 在线性映射区映射信息数组和各 AP 的栈.
-// 注意: "代码已复制到 0x8000", "写入对本 CPU 可见"和 64 位入口处的恒等映射没有写进 _req. TLB 的内容不作保证.
+// 保证: 计数器加 1, 所以每个 CPU 领到的编号都不同 (ap_ids_distinct). 除计数器和自己栈顶的 8 字节外内存不变, 所以下一个 AP 需要的代码和 GDT 仍在. CR0 只多了 PE 和 PG.
+// 保证: 接在 bsp_boot 后面, 只要启动 CPU 把自己的 CR3 写进页表根, 不改 GDT, 对页表只增不减, GDT 和 ap_map_ok 两条前提就成立, 低 4 GiB 内的数组和栈也已映射 (bsp_to_ap). 一个 AP 启动后, 只要共用的内存没有别的改动, 下一个编号不越界且它的栈合格, 前提再次成立 (ap_boot_next).
+// 注意: 新页表的映射取自幽灵状态 Mach.tables 中页表根对应的一项, 没有从 CR3 指向的内存走表算出来. 启动 CPU 后来在 mm/frame/meta.rs 里加的线性映射没有规约.
+// 注意: "写入对本 CPU 可见"没有单独的前提, 因为模型里没有写缓冲. s.c.mem 就是本 CPU 读到的内存, 对它内容的各条前提已经包含可见性. TLB 的内容不作保证.
+// 注意: 64 位入口在换页表之前就读镜像里的 boot_gdtr (在 0x8001000 之后). ACPI 规范只承诺恒等映射唤醒向量所在的一页, 没有承诺这个地址, 所以这条前提靠固件的实际做法. 规范原文没有取到, 依据是搜索摘要.
+// 注意: 从换 GDT 到 Rust 装好 IDT 之间没有可用的 IDT. 这段时间来 NMI 或 #MC, 机器多半会三重故障 (推断, 没有试过). 规约只描述没有 NMI 的情形.
 // 注意: 计数器被多个 CPU 同时修改, 这里把 lock xadd 当作一次原子操作. 其他单元在启动期间只读.
 // 注意: id < num_cpus 没有检查. INIT 和 SIPI 广播给所有 CPU, num_cpus 却来自 MADT 中可用的项. 若有 CPU 没被计入, 它会读到数组之外.
 // 注意: 页表根只读 4 字节, 启动 CPU 写入时已检查它在 4 GiB 以下.
-// 注意: CR0 的 CD 和 NW 没有清除, AP 是否打开缓存取决于固件. x2APIC 模式下发 SIPI 之前没有内存屏障, 数据可见实际上靠长时间的忙等.
+// 注意: CR0 的 CD 和 NW 没有清除, 保持入口时的值, AP 是否打开缓存取决于固件. x2APIC 模式下发 SIPI 之前没有内存屏障, 数据可见实际上靠长时间的忙等.
 // 注意: CPU 装入段寄存器时会把 ap_gdt 中描述符的访问位置 1, 使用页表时会置访问位和脏位. 这些字节不算在调用者的内存里.
 // 注意: 内存按虚拟地址编号, 低端的单元用恒等映射访问. 实模式和保护模式之间的跳转, 段选择子, 临时 GDT 没有逐条列出.
 /// Control registers after the mode switch. `from_real` selects the entry point.
@@ -4440,6 +5008,8 @@ pub open spec fn ap_boot_asm(s: Mach, y: ApSyms, from_real: bool, id: u64, ret: 
     let rax = id * 16;  // mov rax, rdi; shl rax, 4
     let top = rd64(m, rbx + rax - 16);  // mov rsp, [rbx + rax - 16]
     let gs = rd64(m, rbx + rax - 8);  // mov rax, [rbx + rax - 8]; wrmsr
+    let gdt = if from_real { rd(s.c.mem, y.gdtr + 2, 4) as u64 } else { rd64(s.c.mem, y.gdtr + 2) };  // lgdt [boot_gdtr]
+    ap_premise(s, y, from_real) ==> {
     &&& id == rd64(s.c.mem, y.tail_cell as int)
     &&& s2.c.r[RDI] == id
     &&& s2.c.r[RBP] == 0  // xor rbp, rbp
@@ -4457,28 +5027,65 @@ pub open spec fn ap_boot_asm(s: Mach, y: ApSyms, from_real: bool, id: u64, ret: 
         rip: y.entry,
         cs: 8,  // retf / ljmp 0x8
         ss: 0,  // mov ax, 0; mov ss, ax
-        gdt: y.gdt,  // lgdt [boot_gdtr]
+        gdt,
+        flat: s2.flat,
+        id: ISet::new(|x: int| s.tables[root as int].dom().contains(x) && s.tables[root as int][x] == x),  // mov cr3
         ..s
     })
+    }
 }
 
-pub open spec fn ap_boot_req(s: Mach, y: ApSyms, from_real: bool, num_cpus: u64) -> bool {
-    let (m, c) = (s.c.mem, s.c.sys);
-    let (arr, tail) = (rd64(m, y.arr_cell as int) as int, y.tail_cell as int);
-    let id = rd64(m, tail);
-    let top = ap_slot(m, arr, id - 1).0;
+/// What one AP brings with it: its mode and where it starts.
+pub open spec fn ap_cpu_ok(s: Mach, y: ApSyms, from_real: bool) -> bool {
+    let c = s.c.sys;
     &&& legal(s.c, CR0) && legal(s.c, CR3) && legal(s.c, CR4) && legal(s.c, EFER)
     &&& legal(s.c, FS_BASE) && legal(s.c, GS_BASE)
     &&& c[CR4] & LA57 == 0
+    &&& from_real ==> c[CR0] & 1 == 0 && c[CR0] & PG == 0
     &&& !from_real ==> c[CR0] & 1 == 1 && c[CR0] & PG != 0 && c[EFER] & 0x500 == 0x500
+    &&& ap_entry_ok(s, y, from_real)
+}
+
+/// The boot stack in the slot of number `id`: ours, in the linear mapping,
+/// and away from the array.
+pub open spec fn ap_stack_ok(m: Mem, map: IMap<int, int>, arr: int, num_cpus: u64, id: int) -> bool {
+    let top = ap_slot(m, arr, id - 1).0;
+    &&& top % 16 == 0 && owns(m, top - 8, 8)
+    &&& LINEAR <= top - 8 && top <= KERNEL_VMA
+    &&& maps_to(map, top - 8, 8, top - 8 - LINEAR)
+    &&& apart(top - 8, 8, arr, (num_cpus - 1) * 16)
+}
+
+pub open spec fn ap_boot_req(s: Mach, y: ApSyms, from_real: bool, num_cpus: u64) -> bool {
+    let m = s.c.mem;
+    let (arr, tail) = (rd64(m, y.arr_cell as int) as int, y.tail_cell as int);
+    let id = rd64(m, tail);
+    let map = s.tables[new_root(m, y)];
+    &&& ap_cpu_ok(s, y, from_real)
     &&& owns(m, y.root_cell as int, 4) && owns(m, y.arr_cell as int, 8) && owns(m, tail, 8)
     &&& 1 <= id < num_cpus  // not checked by the code
     &&& num_cpus <= 0x1_0000_0000
     &&& owns(m, arr, (num_cpus - 1) * 16)
-    &&& apart(tail, 8, arr, (num_cpus - 1) * 16) && apart(tail, 8, y.arr_cell as int, 8)
-    &&& top >= 8 && top % 16 == 0 && owns(m, top - 8, 8)
-    &&& apart(top - 8, 8, tail, 8)
+    &&& apart(tail, 8, y.arr_cell as int, 8)
+    &&& ap_stack_ok(m, map, arr, num_cpus, id as int)
     &&& not_owned(m, y.tmp_gdt as int, 24)  // the CPU sets Accessed bits there
+    &&& ap_premise(s, y, from_real)
+    // the copy holds the root cell, ap_gdtr and ap_gdt, and stays below the linear mapping
+    &&& y.code.len() <= 0x1000
+    &&& AP_CODE <= y.root_cell && y.root_cell + 4 <= AP_CODE + y.code.len()
+    &&& AP_CODE <= y.ap_gdtr && y.ap_gdtr + 10 <= AP_CODE + y.code.len()
+    &&& AP_CODE <= y.tmp_gdt && y.tmp_gdt + 24 <= AP_CODE + y.code.len()
+    &&& AP_CODE < y.long_entry < AP_CODE + y.code.len()
+    &&& y.tmp_words == seq![0u64, 0x00CF_9A00_0000_FFFF, 0x00CF_9200_0000_FFFF]
+    &&& y.gdt == y.gdtr + 16 && y.gdtr + GDT_AREA <= 0x8000_0000
+    // the counter, the array pointer and ap_early_entry are in the kernel image
+    &&& 0 <= y.kern.0 && y.kern.1 <= 0x8000_0000
+    &&& KERNEL_VMA + y.kern.0 <= tail && tail + 8 <= KERNEL_VMA + y.kern.1
+    &&& KERNEL_VMA + y.kern.0 <= y.arr_cell && y.arr_cell + 8 <= KERNEL_VMA + y.kern.1
+    &&& KERNEL_VMA + y.kern.0 <= y.entry < KERNEL_VMA + y.kern.1
+    // the array is in the linear mapping
+    &&& arr >= LINEAR && arr + (num_cpus - 1) * 16 <= KERNEL_VMA
+    &&& maps_to(map, arr, (num_cpus - 1) * 16, arr - LINEAR)
 }
 
 pub open spec fn ap_boot_ens(s: Mach, y: ApSyms, num_cpus: u64, ret: u64, s2: Mach) -> bool {
@@ -4496,19 +5103,49 @@ pub open spec fn ap_boot_ens(s: Mach, y: ApSyms, num_cpus: u64, ret: u64, s2: Ma
         cs: s2.cs,
         ss: s2.ss,
         gdt: s2.gdt,
+        flat: s2.flat,
+        id: s2.id,
         ..s
     })
     &&& c2[GS_BASE] == base
     &&& c2[CR3] == rd(m, y.root_cell as int, 4)
     &&& c2[CR0] & PG != 0 && c2[CR0] & 1 == 1
+    &&& c2[CR0] == c[CR0] | 1 | PG
+    &&& covers(s2.id, AP_CODE, y.code.len() as int)
     &&& c2[CR4] == c[CR4] | PAE_PGE
     &&& c2[EFER] == c[EFER] | NXE | LME_LMA
     &&& s2.c.rflags & IF == 0 && s2.c.rflags & DF == 0
     &&& mem_frame2(m, m2, y.tail_cell as int, 8, top - 8, 8)
+    &&& ap_code_at(m2, y) && boot_gdt_ok(m2, y.gdtr as int)
+    &&& ap_tmp_gdt_ok(m, y) ==> ap_tmp_gdt_ok(m2, y)
     &&& c2.dom() == c.dom()
     &&& forall|i: int|
         i != CR0 && i != CR3 && i != CR4 && i != EFER && i != FS_BASE && i != GS_BASE
             ==> #[trigger] c2[i] == c[i]
+}
+
+/// Changes outside the low copy leave it alone.
+pub proof fn ap_code_frame(m: Mem, m2: Mem, y: ApSyms)
+    requires
+        ap_code_at(m, y),
+        m2.dom() == m.dom(),
+        forall|b: int| AP_CODE <= b < AP_CODE + y.code.len() ==> #[trigger] m2[b] == m[b],
+    ensures
+        ap_code_at(m2, y),
+{
+}
+
+pub proof fn ap_tmp_gdt_frame(m: Mem, m2: Mem, y: ApSyms)
+    requires
+        ap_tmp_gdt_ok(m, y),
+        m2.dom() == m.dom(),
+        forall|b: int| y.ap_gdtr <= b < y.ap_gdtr + 10 ==> #[trigger] m2[b] == m[b],
+    ensures
+        ap_tmp_gdt_ok(m2, y),
+{
+    owns_sub(m, m2, y.ap_gdtr as int, 10, y.ap_gdtr as int, 10);
+    rd_eq(m, m2, y.ap_gdtr as int, 2);
+    rd_eq(m, m2, y.ap_gdtr + 2, 8);
 }
 
 pub proof fn ap_boot_ok(s: Mach, y: ApSyms, from_real: bool, num_cpus: u64, id: u64, ret: u64, fsb: u64, fl: u64, s2: Mach)
@@ -4539,9 +5176,22 @@ pub proof fn ap_boot_ok(s: Mach, y: ApSyms, from_real: bool, num_cpus: u64, id: 
     }
     pow256_values();
     rd_bound(m, y.root_cell as int, 4);
+    assert(covers(s2.id, AP_CODE, y.code.len() as int)) by {
+        assert forall|x: int| AP_CODE <= x < AP_CODE + y.code.len() implies #[trigger] s2.id.contains(x) by {
+            assert(s.tables[new_root(m, y)].dom().contains(x));
+        }
+    }
+    boot_gdt_frame(m, s2.c.mem, y.gdtr as int);
+    rd_split(m, y.gdtr + 2);
+    rd_bound(m, y.gdtr + 2, 4);
+    ap_code_frame(m, s2.c.mem, y);
+    if ap_tmp_gdt_ok(m, y) {
+        ap_tmp_gdt_frame(m, s2.c.mem, y);
+    }
     bsp_bits(0, base, s.c.rflags, fl, c[CR0] | 1, c[CR4], c[EFER] | NXE);
     let (c0, ef) = (c[CR0], c[EFER]);
     assert((c0 | 1 | 0x8000_0000) & 1 == 1) by (bit_vector);
+    assert(c0 & 1 == 1 && c0 & 0x8000_0000 != 0 ==> c0 | 1 | 0x8000_0000 == c0) by (bit_vector);
     assert(ef & 0x500 == 0x500 ==> (ef | 0x800) | 0x500 == ef | 0x800) by (bit_vector);
     assert(s2.c.sys.dom() =~= c.dom());
 }
@@ -4557,24 +5207,188 @@ pub proof fn ap_ids_distinct(a: Mach, a2: Mach, ra: u64, b: Mach, b2: Mach, rb: 
 {
 }
 
+pub proof fn maps_to_sub(map: IMap<int, int>, va: int, n: int, pa: int, b: int, k: int)
+    requires
+        maps_to(map, va, n, pa),
+        va <= b && b + k <= va + n,
+    ensures
+        maps_to(map, b, k, pa + (b - va)),
+{
+}
+
+/// What bsp_boot leaves is what the APs need. `c` is the state at the Rust
+/// entry, `x` an AP later. The BSP must have stored its own CR3 in the root
+/// cell, kept the GDT, and only added mappings to the tables.
+pub proof fn bsp_to_ap(s: Mach, y: BspSyms, k: BootKind, ret: u64, c: Mach, x: Mach, a: ApSyms)
+    requires
+        bsp_syms_ok(y),
+        bsp_boot_ens(s, y, k, ret, c),
+        new_root(x.c.mem, a) == c.c.sys[CR3],
+        x.tables.dom().contains(y.pt as int),
+        forall|v: int| 0 <= v <= u64::MAX && (#[trigger] walk(c.c.mem, y.pt as int, v)) is Some ==> x.tables[y.pt as int].dom().contains(v)
+            && x.tables[y.pt as int][v] == walk(c.c.mem, y.pt as int, v)->0,
+        owns(x.c.mem, y.gdtr as int, GDT_AREA),
+        forall|b: int| y.gdtr <= b < y.gdtr + GDT_AREA ==> #[trigger] x.c.mem[b] == c.c.mem[b],
+        a.gdtr == y.gdtr && a.gdt == y.gdt,
+        a.code.len() <= 0x1000,
+        0 <= a.kern.0 && a.kern.1 <= 0x8000_0000,
+    ensures
+        boot_gdt_ok(x.c.mem, a.gdtr as int),
+        ap_map_ok(x.tables[new_root(x.c.mem, a)], a),
+        // an array or a stack below 4 GiB
+        forall|p: int, n: int| 0 <= p && p + n <= 0x1_0000_0000 ==> #[trigger] maps_to(x.tables[y.pt as int], LINEAR + p, n, p),
+{
+    hide(walk);
+    hide(boot_tables_ok);
+    let (m, pt, map) = (c.c.mem, y.pt as int, x.tables[y.pt as int]);
+    let g = y.gdtr as int;
+    rd_eq(m, x.c.mem, g, 2);
+    rd_eq(m, x.c.mem, g + 2, 8);
+    rd_eq(m, x.c.mem, g + 16, 8);
+    rd_eq(m, x.c.mem, g + 24, 8);
+    rd_eq(m, x.c.mem, g + 32, 8);
+    rd_eq(m, x.c.mem, g + 40, 8);
+    assert(maps_to(map, 0, 0x1_0000_0000, 0)) by {
+        assert forall|v: int| 0 <= v < 0 + 0x1_0000_0000 implies #[trigger] map.dom().contains(v) && map[v] == 0 + (v - 0) by {
+            assert(walk(m, pt, v) == Some(v));
+        }
+    }
+    let kv = KERNEL_VMA as int;
+    assert(maps_to(map, kv, 0x8000_0000, 0)) by {
+        assert forall|v: int| kv <= v < kv + 0x8000_0000 implies #[trigger] map.dom().contains(v) && map[v] == 0 + (v - kv) by {
+            let q = v - kv;
+            assert(walk(m, pt, KERNEL_VMA + q) == Some(q));
+        }
+    }
+    assert(maps_to(map, LINEAR, 0x1_0000_0000, 0)) by {
+        assert forall|v: int| LINEAR <= v < LINEAR + 0x1_0000_0000 implies #[trigger] map.dom().contains(v) && map[v] == 0 + (v - LINEAR) by {
+            let q = v - LINEAR;
+            assert(walk(m, pt, 0xFFFF_8000_0000_0000 + q) == Some(q));
+        }
+    }
+    maps_to_sub(map, 0, 0x1_0000_0000, 0, AP_CODE, a.code.len() as int);
+    maps_to_sub(map, 0, 0x1_0000_0000, 0, a.gdt as int, 32);
+    if a.kern.0 <= a.kern.1 {
+        maps_to_sub(map, kv, 0x8000_0000, 0, kv + a.kern.0, a.kern.1 - a.kern.0);
+    }
+    assert forall|p: int, n: int| 0 <= p && p + n <= 0x1_0000_0000 implies #[trigger] maps_to(map, LINEAR + p, n, p) by {
+        if n > 0 {
+            maps_to_sub(map, LINEAR, 0x1_0000_0000, 0, LINEAR + p, n);
+        }
+    }
+}
+
+/// The parts of memory the APs share are the same in `m` and `m2`.
+pub open spec fn ap_shared_kept(m: Mem, m2: Mem, y: ApSyms, num_cpus: u64) -> bool {
+    let arr = rd64(m, y.arr_cell as int) as int;
+    &&& m2.dom() == m.dom()
+    &&& forall|b: int|
+        AP_CODE <= b < AP_CODE + y.code.len() || y.gdtr <= b < y.gdtr + GDT_AREA || y.tail_cell <= b < y.tail_cell + 8
+            || y.arr_cell <= b < y.arr_cell + 8 || arr <= b < arr + (num_cpus - 1) * 16 ==> #[trigger] m2[b] == m[b]
+}
+
+/// After one AP the next one (`b`) has its premise, if its number is still in
+/// range, its slot is good, and nobody touched what the APs share.
+pub proof fn ap_boot_next(s: Mach, y: ApSyms, r0: bool, n: u64, ret: u64, s2: Mach, b: Mach, r1: bool)
+    requires
+        ap_boot_req(s, y, r0, n),
+        ap_boot_ens(s, y, n, ret, s2),
+        ap_shared_kept(s2.c.mem, b.c.mem, y, n),
+        s2.c.r[RDI] + 1 < n,
+        ap_stack_ok(s.c.mem, s.tables[new_root(s.c.mem, y)], rd64(s.c.mem, y.arr_cell as int) as int, n, s2.c.r[RDI] + 1),
+        ap_cpu_ok(b, y, r1),
+        b.tables == s.tables,
+        r1 ==> ap_tmp_gdt_ok(s.c.mem, y),
+    ensures
+        ap_boot_req(b, y, r1, n),
+{
+    let (m, m2, mb) = (s.c.mem, s2.c.mem, b.c.mem);
+    let (arr, tail, cell) = (rd64(m, y.arr_cell as int) as int, y.tail_cell as int, y.arr_cell as int);
+    let id = s2.c.r[RDI];
+    rd_eq(m, m2, cell, 8);
+    rd_eq(m2, mb, cell, 8);
+    rd_eq(m2, mb, tail, 8);
+    rd_eq(m, m2, y.root_cell as int, 4);
+    rd_eq(m2, mb, y.root_cell as int, 4);
+    let e = arr + id * 16;
+    assert(id * 16 + 16 <= (n - 1) * 16);
+    assert((id + 1 - 1) * 16 == id * 16);
+    rd_eq(m, m2, e, 8);
+    rd_eq(m2, mb, e, 8);
+    let top = ap_slot(m, arr, id as int).0;
+    assert(ap_slot(mb, arr, id as int).0 == top);
+    owns_sub(m, mb, top - 8, 8, top - 8, 8);
+    owns_sub(m, mb, y.root_cell as int, 4, y.root_cell as int, 4);
+    owns_sub(m, mb, cell, 8, cell, 8);
+    owns_sub(m, mb, tail, 8, tail, 8);
+    owns_sub(m, mb, arr, (n - 1) * 16, arr, (n - 1) * 16);
+    ap_code_frame(m2, mb, y);
+    boot_gdt_frame(m2, mb, y.gdtr as int);
+    if r1 {
+        ap_tmp_gdt_frame(m2, mb, y);
+    }
+}
+
 pub proof fn ap_boot_sat() -> (r: (Mach, ApSyms))
     ensures
         ap_boot_req(r.0, r.1, true, 4),
 {
-    let y = ApSyms { gdt: 0x800_1500, root_cell: 0x8100, arr_cell: 0x1008, tail_cell: 0x1010, entry: 0x7000, tmp_gdt: 0x8200 };
-    let m0 = IMap::new(|a: int| !(0x8200 <= a < 0x8218), |a: int| 0u8);
-    let m1 = wr64(m0, 0x1010, 1);
-    wr64_ok(m0, 0x1010, 1);
-    let m2 = wr64(m1, 0x1008, 0x2000);
-    wr64_ok(m1, 0x1008, 0x2000);
-    rd64_frame(m1, m2, 0x1008, 8, 0x1010);
-    let m3 = wr64(m2, 0x2000, 0x9000);
-    wr64_ok(m2, 0x2000, 0x9000);
-    rd64_frame(m2, m3, 0x2000, 8, 0x1010);
-    rd64_frame(m2, m3, 0x2000, 8, 0x1008);
-    assert(0u64 & 0x1000 == 0) by (bit_vector);
-    let s = Mach { c: Cpu { mem: m3, ..cpu0() }, ..mach0() };
-    assert(ap_slot(m3, 0x2000, 0).0 == 0x9000);
+    let (tail, cell, arr) = (0xFFFF_FFFF_8860_6B18int, 0xFFFF_FFFF_8860_6B10int, 0xFFFF_8000_0010_0000int);
+    let top = 0xFFFF_8000_0020_0000u64;
+    let g = 0x800_14F0int;
+    pow256_values();
+    let m0 = IMap::new(|a: int| !(0x8060 <= a < 0x8078), |a: int| 0u8);
+    let m1 = wr64(m0, tail, 1);
+    wr64_ok(m0, tail, 1);
+    let m2 = wr64(m1, cell, arr as u64);
+    wr64_ok(m1, cell, arr as u64);
+    let m3 = wr64(m2, arr, top);
+    wr64_ok(m2, arr, top);
+    let m4 = boot_gdt_make(m3, g);
+    let m5 = wr(m4, 0x8080, 2, 23);
+    wr_at(m4, 0x8080, 2, 23);
+    rd_wr_same(m4, 0x8080, 2, 23);
+    let m6 = wr64(m5, 0x8082, 0x8060);
+    wr64_ok(m5, 0x8082, 0x8060);
+    rd_wr_other(m5, 0x8082, 8, 0x8060, 0x8080, 2);
+    assert forall|b: int| g <= b < g + GDT_AREA implies #[trigger] m6[b] == m4[b] by {
+        assert(m5[b] == m4[b]);
+    }
+    boot_gdt_frame(m4, m6, g);
+    assert forall|b: int| b >= 0x1_0000_0000 implies #[trigger] m6[b] == m3[b] by {
+        assert(m6[b] == m5[b] && m5[b] == m4[b]);
+    }
+    rd64_frame(m1, m2, cell, 8, tail);
+    rd64_frame(m2, m3, arr, 8, tail);
+    rd64_frame(m2, m3, arr, 8, cell);
+    rd_eq(m3, m6, tail, 8);
+    rd_eq(m3, m6, cell, 8);
+    rd_eq(m3, m6, arr, 8);
+    let y = ApSyms {
+        code: Seq::new(0x100, |i: int| m6[AP_CODE + i]),
+        long_entry: 0x8004,
+        ap_gdtr: 0x8080,
+        tmp_words: seq![0u64, 0x00CF_9A00_0000_FFFF, 0x00CF_9200_0000_FFFF],
+        kern: (0x804_A000, 0x890_0000),
+        gdtr: 0x800_14F0,
+        gdt: 0x800_1500,
+        root_cell: 0x80E0,
+        arr_cell: cell as u64,
+        tail_cell: tail as u64,
+        entry: 0xFFFF_FFFF_884A_08D0,
+        tmp_gdt: 0x8060,
+    };
+    assert(0u64 & 0x1000 == 0 && 0u64 & 1 == 0 && 0u64 & 0x8000_0000 == 0) by (bit_vector);
+    assert(0x00CF_9A00_0000_FFFFu64 & 0xFFEF_90FF_FFFF_FFFF == 0x00CF_9000_0000_FFFF
+        && 0x00CF_9200_0000_FFFFu64 & 0xFFEF_90FF_FFFF_FFFF == 0x00CF_9000_0000_FFFF) by (bit_vector);
+    let map: IMap<int, int> = IMap::new(
+        |x: int| 0 <= x < 0x1_0000_0000 || LINEAR <= x < LINEAR + 0x1_0000_0000 || KERNEL_VMA <= x < KERNEL_VMA + 0x8000_0000,
+        |x: int| if x >= KERNEL_VMA { x - KERNEL_VMA } else if x >= LINEAR { x - LINEAR } else { x },
+    );
+    let tables = IMap::<int, IMap<int, int>>::empty().insert(new_root(m6, y), map);
+    let s = Mach { c: Cpu { mem: m6, ..cpu0() }, cs: 0x800, tables, ..mach0() };
+    assert(arr + (1 - 1) * 16 == arr);
+    assert(ap_slot(m6, arr, 0).0 == top);
     (s, y)
 }
 

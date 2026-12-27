@@ -1,0 +1,13 @@
+C c-switch
+(* 同一件事在 Rust (C++20) 内存模型下: ctx 是非原子的, 标志是原子的. herd 用 rc11.cat. *)
+{ f=1; e=0; c=0; }
+P0(atomic_int* f, int* c){
+  *c = 1;
+  atomic_store_explicit(f,0,memory_order_release);
+}
+P1(atomic_int* f, int* c, int* e){
+  int r9 = -1;
+  int ok = atomic_compare_exchange_strong_explicit(f,e,1,memory_order_acq_rel,memory_order_relaxed);
+  if (ok) { r9 = *c; }
+}
+exists (1:ok=1 /\ 1:r9=0)

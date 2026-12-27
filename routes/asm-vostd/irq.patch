@@ -1,0 +1,1001 @@
+diff --git a/ostd/specs/arch/x86/asm/common.rs b/ostd/specs/arch/x86/asm/common.rs
+new file mode 100644
+index 000000000..eb80d64fb
+--- /dev/null
++++ b/ostd/specs/arch/x86/asm/common.rs
+@@ -0,0 +1,528 @@
++// Copied from anneal-ostd-eval routes/asm-verus (Verus specs of OSTD assembly).
++// SPDX-License-Identifier: MPL-2.0
++//! Shared model: byte memory, register save/restore lists, and the linear
++//! token through which exec stubs see a CPU's state.
++use vstd::prelude::*;
++
++verus! {
++
++/// Memory this CPU may access, by virtual address. The domain is what the
++/// caller owns (as in separation logic), not everything that is mapped.
++pub type Mem = IMap<int, u8>;
++
++/// The linear token for a CPU whose abstract state is `S`. Trusted: whoever
++/// holds it is the only one describing this CPU.
++#[verifier::external_body]
++#[verifier::reject_recursive_types(S)]
++pub tracked struct Token<S> {
++    _p: core::marker::PhantomData<S>,
++}
++
++impl<S> View for Token<S> {
++    type V = S;
++
++    uninterp spec fn view(&self) -> S;
++}
++
++/// Little-endian read of `n` bytes at `a`.
++pub open spec fn rd(m: Mem, a: int, n: nat) -> nat
++    decreases n,
++{
++    if n == 0 { 0 } else { m[a] as nat + 256 * rd(m, a + 1, (n - 1) as nat) }
++}
++
++/// Little-endian write of the low `n` bytes of `v` at `a`.
++pub open spec fn wr(m: Mem, a: int, n: nat, v: nat) -> Mem
++    decreases n,
++{
++    if n == 0 { m } else { wr(m.insert(a, (v % 256) as u8), a + 1, (n - 1) as nat, v / 256) }
++}
++
++pub open spec fn pow256(n: nat) -> nat
++    decreases n,
++{
++    if n == 0 { 1 } else { 256 * pow256((n - 1) as nat) }
++}
++
++/// The caller owns `[a, a + n)`.
++pub open spec fn owns(m: Mem, a: int, n: int) -> bool {
++    forall|i: int| a <= i < a + n ==> #[trigger] m.dom().contains(i)
++}
++
++/// `m2` differs from `m` only inside `[a, a + n)`, and owns the same bytes.
++pub open spec fn mem_frame(m: Mem, m2: Mem, a: int, n: int) -> bool {
++    &&& m2.dom() == m.dom()
++    &&& forall|i: int| !(a <= i < a + n) ==> #[trigger] m2[i] == m[i]
++}
++
++pub proof fn wr_at(m: Mem, a: int, n: nat, v: nat)
++    ensures
++        forall|i: int| !(a <= i < a + n) ==> #[trigger] wr(m, a, n, v)[i] == m[i],
++        owns(m, a, n as int) ==> wr(m, a, n, v).dom() =~= m.dom(),
++    decreases n,
++{
++    if n > 0 {
++        let m1 = m.insert(a, (v % 256) as u8);
++        wr_at(m1, a + 1, (n - 1) as nat, v / 256);
++        assert forall|i: int| !(a <= i < a + n) implies #[trigger] wr(m, a, n, v)[i] == m[i] by {
++            assert(wr(m1, a + 1, (n - 1) as nat, v / 256)[i] == m1[i]);
++        }
++        if owns(m, a, n as int) {
++            assert(m.dom().contains(a));
++            assert(m1.dom() =~= m.dom());
++            assert(owns(m1, a + 1, n - 1));
++        }
++    }
++}
++
++pub proof fn rd_eq(m: Mem, m2: Mem, a: int, n: nat)
++    requires
++        forall|i: int| a <= i < a + n ==> #[trigger] m2[i] == m[i],
++    ensures
++        rd(m2, a, n) == rd(m, a, n),
++    decreases n,
++{
++    if n > 0 {
++        assert(m2[a] == m[a]);
++        rd_eq(m, m2, a + 1, (n - 1) as nat);
++    }
++}
++
++pub proof fn rd_bound(m: Mem, a: int, n: nat)
++    ensures
++        rd(m, a, n) < pow256(n),
++    decreases n,
++{
++    if n > 0 {
++        rd_bound(m, a + 1, (n - 1) as nat);
++    }
++}
++
++pub proof fn rd_wr_same(m: Mem, a: int, n: nat, v: nat)
++    requires
++        v < pow256(n),
++    ensures
++        rd(wr(m, a, n, v), a, n) == v,
++    decreases n,
++{
++    if n > 0 {
++        let m1 = m.insert(a, (v % 256) as u8);
++        assert(v / 256 < pow256((n - 1) as nat)) by (nonlinear_arith)
++            requires v < 256 * pow256((n - 1) as nat);
++        rd_wr_same(m1, a + 1, (n - 1) as nat, v / 256);
++        wr_at(m1, a + 1, (n - 1) as nat, v / 256);
++        assert(wr(m, a, n, v)[a] == m1[a]);
++    }
++}
++
++pub proof fn rd_wr_other(m: Mem, a: int, n: nat, v: nat, b: int, k: nat)
++    requires
++        b + k <= a || a + n <= b,
++    ensures
++        rd(wr(m, a, n, v), b, k) == rd(m, b, k),
++{
++    wr_at(m, a, n, v);
++    rd_eq(m, wr(m, a, n, v), b, k);
++}
++
++pub proof fn pow256_values()
++    ensures
++        pow256(1) == 0x100,
++        pow256(2) == 0x1_0000,
++        pow256(4) == 0x1_0000_0000,
++        pow256(8) == 0x1_0000_0000_0000_0000,
++{
++    reveal_with_fuel(pow256, 9);
++}
++
++pub open spec fn rd64(m: Mem, a: int) -> u64 {
++    rd(m, a, 8) as u64
++}
++
++pub open spec fn wr64(m: Mem, a: int, v: u64) -> Mem {
++    wr(m, a, 8, v as nat)
++}
++
++pub proof fn rd64_wr64(m: Mem, a: int, v: u64, b: int)
++    ensures
++        rd64(wr64(m, a, v), a) == v,
++        b + 8 <= a || a + 8 <= b ==> rd64(wr64(m, a, v), b) == rd64(m, b),
++{
++    pow256_values();
++    rd_wr_same(m, a, 8, v as nat);
++    if b + 8 <= a || a + 8 <= b {
++        rd_wr_other(m, a, 8, v as nat, b, 8);
++    }
++}
++
++/// `[a, a + n)` and `[b, b + k)` do not overlap.
++pub open spec fn apart(a: int, n: int, b: int, k: int) -> bool {
++    a + n <= b || b + k <= a
++}
++
++/// `wr64` inside a range we own: value, frame and domain in one step.
++pub proof fn wr64_ok(m: Mem, a: int, v: u64)
++    requires
++        owns(m, a, 8),
++    ensures
++        rd64(wr64(m, a, v), a) == v,
++        mem_frame(m, wr64(m, a, v), a, 8),
++{
++    rd64_wr64(m, a, v, a);
++    wr_at(m, a, 8, v as nat);
++}
++
++pub proof fn rd64_frame(m: Mem, m2: Mem, a: int, n: int, b: int)
++    requires
++        forall|i: int| !(a <= i < a + n) ==> #[trigger] m2[i] == m[i],
++        apart(a, n, b, 8),
++    ensures
++        rd64(m2, b) == rd64(m, b),
++{
++    rd_eq(m, m2, b, 8);
++}
++
++pub proof fn owns_sub(m: Mem, m2: Mem, a: int, n: int, b: int, k: int)
++    requires
++        owns(m, a, n),
++        m2.dom() == m.dom(),
++        a <= b && b + k <= a + n,
++    ensures
++        owns(m2, b, k),
++{
++    assert forall|i: int| b <= i < b + k implies #[trigger] m2.dom().contains(i) by {
++        assert(m.dom().contains(i));
++    }
++}
++
++// ---- runs of 64-bit register saves and restores ----
++
++/// One `(register, byte offset)` per store or load instruction, in order.
++pub type Slots = Seq<(int, int)>;
++
++/// Stores `x[r]` at `base + off` for each slot, in order.
++pub open spec fn save_regs(m: Mem, base: int, x: IMap<int, u64>, l: Slots) -> Mem
++    decreases l.len(),
++{
++    if l.len() == 0 {
++        m
++    } else {
++        wr64(save_regs(m, base, x, l.drop_last()), base + l.last().1, x[l.last().0])
++    }
++}
++
++/// Loads each slot's register from `base + off`, in order.
++pub open spec fn load_regs(x: IMap<int, u64>, m: Mem, base: int, l: Slots) -> IMap<int, u64>
++    decreases l.len(),
++{
++    if l.len() == 0 {
++        x
++    } else {
++        load_regs(x, m, base, l.drop_last()).insert(l.last().0, rd64(m, base + l.last().1))
++    }
++}
++
++/// Slots do not overlap, name distinct registers, and lie in `[0, size)`.
++pub open spec fn slots_ok(l: Slots, size: int) -> bool {
++    &&& forall|i: int| 0 <= i < l.len() ==> 0 <= #[trigger] l[i].1 && l[i].1 + 8 <= size
++    &&& forall|i: int, j: int|
++        0 <= i < j < l.len() ==> (#[trigger] l[i]).0 != (#[trigger] l[j]).0 && (l[i].1 + 8 <= l[j].1
++            || l[j].1 + 8 <= l[i].1)
++}
++
++pub open spec fn holds_regs(m: Mem, base: int, x: IMap<int, u64>, l: Slots) -> bool {
++    forall|i: int| 0 <= i < l.len() ==> rd64(m, base + (#[trigger] l[i]).1) == x[l[i].0]
++}
++
++pub open spec fn in_slots(l: Slots, r: int) -> bool {
++    exists|i: int| 0 <= i < l.len() && (#[trigger] l[i]).0 == r
++}
++
++pub proof fn save_ok(m: Mem, base: int, x: IMap<int, u64>, l: Slots, size: int)
++    requires
++        slots_ok(l, size),
++    ensures
++        holds_regs(save_regs(m, base, x, l), base, x, l),
++        forall|i: int|
++            !(base <= i < base + size) ==> #[trigger] save_regs(m, base, x, l)[i] == m[i],
++        owns(m, base, size) ==> save_regs(m, base, x, l).dom() =~= m.dom(),
++    decreases l.len(),
++{
++    if l.len() > 0 {
++        let p = l.drop_last();
++        let m1 = save_regs(m, base, x, p);
++        assert forall|i: int, j: int| 0 <= i < j < p.len() implies (#[trigger] p[i]).0
++            != (#[trigger] p[j]).0 && (p[i].1 + 8 <= p[j].1 || p[j].1 + 8 <= p[i].1) by {
++            assert(p[i] == l[i] && p[j] == l[j]);
++        }
++        assert forall|i: int| 0 <= i < p.len() implies 0 <= #[trigger] p[i].1 && p[i].1 + 8
++            <= size by {
++            assert(p[i] == l[i]);
++        }
++        save_ok(m, base, x, p, size);
++        let last = l[l.len() - 1];
++        let m2 = save_regs(m, base, x, l);
++        assert(m2 == wr64(m1, base + last.1, x[last.0]));
++        wr_at(m1, base + last.1, 8, x[last.0] as nat);
++        assert forall|i: int| 0 <= i < l.len() implies rd64(m2, base + (#[trigger] l[i]).1)
++            == x[l[i].0] by {
++            rd64_wr64(m1, base + last.1, x[last.0], base + l[i].1);
++            if i < p.len() {
++                assert(p[i] == l[i]);
++                assert(l[i].1 + 8 <= last.1 || last.1 + 8 <= l[i].1);
++            }
++        }
++        assert forall|i: int| !(base <= i < base + size) implies #[trigger] m2[i] == m[i] by {
++            assert(m1[i] == m[i]);
++        }
++        if owns(m, base, size) {
++            assert(owns(m1, base + last.1, 8)) by {
++                assert forall|i: int| base + last.1 <= i < base + last.1 + 8 implies
++                    #[trigger] m1.dom().contains(i) by {
++                    assert(m.dom().contains(i));
++                }
++            }
++        }
++    }
++}
++
++pub proof fn load_ok(x: IMap<int, u64>, m: Mem, base: int, l: Slots, size: int)
++    requires
++        slots_ok(l, size),
++    ensures
++        forall|i: int|
++            0 <= i < l.len() ==> load_regs(x, m, base, l)[(#[trigger] l[i]).0] == rd64(
++                m,
++                base + l[i].1,
++            ),
++        forall|r: int| !in_slots(l, r) ==> #[trigger] load_regs(x, m, base, l)[r] == x[r],
++    decreases l.len(),
++{
++    if l.len() > 0 {
++        let p = l.drop_last();
++        assert forall|i: int, j: int| 0 <= i < j < p.len() implies (#[trigger] p[i]).0
++            != (#[trigger] p[j]).0 && (p[i].1 + 8 <= p[j].1 || p[j].1 + 8 <= p[i].1) by {
++            assert(p[i] == l[i] && p[j] == l[j]);
++        }
++        assert forall|i: int| 0 <= i < p.len() implies 0 <= #[trigger] p[i].1 && p[i].1 + 8
++            <= size by {
++            assert(p[i] == l[i]);
++        }
++        load_ok(x, m, base, p, size);
++        let last = l[l.len() - 1];
++        assert forall|i: int| 0 <= i < l.len() implies load_regs(x, m, base, l)[(#[trigger] l[i]).0]
++            == rd64(m, base + l[i].1) by {
++            if i < p.len() {
++                assert(p[i] == l[i]);
++                assert(l[i].0 != last.0);
++            }
++        }
++        assert forall|r: int| !in_slots(l, r) implies #[trigger] load_regs(x, m, base, l)[r]
++            == x[r] by {
++            if last.0 == r {
++                assert(l[l.len() - 1].0 == r);
++                assert(in_slots(l, r));
++            }
++            if in_slots(p, r) {
++                let i = choose|i: int| 0 <= i < p.len() && (#[trigger] p[i]).0 == r;
++                assert(p[i] == l[i]);
++                assert(in_slots(l, r));
++            }
++            assert(load_regs(x, m, base, p)[r] == x[r]);
++        }
++    }
++}
++
++/// Only the listed registers may differ. This is the compiler's contract: the
++/// set must be covered by the operands and clobbers of the `asm!`.
++pub open spec fn only_regs(x: IMap<int, u64>, x2: IMap<int, u64>, allowed: ISet<int>) -> bool {
++    forall|r: int| !allowed.contains(r) ==> #[trigger] x2[r] == x[r]
++}
++
++// ---- faulting accesses to kernel or user memory ----
++
++/// The end of the user half of the address space.
++pub uninterp spec fn max_user() -> int;
++
++/// Every supported architecture keeps user addresses in the lower half.
++#[verifier::external_body]
++pub proof fn axiom_max_user()
++    ensures
++        0 < max_user() <= 0x8000_0000_0000_0000,
++{
++}
++
++pub open spec fn is_user(a: int, n: int) -> bool {
++    0 <= a && a + n <= max_user()
++}
++
++/// Kernel-half memory that is mapped but not exclusively ours: MMIO, or frames
++/// also mapped by users or devices. Accesses never fault, but the contents may
++/// change at any time.
++pub uninterp spec fn mapped_shared(a: int, n: int) -> bool;
++
++pub open spec fn is_shared(a: int, n: int) -> bool {
++    a >= max_user() && mapped_shared(a, n)
++}
++
++/// A range the `*_fallible` functions may touch: kernel memory we own (never
++/// faults, contents known), shared kernel memory (never faults, contents
++/// unknown), or user memory (may fault, contents unknown).
++pub open spec fn accessible(m: Mem, a: int, n: int) -> bool {
++    owns(m, a, n) || is_shared(a, n) || is_user(a, n)
++}
++
++/// Only an access to such an address can end in the exception-table fixup.
++pub open spec fn may_fault(a: int) -> bool {
++    0 <= a < max_user()
++}
++
++/// We own no user memory, so the two cases above are disjoint.
++pub open spec fn no_user_owned(m: Mem) -> bool {
++    forall|i: int| #[trigger] m.dom().contains(i) ==> i >= max_user()
++}
++
++/// Memory after `k` bytes were copied. `obs(j)` is the byte the j-th load saw.
++pub open spec fn copied(m: Mem, dst: int, k: nat, obs: spec_fn(int) -> u8) -> Mem
++    decreases k,
++{
++    if k == 0 {
++        m
++    } else {
++        store_byte(copied(m, dst, (k - 1) as nat, obs), dst + k - 1, obs(k - 1))
++    }
++}
++
++/// A store to memory we do not own (user memory) has no effect we can describe.
++pub open spec fn store_byte(m: Mem, a: int, v: u8) -> Mem {
++    if m.dom().contains(a) { m.insert(a, v) } else { m }
++}
++
++/// The observed bytes agree with memory wherever we own the source.
++pub open spec fn obs_ok(m: Mem, dst: int, src: int, n: nat, obs: spec_fn(int) -> u8) -> bool {
++    forall|j: int| 0 <= j < n && #[trigger] m.dom().contains(src + j) ==> obs(j) == copied(
++        m,
++        dst,
++        j as nat,
++        obs,
++    )[src + j]
++}
++
++pub proof fn copied_ok(m: Mem, dst: int, k: nat, obs: spec_fn(int) -> u8)
++    ensures
++        copied(m, dst, k, obs).dom() =~= m.dom(),
++        forall|i: int| !(dst <= i < dst + k) ==> #[trigger] copied(m, dst, k, obs)[i] == m[i],
++        forall|i: int|
++            dst <= i < dst + k && m.dom().contains(i) ==> #[trigger] copied(m, dst, k, obs)[i]
++                == obs(i - dst),
++    decreases k,
++{
++    if k > 0 {
++        copied_ok(m, dst, (k - 1) as nat, obs);
++        if m.dom().contains(dst + k - 1) {
++            assert(copied(m, dst, (k - 1) as nat, obs).dom().contains(dst + k - 1));
++        }
++    }
++}
++
++pub open spec fn disjoint(a: int, b: int, n: int) -> bool {
++    a + n <= b || b + n <= a
++}
++
++// ---- arrays of equal-width cells (FPU registers, page table entries) ----
++
++/// Stores `f[0..k]` as `w`-byte cells at `base`, in order.
++pub open spec fn save_arr(m: Mem, base: int, w: nat, f: IMap<int, nat>, k: nat) -> Mem
++    decreases k,
++{
++    if k == 0 {
++        m
++    } else {
++        wr(save_arr(m, base, w, f, (k - 1) as nat), base + (k - 1) * w, w, f[k - 1])
++    }
++}
++
++pub open spec fn holds_arr(m: Mem, base: int, w: nat, f: IMap<int, nat>, k: nat) -> bool {
++    forall|i: int| #![trigger f[i]] 0 <= i < k ==> rd(m, base + i * w, w) == f[i]
++}
++
++pub open spec fn cells_fit(w: nat, f: IMap<int, nat>, k: nat) -> bool {
++    forall|i: int| 0 <= i < k ==> #[trigger] f[i] < pow256(w)
++}
++
++pub proof fn save_arr_ok(m: Mem, base: int, w: nat, f: IMap<int, nat>, k: nat)
++    requires
++        cells_fit(w, f, k),
++    ensures
++        holds_arr(save_arr(m, base, w, f, k), base, w, f, k),
++        forall|i: int|
++            !(base <= i < base + k * w) ==> #[trigger] save_arr(m, base, w, f, k)[i] == m[i],
++        owns(m, base, (k * w) as int) ==> save_arr(m, base, w, f, k).dom() =~= m.dom(),
++    decreases k,
++{
++    if k > 0 {
++        let j = (k - 1) as nat;
++        save_arr_ok(m, base, w, f, j);
++        let m1 = save_arr(m, base, w, f, j);
++        let a = base + j * w;
++        assert(k * w == j * w + w) by (nonlinear_arith)
++            requires k == j + 1;
++        assert(j * w >= 0) by (nonlinear_arith);
++        assert(f[j as int] < pow256(w));
++        rd_wr_same(m1, a, w, f[j as int]);
++        wr_at(m1, a, w, f[j as int]);
++        let m2 = save_arr(m, base, w, f, k);
++        assert(m2 == wr(m1, a, w, f[j as int]));
++        assert forall|i: int| #![trigger f[i]] 0 <= i < k implies rd(m2, base + i * w, w)
++            == f[i] by {
++            if i < j {
++                assert(i * w + w <= j * w) by (nonlinear_arith)
++                    requires i + 1 <= j;
++                rd_wr_other(m1, a, w, f[j as int], base + i * w, w);
++            }
++        }
++        assert forall|i: int| !(base <= i < base + k * w) implies #[trigger] m2[i] == m[i] by {
++            assert(m1[i] == m[i]);
++        }
++        if owns(m, base, (k * w) as int) {
++            assert(owns(m, base, (j * w) as int));
++            assert forall|i: int| a <= i < a + w implies #[trigger] m1.dom().contains(i) by {
++                assert(m.dom().contains(i));
++            }
++        }
++    }
++}
++
++/// `f[0..k]` after loading them from `w`-byte cells at `base`.
++pub open spec fn load_arr(f: IMap<int, nat>, m: Mem, base: int, w: nat, k: nat) -> IMap<int, nat> {
++    IMap::new(
++        |i: int| f.dom().contains(i) || 0 <= i < k,
++        |i: int| if 0 <= i < k { rd(m, base + i * w, w) } else { f[i] },
++    )
++}
++
++// ---- byte runs ----
++
++/// Bytes `[a, a + n)` set to `v`.
++pub open spec fn fill(m: Mem, a: int, n: nat, v: u8) -> Mem
++    decreases n,
++{
++    if n == 0 { m } else { fill(m, a, (n - 1) as nat, v).insert(a + n - 1, v) }
++}
++
++pub proof fn fill_ok(m: Mem, a: int, n: nat, v: u8)
++    ensures
++        forall|i: int| a <= i < a + n ==> #[trigger] fill(m, a, n, v)[i] == v,
++        forall|i: int| !(a <= i < a + n) ==> #[trigger] fill(m, a, n, v)[i] == m[i],
++        owns(m, a, n as int) ==> fill(m, a, n, v).dom() =~= m.dom(),
++    decreases n,
++{
++    if n > 0 {
++        fill_ok(m, a, (n - 1) as nat, v);
++        if owns(m, a, n as int) {
++            assert(m.dom().contains(a + n - 1));
++        }
++    }
++}
++
++} // verus!
+diff --git a/ostd/specs/arch/x86/asm/irq.rs b/ostd/specs/arch/x86/asm/irq.rs
+new file mode 100644
+index 000000000..b49cfba7b
+--- /dev/null
++++ b/ostd/specs/arch/x86/asm/irq.rs
+@@ -0,0 +1,64 @@
++// SPDX-License-Identifier: MPL-2.0
++//! Contracts for `sti`, `cli` and reading RFLAGS, proved from the instructions.
++use vstd::prelude::*;
++
++use super::state::*;
++
++verus! {
++
++/// Maskable interrupts are enabled.
++pub open spec fn irq_on(s: Cpu) -> bool {
++    s.rflags & IF != 0
++}
++
++/// Only RFLAGS.IF may differ. Interrupt handlers are assumed to restore the rest:
++/// nothing is claimed about memory once interrupts have been on.
++pub open spec fn only_if(s: Cpu, s2: Cpu) -> bool {
++    &&& s2 == (Cpu { rflags: s2.rflags, ..s })
++    &&& s2.rflags & !IF == s.rflags & !IF
++}
++
++pub open spec fn cli_asm(s: Cpu) -> Cpu {
++    Cpu { rflags: s.rflags & !IF, ..s }  // cli
++}
++
++pub open spec fn cli_ens(s: Cpu, s2: Cpu) -> bool {
++    !irq_on(s2) && only_if(s, s2)
++}
++
++pub proof fn cli_ok(s: Cpu)
++    ensures
++        cli_ens(s, cli_asm(s)),
++{
++    let f = s.rflags;
++    assert((f & !IF) & IF == 0 && (f & !IF) & !IF == f & !IF) by (bit_vector);
++}
++
++/// `sti; nop`. A handler may run at once, so memory and I/O are arbitrary afterwards.
++pub open spec fn sti_ens(s: Cpu, s2: Cpu) -> bool {
++    &&& irq_on(s2)
++    &&& s2.rflags & !IF == s.rflags & !IF
++    &&& s2.r == s.r
++}
++
++/// `pushfq; pop r`: the value read is RFLAGS and nothing else changes.
++pub open spec fn read_rflags_ens(s: Cpu, on: bool, s2: Cpu) -> bool {
++    s2 == s && on == irq_on(s)
++}
++
++/// Lends out an optional token.
++pub proof fn reborrow<'a, 'b>(tracked o: &'a mut Option<&'b mut CpuTok>) -> (tracked r: Option<&'a mut CpuTok>)
++    ensures
++        *old(o) matches Some(c0) ==> {
++            &&& r matches Some(c) && c@ == c0@
++            &&& *final(o) matches Some(c1) && c1@ == final(r->Some_0)@ && final(c1)@ == final(c0)@
++        },
++        *old(o) is None ==> r is None && *final(o) is None,
++{
++    match o {
++        Some(c) => Some(&mut **c),
++        None => None,
++    }
++}
++
++} // verus!
+diff --git a/ostd/specs/arch/x86/asm/mod.rs b/ostd/specs/arch/x86/asm/mod.rs
+new file mode 100644
+index 000000000..178e78b80
+--- /dev/null
++++ b/ostd/specs/arch/x86/asm/mod.rs
+@@ -0,0 +1,6 @@
++// SPDX-License-Identifier: MPL-2.0
++//! Machine-state contracts for x86 assembly (experiment).
++#![allow(unused, non_snake_case)]
++pub mod common;
++pub mod state;
++pub mod irq;
+diff --git a/ostd/specs/arch/x86/asm/state.rs b/ostd/specs/arch/x86/asm/state.rs
+new file mode 100644
+index 000000000..a618e450c
+--- /dev/null
++++ b/ostd/specs/arch/x86/asm/state.rs
+@@ -0,0 +1,104 @@
++// Copied from anneal-ostd-eval routes/asm-verus (Verus specs of OSTD assembly).
++// SPDX-License-Identifier: MPL-2.0
++//! x86-64 (ring 0) abstract state and instruction helpers.
++use vstd::prelude::*;
++
++use super::common::*;
++
++verus! {
++
++/// One device-visible access, in program order.
++pub ghost enum Io {
++    Load { addr: int, size: nat, val: nat },
++    Store { addr: int, size: nat, val: nat },
++}
++
++pub ghost struct Cpu {
++    /// General registers, indexed by the constants below.
++    pub r: IMap<int, u64>,
++    pub rflags: u64,
++    /// Control registers and MSRs; the domain is what may be accessed here
++    /// without #GP/#UD.
++    pub sys: IMap<int, u64>,
++    pub mem: Mem,
++    /// MMIO accesses made so far.
++    pub io: Seq<Io>,
++    /// VMCS fields of the current VMCS; meaningful only if `vmcs_ptr` is Some.
++    pub vmcs: IMap<int, u64>,
++    pub vmcs_ptr: Option<u64>,
++    pub vmx_on: bool,
++    /// x87/SSE/AVX state, as an opaque value.
++    pub fpu: int,
++}
++
++pub type CpuTok = Token<Cpu>;
++
++pub spec const RAX: int = 0;
++pub spec const RCX: int = 1;
++pub spec const RDX: int = 2;
++pub spec const RBX: int = 3;
++pub spec const RSP: int = 4;
++pub spec const RBP: int = 5;
++pub spec const RSI: int = 6;
++pub spec const RDI: int = 7;
++// r8..r15 are 8..15
++
++pub spec const CR0: int = 0x1_0000;
++pub spec const CR2: int = 0x1_0002;
++pub spec const CR3: int = 0x1_0003;
++pub spec const CR4: int = 0x1_0004;
++// MSRs use their own numbers
++pub spec const EFER: int = 0xC000_0080;
++pub spec const FS_BASE: int = 0xC000_0100;
++pub spec const GS_BASE: int = 0xC000_0101;
++pub spec const KERNEL_GS_BASE: int = 0xC000_0102;
++
++pub spec const CF: u64 = 0x1;
++pub spec const ZF: u64 = 0x40;
++pub spec const IF: u64 = 0x200;
++pub spec const DF: u64 = 0x400;
++/// CF, PF, AF, ZF, SF, OF: what arithmetic may change. An `asm!` without
++/// `preserves_flags` may change these and DF must be clear at its end.
++pub spec const ARITH_FLAGS: u64 = 0x8D5;
++
++pub open spec fn setr(s: Cpu, i: int, v: u64) -> Cpu {
++    Cpu { r: s.r.insert(i, v), ..s }
++}
++
++pub open spec fn setsys(s: Cpu, c: int, v: u64) -> Cpu {
++    Cpu { sys: s.sys.insert(c, v), ..s }
++}
++
++pub open spec fn legal(s: Cpu, c: int) -> bool {
++    s.sys.dom().contains(c)
++}
++
++/// Only arithmetic flags may differ.
++pub open spec fn flags_ok(a: u64, b: u64) -> bool {
++    a & !ARITH_FLAGS == b & !ARITH_FLAGS
++}
++
++/// Everything but the general registers is unchanged.
++pub open spec fn same_but_r(s: Cpu, s2: Cpu) -> bool {
++    s2 == (Cpu { r: s2.r, ..s })
++}
++
++pub open spec fn is_reg(i: int) -> bool {
++    0 <= i < 16 && i != RSP
++}
++
++pub open spec fn cpu0() -> Cpu {
++    Cpu {
++        r: IMap::total(|i: int| 0u64),
++        rflags: 2,
++        sys: IMap::total(|c: int| 0u64),
++        mem: IMap::total(|a: int| 0u8),
++        io: Seq::empty(),
++        vmcs: IMap::total(|f: int| 0u64),
++        vmcs_ptr: None,
++        vmx_on: false,
++        fpu: 0,
++    }
++}
++
++} // verus!
+diff --git a/ostd/specs/arch/x86/mod.rs b/ostd/specs/arch/x86/mod.rs
+index 490269a6c..9dcfa2576 100644
+--- a/ostd/specs/arch/x86/mod.rs
++++ b/ostd/specs/arch/x86/mod.rs
+@@ -1,3 +1,5 @@
++pub mod asm;
++
+ use vstd::{
+     arithmetic::power2::{lemma_pow2_adds, lemma2_to64, lemma2_to64_rest, pow2},
+     prelude::*,
+diff --git a/ostd/src/arch/x86/irq/mod.rs b/ostd/src/arch/x86/irq/mod.rs
+index 555fb7bab..b6ded5834 100644
+--- a/ostd/src/arch/x86/irq/mod.rs
++++ b/ostd/src/arch/x86/irq/mod.rs
+@@ -15,9 +15,8 @@ mod ops;
+ 
+ pub use chip::{IRQ_CHIP, IrqChip, MappedIrqLine};
+ pub(crate) use ipi::{HwCpuId, send_ipi};*/
+-pub(crate) use ops::{
+-    disable_local, disable_local_and_halt, enable_local, enable_local_and_halt, is_local_enabled,
+-};
++// A glob, so that the `_VERUS_VERIFIED_*` twins are re-exported too.
++pub(crate) use ops::*;
+ /*pub(crate) use remapping::IrqRemapping;
+ 
+ use crate::arch::{cpu, kernel};
+diff --git a/ostd/src/arch/x86/irq/ops.rs b/ostd/src/arch/x86/irq/ops.rs
+index 7b4b97661..ef4874176 100644
+--- a/ostd/src/arch/x86/irq/ops.rs
++++ b/ostd/src/arch/x86/irq/ops.rs
+@@ -1,9 +1,17 @@
+ // SPDX-License-Identifier: MPL-2.0
+ //! Interrupt operations.
++use vstd::prelude::*;
+ use x86_64::registers::rflags::{self, RFlags};
+ 
++use crate::specs::arch::asm::{irq::*, state::*};
++
+ // FIXME: Mark this as unsafe. See
+ // <https://github.com/asterinas/asterinas/issues/1120#issuecomment-2748696592>.
++#[verus_verify(external_body)]
++#[verus_spec(
++    with Tracked(cpu): Tracked<Option<&mut CpuTok>>,
++    ensures cpu matches Some(c) ==> sti_ens(c@, final(c)@),
++)]
+ pub(crate) fn enable_local() {
+     x86_64::instructions::interrupts::enable();
+     // When emulated with QEMU, interrupts may not be delivered if a STI instruction is immediately
+@@ -35,6 +43,11 @@ pub(crate) fn enable_local_and_halt() {
+     };
+ }
+ 
++#[verus_verify(external_body)]
++#[verus_spec(
++    with Tracked(cpu): Tracked<Option<&mut CpuTok>>,
++    ensures cpu matches Some(c) ==> cli_ens(c@, final(c)@),
++)]
+ pub(crate) fn disable_local() {
+     x86_64::instructions::interrupts::disable();
+ }
+@@ -47,6 +60,11 @@ pub(crate) fn disable_local_and_halt() -> ! {
+     }
+ }
+ 
++#[verus_verify(external_body)]
++#[verus_spec(on =>
++    with Tracked(cpu): Tracked<Option<&mut CpuTok>>,
++    ensures cpu matches Some(c) ==> read_rflags_ens(c@, on, final(c)@),
++)]
+ pub(crate) fn is_local_enabled() -> bool {
+     (rflags::read_raw() & RFlags::INTERRUPT_FLAG.bits()) != 0
+ }
+diff --git a/ostd/src/arch/x86/kernel/apic/x2apic.rs b/ostd/src/arch/x86/kernel/apic/x2apic.rs
+index 0e479f25b..dbc9e8ca2 100644
+--- a/ostd/src/arch/x86/kernel/apic/x2apic.rs
++++ b/ostd/src/arch/x86/kernel/apic/x2apic.rs
+@@ -91,7 +91,8 @@ impl super::Apic for X2Apic {
+ 
+     #[verifier::exec_allows_no_decreases_clause]
+     unsafe fn send_ipi(&self, icr: super::Icr) {
+-        let _guard = crate::irq::disable_local();
++        #[verus_spec(with Tracked(None))]
++        let _guard = crate::irq::guard::disable_local();
+ 
+         // SAFETY: These operations write the interrupt command to APIC and wait for results. The
+         // caller guarantees it's safe to execute this interrupt command.
+diff --git a/ostd/src/arch/x86/kernel/apic/xapic.rs b/ostd/src/arch/x86/kernel/apic/xapic.rs
+index bb3783ef1..1f0f89ef4 100644
+--- a/ostd/src/arch/x86/kernel/apic/xapic.rs
++++ b/ostd/src/arch/x86/kernel/apic/xapic.rs
+@@ -135,7 +135,8 @@ impl super::Apic for XApic {
+             use_type_invariant(self);
+             vstd_extra::layout::lemma_primitive_layout();
+         }
+-        let _guard = crate::irq::disable_local();
++        #[verus_spec(with Tracked(None))]
++        let _guard = crate::irq::guard::disable_local();
+ 
+         // SAFETY: These operations write the interrupt command to APIC and wait for results. The
+         // caller guarantees it's safe to execute this interrupt command.
+diff --git a/ostd/src/irq/guard.rs b/ostd/src/irq/guard.rs
+index 270ae4ea6..e3a0e954f 100644
+--- a/ostd/src/irq/guard.rs
++++ b/ostd/src/irq/guard.rs
+@@ -3,10 +3,9 @@
+ use vstd::prelude::*;
+ use vstd_extra::SpecAccessors;
+ 
++use crate::specs::arch::asm::{irq::*, state::*};
+ use crate::{arch::irq as arch_irq, sync::GuardTransfer, task::atomic_mode::InAtomicMode};
+ 
+-verus! {
+-
+ /// Disables all IRQs on the current CPU (i.e., locally).
+ ///
+ /// This function returns a guard object, which will automatically enable local IRQs again when
+@@ -31,10 +30,21 @@ verus! {
+ /// // Re-enable IRQs if they were previously enabled.
+ /// drop(guard);
+ /// ```
++#[verus_spec(ret =>
++    with Tracked(cpu): Tracked<Option<&mut CpuTok>>,
++    ensures
++        cpu matches Some(c) ==> {
++            &&& ret.was_enabled_spec() == irq_on(c@)
++            &&& cli_ens(c@, final(c)@)
++        },
++)]
+ pub fn disable_local() -> DisabledLocalIrqGuard {
++    #[verus_spec(with Tracked(cpu))]
+     DisabledLocalIrqGuard::new()
+ }
+ 
++verus! {
++
+ /// A guard for disabled local IRQs.
+ #[clippy::has_significant_drop]
+ #[must_use]
+@@ -59,17 +69,72 @@ unsafe impl InAtomicMode for DisabledLocalIrqGuard {
+ 
+ }
+ 
++} // verus!
++#[verus_verify]
+ impl DisabledLocalIrqGuard {
+-    #[verifier::external_body]
++    /// With a CPU token: interrupts are off afterwards, and the guard remembers whether they were on.
++    #[verus_spec(ret =>
++        with Tracked(cpu): Tracked<Option<&mut CpuTok>>,
++        ensures
++            cpu matches Some(c) ==> {
++                &&& ret.was_enabled_spec() == irq_on(c@)
++                &&& cli_ens(c@, final(c)@)
++            },
++    )]
+     fn new() -> Self {
++        proof_decl! {
++            let tracked mut cpu = cpu;
++        }
++        #[verus_spec(with Tracked(reborrow(&mut cpu)))]
+         let was_enabled = arch_irq::is_local_enabled();
+         if was_enabled {
++            #[verus_spec(with Tracked(reborrow(&mut cpu)))]
+             arch_irq::disable_local();
+         }
+         Self { was_enabled }
+     }
++
++    /// The body of `drop`, which cannot take a ghost argument.
++    #[verus_spec(
++        with Tracked(cpu): Tracked<Option<&mut CpuTok>>,
++        ensures
++            cpu matches Some(c) ==> {
++                &&& self.was_enabled_spec() ==> sti_ens(c@, final(c)@)
++                &&& !self.was_enabled_spec() ==> final(c)@ == c@
++            },
++    )]
++    fn restore(&self) {
++        proof_decl! {
++            let tracked mut cpu = cpu;
++        }
++        if self.was_enabled {
++            #[verus_spec(with Tracked(reborrow(&mut cpu)))]
++            arch_irq::enable_local();
++        }
++    }
++}
++
++/// Nested guards: interrupts come back only when the outermost guard ends.
++#[verus_spec(
++    with Tracked(cpu): Tracked<&mut CpuTok>,
++    requires irq_on(old(cpu)@),
++    ensures irq_on(final(cpu)@),
++)]
++fn nested_guards() {
++    #[verus_spec(with Tracked(Some(&mut *cpu)))]
++    let outer = disable_local();
++    #[verus_spec(with Tracked(Some(&mut *cpu)))]
++    let inner = disable_local();
++    proof! { assert(!irq_on(cpu@)); }
++    #[verus_spec(with Tracked(Some(&mut *cpu)))]
++    inner.restore();
++    proof! { assert(!irq_on(cpu@)); }
++    #[verus_spec(with Tracked(Some(&mut *cpu)))]
++    outer.restore();
+ }
+ 
++verus! {
++
+ impl GuardTransfer for DisabledLocalIrqGuard {
+     /// # Verified Properties
+     /// ## Postconditions
+@@ -104,9 +169,7 @@ impl DisabledLocalIrqGuard {
+ 
+ impl Drop for DisabledLocalIrqGuard {
+     fn drop(&mut self) {
+-        if self.was_enabled {
+-            arch_irq::enable_local();
+-        }
++        self.restore();
+     }
+ }
+ 
+diff --git a/ostd/src/irq/mod.rs b/ostd/src/irq/mod.rs
+index 54d08cfd8..e32f1c9bf 100644
+--- a/ostd/src/irq/mod.rs
++++ b/ostd/src/irq/mod.rs
+@@ -70,7 +70,7 @@
+ //!   At this level, all local IRQs are disabled to prevent further nesting.
+ //!
+ /*mod bottom_half;*/
+-mod guard;
++pub(crate) mod guard;
+ mod level;
+ /*mod top_half;*/
+ 
+diff --git a/ostd/src/sync/guard.rs b/ostd/src/sync/guard.rs
+index 3653cdf49..c90846183 100644
+--- a/ostd/src/sync/guard.rs
++++ b/ostd/src/sync/guard.rs
+@@ -2,7 +2,7 @@
+ use vstd::prelude::*;
+ 
+ use crate::{
+-    irq::{DisabledLocalIrqGuard, disable_local},
++    irq::{DisabledLocalIrqGuard, guard},
+     task::{DisabledPreemptGuard, /* atomic_mode::AsAtomicModeGuard, */ disable_preempt},
+ };
+ 
+@@ -80,11 +80,13 @@ impl SpinGuardian for LocalIrqDisabled {
+     type ReadGuard = DisabledLocalIrqGuard;
+ 
+     fn guard() -> Self::Guard {
+-        disable_local()
++        #[verus_spec(with Tracked(None))]
++        guard::disable_local()
+     }
+ 
+     fn read_guard() -> Self::Guard {
+-        disable_local()
++        #[verus_spec(with Tracked(None))]
++        guard::disable_local()
+     }
+ }
+ 
+@@ -113,7 +115,8 @@ impl SpinGuardian for WriteIrqDisabled {
+     type ReadGuard = DisabledPreemptGuard;
+ 
+     fn guard() -> Self::Guard {
+-        disable_local()
++        #[verus_spec(with Tracked(None))]
++        guard::disable_local()
+     }
+ 
+     fn read_guard() -> Self::ReadGuard {

@@ -1,0 +1,6 @@
+AArch64 arm-ttbr
+(* arch/arm/mm/mod.rs:180-186 *)
+{ }
+ P0 ;
+ MSR TTBR0_EL1,X1 ;
+exists (true)

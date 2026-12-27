@@ -230,3 +230,18 @@
 {"kind": "dep_use", "file": "src/arch/x86/vm/vmx/vmcs.rs", "line": 10, "fn": "", "what": "x86::msr::rdmsr", "class": "value", "concept": "id-or-counter"}
 {"kind": "asm", "file": "src/arch/x86/vm/x86.rs", "line": 5, "fn": "write_cr2_raw", "what": "mov cr2, {}", "class": "device", "concept": "vmx"}
 {"kind": "asm", "file": "src/arch/x86/vm/x86.rs", "line": 11, "fn": "read_cr3_raw", "what": "mov {}, cr3", "class": "device", "concept": "vmx"}
+{"kind": "asm", "file": "src/arch/arm/power.rs", "line": 68, "fn": "psci_call", "what": "$insn", "class": "device", "concept": "firmware-call"}
+{"kind": "asm", "file": "src/arch/riscv/vm/csr.rs", "line": 33, "fn": "read", "what": "csrr {0}, $addr", "class": "device", "concept": "hypervisor-csr"}
+{"kind": "asm", "file": "src/arch/riscv/vm/csr.rs", "line": 49, "fn": "write", "what": "csrw $addr, {0}", "class": "device", "concept": "hypervisor-csr"}
+{"kind": "asm", "file": "src/arch/riscv/vm/csr.rs", "line": 66, "fn": "swap", "what": "csrrw {0}, $addr, {1}", "class": "device", "concept": "hypervisor-csr"}
+{"kind": "asm", "file": "src/arch/x86/cpu/local.rs", "line": 32, "fn": "add_assign", "what": "add gs:[{0}], {1$register_format}", "class": "higher", "concept": "cpu-local"}
+{"kind": "asm", "file": "src/arch/x86/cpu/local.rs", "line": 46, "fn": "sub_assign", "what": "sub gs:[{0}], {1$register_format}", "class": "higher", "concept": "cpu-local"}
+{"kind": "asm", "file": "src/arch/x86/cpu/local.rs", "line": 60, "fn": "bitand_assign", "what": "and gs:[{0}], {1$register_format}", "class": "higher", "concept": "cpu-local"}
+{"kind": "asm", "file": "src/arch/x86/cpu/local.rs", "line": 74, "fn": "bitor_assign", "what": "or gs:[{0}], {1$register_format}", "class": "higher", "concept": "cpu-local"}
+{"kind": "asm", "file": "src/arch/x86/cpu/local.rs", "line": 88, "fn": "bitxor_assign", "what": "xor gs:[{0}], {1$register_format}", "class": "higher", "concept": "cpu-local"}
+{"kind": "asm", "file": "src/arch/x86/cpu/local.rs", "line": 103, "fn": "load", "what": "mov {0$register_format}, gs:[{1}]", "class": "higher", "concept": "cpu-local"}
+{"kind": "asm", "file": "src/arch/x86/cpu/local.rs", "line": 118, "fn": "store", "what": "mov gs:[{0}], {1$register_format}", "class": "higher", "concept": "cpu-local"}
+{"kind": "asm", "file": "src/arch/x86/cpu/local.rs", "line": 152, "fn": "load", "what": "mov {0}, gs:[{1}]", "class": "higher", "concept": "cpu-local"}
+{"kind": "asm", "file": "src/arch/x86/cpu/local.rs", "line": 167, "fn": "store", "what": "mov gs:[{0}], {1}", "class": "higher", "concept": "cpu-local"}
+{"kind": "asm", "file": "src/arch/x86/io/io_mem.rs", "line": 114, "fn": "do_copy_mmio_impl", "what": "rep movsb", "class": "device", "concept": "mmio"}
+{"kind": "asm", "file": "src/arch/x86/io/io_mem.rs", "line": 131, "fn": "do_memset_mmio_impl", "what": "rep stosb", "class": "device", "concept": "mmio"}

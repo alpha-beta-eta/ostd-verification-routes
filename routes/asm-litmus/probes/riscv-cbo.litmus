@@ -1,0 +1,6 @@
+RISCV riscv-cbo
+(* arch/riscv/mm/mod.rs:154 *)
+{ }
+ P0 ;
+ cbo.clean (x1) ;
+exists (true)

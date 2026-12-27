@@ -1,0 +1,6 @@
+AArch64 arm-wfi
+(* arch/arm/irq/ops.rs:31 *)
+{ }
+ P0 ;
+ WFI ;
+exists (true)

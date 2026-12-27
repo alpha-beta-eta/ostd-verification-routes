@@ -12,3 +12,6 @@ pub mod arm;
 pub mod arm_sys;
 pub mod loongarch;
 pub mod usage;
+pub mod ext_x86;
+pub mod ext_riscv;
+pub mod ext_loongarch;

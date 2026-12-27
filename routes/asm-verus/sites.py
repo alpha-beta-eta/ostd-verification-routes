@@ -21,10 +21,9 @@ for f in sorted(root.rglob('*.rs')):
                 depth -= 1
                 if depth == 0: s = s[:j+1]; break
         inc = re.findall(r'include_str!\("([^"]+)"\)', s)
-        fn = next((k[1] for q in range(i-1, max(i-60, -1), -1) if (k := re.search(r'\bfn (\w+)', lines[q]))), '') if m[1] == 'asm' else ''
+        fn = next((k[1] or k[2] for q in range(i-1, max(i-60, -1), -1) if (k := re.search(r'\bfn (\w+)|macro_rules! (\w+)', lines[q]))), '') if m[1] == 'asm' else ''
         arch = next(a for a in ('x86', 'riscv', 'loongarch', 'arm') if f'/{a}/' in rel)
         o = old.get((rel, i))
         n += 1
         print(json.dumps(dict(id=f'{arch}-{n}', arch=arch, file=rel, line=i, macro=m[1], fn=fn, include=inc,
               text=s, in_catalog=o is not None, **({'class': o['class'], 'concept': o['concept']} if o else {})), ensure_ascii=False))
-missing = set(old) - {(json.loads(l)['file'], json.loads(l)['line']) for l in []} if False else None

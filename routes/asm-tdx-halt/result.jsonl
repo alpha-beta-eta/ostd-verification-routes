@@ -1,0 +1,188 @@
+{"anchors": 20, "bad": []}
+{"versions": {"asterinas": "2912c53908ad0e910fa7659f3b4ba1cc6b1a2d0e", "tdx-guest": "0.5.0"}, "max_irqs": 4}
+{"variant": "bare", "irqs": 1, "property": "handled", "prompt": false, "timer": false, "states": 31, "holds": true, "expected": true}
+{"variant": "bare", "irqs": 2, "property": "handled", "prompt": false, "timer": false, "states": 102, "holds": true, "expected": true}
+{"variant": "bare", "irqs": 3, "property": "handled", "prompt": false, "timer": false, "states": 224, "holds": true, "expected": true}
+{"variant": "bare", "irqs": 4, "property": "handled", "prompt": false, "timer": false, "states": 390, "holds": true, "expected": true}
+{"variant": "bare", "irqs": 1, "property": "handled", "prompt": false, "timer": true, "states": 179, "holds": true, "expected": true}
+{"variant": "bare", "irqs": 2, "property": "handled", "prompt": false, "timer": true, "states": 442, "holds": true, "expected": true}
+{"variant": "bare", "irqs": 3, "property": "handled", "prompt": false, "timer": true, "states": 796, "holds": true, "expected": true}
+{"variant": "bare", "irqs": 4, "property": "handled", "prompt": false, "timer": true, "states": 1230, "holds": true, "expected": true}
+{"variant": "bare", "irqs": 1, "property": "handled", "prompt": true, "timer": false, "states": 31, "holds": true, "expected": true}
+{"variant": "bare", "irqs": 2, "property": "handled", "prompt": true, "timer": false, "states": 102, "holds": true, "expected": true}
+{"variant": "bare", "irqs": 3, "property": "handled", "prompt": true, "timer": false, "states": 224, "holds": true, "expected": true}
+{"variant": "bare", "irqs": 4, "property": "handled", "prompt": true, "timer": false, "states": 390, "holds": true, "expected": true}
+{"variant": "bare", "irqs": 1, "property": "handled", "prompt": true, "timer": true, "states": 170, "holds": true, "expected": true}
+{"variant": "bare", "irqs": 2, "property": "handled", "prompt": true, "timer": true, "states": 426, "holds": true, "expected": true}
+{"variant": "bare", "irqs": 3, "property": "handled", "prompt": true, "timer": true, "states": 778, "holds": true, "expected": true}
+{"variant": "bare", "irqs": 4, "property": "handled", "prompt": true, "timer": true, "states": 1212, "holds": true, "expected": true}
+{"variant": "bare", "irqs": 1, "property": "delivered", "prompt": true, "timer": false, "states": 31, "holds": true, "expected": true}
+{"variant": "bare", "irqs": 2, "property": "delivered", "prompt": true, "timer": false, "states": 102, "holds": true, "expected": true}
+{"variant": "bare", "irqs": 3, "property": "delivered", "prompt": true, "timer": false, "states": 224, "holds": true, "expected": true}
+{"variant": "bare", "irqs": 4, "property": "delivered", "prompt": true, "timer": false, "states": 390, "holds": true, "expected": true}
+{"variant": "tdx", "irqs": 1, "property": "handled", "prompt": false, "timer": false, "states": 101, "holds": false, "how": "stops", "trace": ["waiter:cli", "waiter:check", "waiter:sti", "waiter:ve", "waiter:veinfo", "waiter:sti", "waiter:nop", "waiter:rdif", "arrive:wake", "irq:enter(wake)", "irq:top_half", "irq:bottom_sti", "irq:cli", "irq:iret", "waiter:tdcall"], "expected": false}
+{"variant": "tdx", "irqs": 2, "property": "handled", "prompt": false, "timer": false, "states": 389, "holds": false, "how": "stops", "expected": false}
+{"variant": "tdx", "irqs": 3, "property": "handled", "prompt": false, "timer": false, "states": 924, "holds": false, "how": "stops", "expected": false}
+{"variant": "tdx", "irqs": 4, "property": "handled", "prompt": false, "timer": false, "states": 1679, "holds": false, "how": "stops", "expected": false}
+{"variant": "tdx", "irqs": 1, "property": "handled", "prompt": false, "timer": true, "states": 799, "holds": true, "expected": true}
+{"variant": "tdx", "irqs": 2, "property": "handled", "prompt": false, "timer": true, "states": 2015, "holds": true, "expected": true}
+{"variant": "tdx", "irqs": 3, "property": "handled", "prompt": false, "timer": true, "states": 3678, "holds": true, "expected": true}
+{"variant": "tdx", "irqs": 4, "property": "handled", "prompt": false, "timer": true, "states": 5741, "holds": true, "expected": true}
+{"variant": "tdx", "irqs": 1, "property": "handled", "prompt": true, "timer": false, "states": 89, "holds": false, "how": "stops", "trace": ["waiter:cli", "waiter:check", "waiter:sti", "waiter:ve", "waiter:veinfo", "waiter:sti", "waiter:nop", "waiter:rdif", "arrive:wake", "irq:enter(wake)", "irq:top_half", "irq:bottom_sti", "irq:cli", "irq:iret", "waiter:tdcall"], "expected": false}
+{"variant": "tdx", "irqs": 2, "property": "handled", "prompt": true, "timer": false, "states": 343, "holds": false, "how": "stops", "expected": false}
+{"variant": "tdx", "irqs": 3, "property": "handled", "prompt": true, "timer": false, "states": 828, "holds": false, "how": "stops", "expected": false}
+{"variant": "tdx", "irqs": 4, "property": "handled", "prompt": true, "timer": false, "states": 1529, "holds": false, "how": "stops", "expected": false}
+{"variant": "tdx", "irqs": 1, "property": "handled", "prompt": true, "timer": true, "states": 537, "holds": true, "expected": true}
+{"variant": "tdx", "irqs": 2, "property": "handled", "prompt": true, "timer": true, "states": 1473, "holds": true, "expected": true}
+{"variant": "tdx", "irqs": 3, "property": "handled", "prompt": true, "timer": true, "states": 2864, "holds": true, "expected": true}
+{"variant": "tdx", "irqs": 4, "property": "handled", "prompt": true, "timer": true, "states": 4663, "holds": true, "expected": true}
+{"variant": "tdx", "irqs": 1, "property": "delivered", "prompt": true, "timer": false, "states": 89, "holds": true, "expected": true}
+{"variant": "tdx", "irqs": 2, "property": "delivered", "prompt": true, "timer": false, "states": 343, "holds": true, "expected": true}
+{"variant": "tdx", "irqs": 3, "property": "delivered", "prompt": true, "timer": false, "states": 828, "holds": true, "expected": true}
+{"variant": "tdx", "irqs": 4, "property": "delivered", "prompt": true, "timer": false, "states": 1529, "holds": true, "expected": true}
+{"variant": "tdx_sti_tdcall", "irqs": 1, "property": "handled", "prompt": false, "timer": false, "states": 75, "holds": true, "expected": true}
+{"variant": "tdx_sti_tdcall", "irqs": 2, "property": "handled", "prompt": false, "timer": false, "states": 265, "holds": true, "expected": true}
+{"variant": "tdx_sti_tdcall", "irqs": 3, "property": "handled", "prompt": false, "timer": false, "states": 604, "holds": true, "expected": true}
+{"variant": "tdx_sti_tdcall", "irqs": 4, "property": "handled", "prompt": false, "timer": false, "states": 1075, "holds": true, "expected": true}
+{"variant": "tdx_sti_tdcall", "irqs": 1, "property": "handled", "prompt": false, "timer": true, "states": 514, "holds": true, "expected": true}
+{"variant": "tdx_sti_tdcall", "irqs": 2, "property": "handled", "prompt": false, "timer": true, "states": 1270, "holds": true, "expected": true}
+{"variant": "tdx_sti_tdcall", "irqs": 3, "property": "handled", "prompt": false, "timer": true, "states": 2295, "holds": true, "expected": true}
+{"variant": "tdx_sti_tdcall", "irqs": 4, "property": "handled", "prompt": false, "timer": true, "states": 3560, "holds": true, "expected": true}
+{"variant": "tdx_sti_tdcall", "irqs": 1, "property": "handled", "prompt": true, "timer": false, "states": 63, "holds": true, "expected": true}
+{"variant": "tdx_sti_tdcall", "irqs": 2, "property": "handled", "prompt": true, "timer": false, "states": 219, "holds": true, "expected": true}
+{"variant": "tdx_sti_tdcall", "irqs": 3, "property": "handled", "prompt": true, "timer": false, "states": 508, "holds": true, "expected": true}
+{"variant": "tdx_sti_tdcall", "irqs": 4, "property": "handled", "prompt": true, "timer": false, "states": 925, "holds": true, "expected": true}
+{"variant": "tdx_sti_tdcall", "irqs": 1, "property": "handled", "prompt": true, "timer": true, "states": 402, "holds": true, "expected": true}
+{"variant": "tdx_sti_tdcall", "irqs": 2, "property": "handled", "prompt": true, "timer": true, "states": 1043, "holds": true, "expected": true}
+{"variant": "tdx_sti_tdcall", "irqs": 3, "property": "handled", "prompt": true, "timer": true, "states": 1960, "holds": true, "expected": true}
+{"variant": "tdx_sti_tdcall", "irqs": 4, "property": "handled", "prompt": true, "timer": true, "states": 3121, "holds": true, "expected": true}
+{"variant": "tdx_sti_tdcall", "irqs": 1, "property": "delivered", "prompt": true, "timer": false, "states": 63, "holds": true, "expected": true}
+{"variant": "tdx_sti_tdcall", "irqs": 2, "property": "delivered", "prompt": true, "timer": false, "states": 219, "holds": true, "expected": true}
+{"variant": "tdx_sti_tdcall", "irqs": 3, "property": "delivered", "prompt": true, "timer": false, "states": 508, "holds": true, "expected": true}
+{"variant": "tdx_sti_tdcall", "irqs": 4, "property": "delivered", "prompt": true, "timer": false, "states": 925, "holds": true, "expected": true}
+{"variant": "tdx_masked", "irqs": 1, "property": "handled", "prompt": false, "timer": false, "states": 47, "holds": true, "expected": true}
+{"variant": "tdx_masked", "irqs": 2, "property": "handled", "prompt": false, "timer": false, "states": 136, "holds": true, "expected": true}
+{"variant": "tdx_masked", "irqs": 3, "property": "handled", "prompt": false, "timer": false, "states": 276, "holds": true, "expected": true}
+{"variant": "tdx_masked", "irqs": 4, "property": "handled", "prompt": false, "timer": false, "states": 460, "holds": true, "expected": true}
+{"variant": "tdx_masked", "irqs": 1, "property": "handled", "prompt": false, "timer": true, "states": 222, "holds": true, "expected": true}
+{"variant": "tdx_masked", "irqs": 2, "property": "handled", "prompt": false, "timer": true, "states": 513, "holds": true, "expected": true}
+{"variant": "tdx_masked", "irqs": 3, "property": "handled", "prompt": false, "timer": true, "states": 895, "holds": true, "expected": true}
+{"variant": "tdx_masked", "irqs": 4, "property": "handled", "prompt": false, "timer": true, "states": 1357, "holds": true, "expected": true}
+{"variant": "tdx_masked", "irqs": 1, "property": "handled", "prompt": true, "timer": false, "states": 47, "holds": true, "expected": true}
+{"variant": "tdx_masked", "irqs": 2, "property": "handled", "prompt": true, "timer": false, "states": 136, "holds": true, "expected": true}
+{"variant": "tdx_masked", "irqs": 3, "property": "handled", "prompt": true, "timer": false, "states": 276, "holds": true, "expected": true}
+{"variant": "tdx_masked", "irqs": 4, "property": "handled", "prompt": true, "timer": false, "states": 460, "holds": true, "expected": true}
+{"variant": "tdx_masked", "irqs": 1, "property": "handled", "prompt": true, "timer": true, "states": 213, "holds": true, "expected": true}
+{"variant": "tdx_masked", "irqs": 2, "property": "handled", "prompt": true, "timer": true, "states": 497, "holds": true, "expected": true}
+{"variant": "tdx_masked", "irqs": 3, "property": "handled", "prompt": true, "timer": true, "states": 877, "holds": true, "expected": true}
+{"variant": "tdx_masked", "irqs": 4, "property": "handled", "prompt": true, "timer": true, "states": 1339, "holds": true, "expected": true}
+{"variant": "tdx_masked", "irqs": 1, "property": "delivered", "prompt": true, "timer": false, "states": 47, "holds": true, "expected": true}
+{"variant": "tdx_masked", "irqs": 2, "property": "delivered", "prompt": true, "timer": false, "states": 136, "holds": true, "expected": true}
+{"variant": "tdx_masked", "irqs": 3, "property": "delivered", "prompt": true, "timer": false, "states": 276, "holds": true, "expected": true}
+{"variant": "tdx_masked", "irqs": 4, "property": "delivered", "prompt": true, "timer": false, "states": 460, "holds": true, "expected": true}
+{"variant": "tdx_direct", "irqs": 1, "property": "handled", "prompt": false, "timer": false, "states": 35, "holds": true, "expected": true}
+{"variant": "tdx_direct", "irqs": 2, "property": "handled", "prompt": false, "timer": false, "states": 112, "holds": true, "expected": true}
+{"variant": "tdx_direct", "irqs": 3, "property": "handled", "prompt": false, "timer": false, "states": 240, "holds": true, "expected": true}
+{"variant": "tdx_direct", "irqs": 4, "property": "handled", "prompt": false, "timer": false, "states": 412, "holds": true, "expected": true}
+{"variant": "tdx_direct", "irqs": 1, "property": "handled", "prompt": false, "timer": true, "states": 195, "holds": true, "expected": true}
+{"variant": "tdx_direct", "irqs": 2, "property": "handled", "prompt": false, "timer": true, "states": 468, "holds": true, "expected": true}
+{"variant": "tdx_direct", "irqs": 3, "property": "handled", "prompt": false, "timer": true, "states": 832, "holds": true, "expected": true}
+{"variant": "tdx_direct", "irqs": 4, "property": "handled", "prompt": false, "timer": true, "states": 1276, "holds": true, "expected": true}
+{"variant": "tdx_direct", "irqs": 1, "property": "handled", "prompt": true, "timer": false, "states": 35, "holds": true, "expected": true}
+{"variant": "tdx_direct", "irqs": 2, "property": "handled", "prompt": true, "timer": false, "states": 112, "holds": true, "expected": true}
+{"variant": "tdx_direct", "irqs": 3, "property": "handled", "prompt": true, "timer": false, "states": 240, "holds": true, "expected": true}
+{"variant": "tdx_direct", "irqs": 4, "property": "handled", "prompt": true, "timer": false, "states": 412, "holds": true, "expected": true}
+{"variant": "tdx_direct", "irqs": 1, "property": "handled", "prompt": true, "timer": true, "states": 186, "holds": true, "expected": true}
+{"variant": "tdx_direct", "irqs": 2, "property": "handled", "prompt": true, "timer": true, "states": 452, "holds": true, "expected": true}
+{"variant": "tdx_direct", "irqs": 3, "property": "handled", "prompt": true, "timer": true, "states": 814, "holds": true, "expected": true}
+{"variant": "tdx_direct", "irqs": 4, "property": "handled", "prompt": true, "timer": true, "states": 1258, "holds": true, "expected": true}
+{"variant": "tdx_direct", "irqs": 1, "property": "delivered", "prompt": true, "timer": false, "states": 35, "holds": true, "expected": true}
+{"variant": "tdx_direct", "irqs": 2, "property": "delivered", "prompt": true, "timer": false, "states": 112, "holds": true, "expected": true}
+{"variant": "tdx_direct", "irqs": 3, "property": "delivered", "prompt": true, "timer": false, "states": 240, "holds": true, "expected": true}
+{"variant": "tdx_direct", "irqs": 4, "property": "delivered", "prompt": true, "timer": false, "states": 412, "holds": true, "expected": true}
+{"variant": "tdx_direct_tight", "irqs": 1, "property": "handled", "prompt": false, "timer": false, "states": 35, "holds": true, "expected": true}
+{"variant": "tdx_direct_tight", "irqs": 2, "property": "handled", "prompt": false, "timer": false, "states": 112, "holds": true, "expected": true}
+{"variant": "tdx_direct_tight", "irqs": 3, "property": "handled", "prompt": false, "timer": false, "states": 240, "holds": true, "expected": true}
+{"variant": "tdx_direct_tight", "irqs": 4, "property": "handled", "prompt": false, "timer": false, "states": 412, "holds": true, "expected": true}
+{"variant": "tdx_direct_tight", "irqs": 1, "property": "handled", "prompt": false, "timer": true, "states": 118, "holds": true, "expected": true}
+{"variant": "tdx_direct_tight", "irqs": 2, "property": "handled", "prompt": false, "timer": true, "states": 304, "holds": true, "expected": true}
+{"variant": "tdx_direct_tight", "irqs": 3, "property": "handled", "prompt": false, "timer": true, "states": 584, "holds": true, "expected": true}
+{"variant": "tdx_direct_tight", "irqs": 4, "property": "handled", "prompt": false, "timer": true, "states": 948, "holds": true, "expected": true}
+{"variant": "tdx_direct_tight", "irqs": 1, "property": "handled", "prompt": true, "timer": false, "states": 35, "holds": true, "expected": true}
+{"variant": "tdx_direct_tight", "irqs": 2, "property": "handled", "prompt": true, "timer": false, "states": 112, "holds": true, "expected": true}
+{"variant": "tdx_direct_tight", "irqs": 3, "property": "handled", "prompt": true, "timer": false, "states": 240, "holds": true, "expected": true}
+{"variant": "tdx_direct_tight", "irqs": 4, "property": "handled", "prompt": true, "timer": false, "states": 412, "holds": true, "expected": true}
+{"variant": "tdx_direct_tight", "irqs": 1, "property": "handled", "prompt": true, "timer": true, "states": 117, "holds": true, "expected": true}
+{"variant": "tdx_direct_tight", "irqs": 2, "property": "handled", "prompt": true, "timer": true, "states": 302, "holds": true, "expected": true}
+{"variant": "tdx_direct_tight", "irqs": 3, "property": "handled", "prompt": true, "timer": true, "states": 582, "holds": true, "expected": true}
+{"variant": "tdx_direct_tight", "irqs": 4, "property": "handled", "prompt": true, "timer": true, "states": 946, "holds": true, "expected": true}
+{"variant": "tdx_direct_tight", "irqs": 1, "property": "delivered", "prompt": true, "timer": false, "states": 35, "holds": false, "how": "loops", "trace": ["waiter:cli", "arrive:wake"], "expected": false}
+{"variant": "tdx_direct_tight", "irqs": 2, "property": "delivered", "prompt": true, "timer": false, "states": 112, "holds": false, "how": "loops", "expected": false}
+{"variant": "tdx_direct_tight", "irqs": 3, "property": "delivered", "prompt": true, "timer": false, "states": 240, "holds": false, "how": "loops", "expected": false}
+{"variant": "tdx_direct_tight", "irqs": 4, "property": "delivered", "prompt": true, "timer": false, "states": 412, "holds": false, "how": "loops", "expected": false}
+{"variant": "tdx_no_enable", "irqs": 1, "property": "handled", "prompt": false, "timer": false, "states": 43, "holds": true, "expected": true}
+{"variant": "tdx_no_enable", "irqs": 2, "property": "handled", "prompt": false, "timer": false, "states": 126, "holds": true, "expected": true}
+{"variant": "tdx_no_enable", "irqs": 3, "property": "handled", "prompt": false, "timer": false, "states": 260, "holds": true, "expected": true}
+{"variant": "tdx_no_enable", "irqs": 4, "property": "handled", "prompt": false, "timer": false, "states": 438, "holds": true, "expected": true}
+{"variant": "tdx_no_enable", "irqs": 1, "property": "handled", "prompt": false, "timer": true, "states": 131, "holds": true, "expected": true}
+{"variant": "tdx_no_enable", "irqs": 2, "property": "handled", "prompt": false, "timer": true, "states": 325, "holds": true, "expected": true}
+{"variant": "tdx_no_enable", "irqs": 3, "property": "handled", "prompt": false, "timer": true, "states": 613, "holds": true, "expected": true}
+{"variant": "tdx_no_enable", "irqs": 4, "property": "handled", "prompt": false, "timer": true, "states": 985, "holds": true, "expected": true}
+{"variant": "tdx_no_enable", "irqs": 1, "property": "handled", "prompt": true, "timer": false, "states": 43, "holds": true, "expected": true}
+{"variant": "tdx_no_enable", "irqs": 2, "property": "handled", "prompt": true, "timer": false, "states": 126, "holds": true, "expected": true}
+{"variant": "tdx_no_enable", "irqs": 3, "property": "handled", "prompt": true, "timer": false, "states": 260, "holds": true, "expected": true}
+{"variant": "tdx_no_enable", "irqs": 4, "property": "handled", "prompt": true, "timer": false, "states": 438, "holds": true, "expected": true}
+{"variant": "tdx_no_enable", "irqs": 1, "property": "handled", "prompt": true, "timer": true, "states": 128, "holds": true, "expected": true}
+{"variant": "tdx_no_enable", "irqs": 2, "property": "handled", "prompt": true, "timer": true, "states": 321, "holds": true, "expected": true}
+{"variant": "tdx_no_enable", "irqs": 3, "property": "handled", "prompt": true, "timer": true, "states": 609, "holds": true, "expected": true}
+{"variant": "tdx_no_enable", "irqs": 4, "property": "handled", "prompt": true, "timer": true, "states": 981, "holds": true, "expected": true}
+{"variant": "tdx_no_enable", "irqs": 1, "property": "delivered", "prompt": true, "timer": false, "states": 43, "holds": false, "how": "stops", "trace": ["waiter:cli", "waiter:check", "waiter:sti", "waiter:ve", "waiter:veinfo", "waiter:rdif", "waiter:tdcall", "arrive:wake"], "expected": false}
+{"variant": "tdx_no_enable", "irqs": 2, "property": "delivered", "prompt": true, "timer": false, "states": 126, "holds": false, "how": "stops", "expected": false}
+{"variant": "tdx_no_enable", "irqs": 3, "property": "delivered", "prompt": true, "timer": false, "states": 260, "holds": false, "how": "stops", "expected": false}
+{"variant": "tdx_no_enable", "irqs": 4, "property": "delivered", "prompt": true, "timer": false, "states": 438, "holds": false, "how": "stops", "expected": false}
+{"variant": "bare_no_cli", "irqs": 1, "property": "handled", "prompt": false, "timer": false, "states": 48, "holds": false, "how": "stops", "trace": ["waiter:check", "waiter:sti", "arrive:wake", "irq:enter(wake)", "irq:top_half", "irq:bottom_sti", "irq:cli", "irq:iret", "waiter:hlt"], "expected": false}
+{"variant": "bare_no_cli", "irqs": 2, "property": "handled", "prompt": false, "timer": false, "states": 210, "holds": false, "how": "stops", "expected": false}
+{"variant": "bare_no_cli", "irqs": 3, "property": "handled", "prompt": false, "timer": false, "states": 536, "holds": false, "how": "stops", "expected": false}
+{"variant": "bare_no_cli", "irqs": 4, "property": "handled", "prompt": false, "timer": false, "states": 994, "holds": false, "how": "stops", "expected": false}
+{"variant": "bare_no_cli", "irqs": 1, "property": "handled", "prompt": false, "timer": true, "states": 438, "holds": true, "expected": true}
+{"variant": "bare_no_cli", "irqs": 2, "property": "handled", "prompt": false, "timer": true, "states": 1161, "holds": true, "expected": true}
+{"variant": "bare_no_cli", "irqs": 3, "property": "handled", "prompt": false, "timer": true, "states": 2153, "holds": true, "expected": true}
+{"variant": "bare_no_cli", "irqs": 4, "property": "handled", "prompt": false, "timer": true, "states": 3385, "holds": true, "expected": true}
+{"variant": "bare_no_cli", "irqs": 1, "property": "handled", "prompt": true, "timer": false, "states": 48, "holds": false, "how": "stops", "trace": ["waiter:check", "waiter:sti", "arrive:wake", "irq:enter(wake)", "irq:top_half", "irq:bottom_sti", "irq:cli", "irq:iret", "waiter:hlt"], "expected": false}
+{"variant": "bare_no_cli", "irqs": 2, "property": "handled", "prompt": true, "timer": false, "states": 202, "holds": false, "how": "stops", "expected": false}
+{"variant": "bare_no_cli", "irqs": 3, "property": "handled", "prompt": true, "timer": false, "states": 502, "holds": false, "how": "stops", "expected": false}
+{"variant": "bare_no_cli", "irqs": 4, "property": "handled", "prompt": true, "timer": false, "states": 934, "holds": false, "how": "stops", "expected": false}
+{"variant": "bare_no_cli", "irqs": 1, "property": "handled", "prompt": true, "timer": true, "states": 207, "holds": true, "expected": true}
+{"variant": "bare_no_cli", "irqs": 2, "property": "handled", "prompt": true, "timer": true, "states": 651, "holds": true, "expected": true}
+{"variant": "bare_no_cli", "irqs": 3, "property": "handled", "prompt": true, "timer": true, "states": 1369, "holds": true, "expected": true}
+{"variant": "bare_no_cli", "irqs": 4, "property": "handled", "prompt": true, "timer": true, "states": 2335, "holds": true, "expected": true}
+{"variant": "bare_no_cli", "irqs": 1, "property": "delivered", "prompt": true, "timer": false, "states": 48, "holds": true, "expected": true}
+{"variant": "bare_no_cli", "irqs": 2, "property": "delivered", "prompt": true, "timer": false, "states": 202, "holds": true, "expected": true}
+{"variant": "bare_no_cli", "irqs": 3, "property": "delivered", "prompt": true, "timer": false, "states": 502, "holds": true, "expected": true}
+{"variant": "bare_no_cli", "irqs": 4, "property": "delivered", "prompt": true, "timer": false, "states": 934, "holds": true, "expected": true}
+{"variant": "bare_nop", "irqs": 1, "property": "handled", "prompt": false, "timer": false, "states": 47, "holds": false, "how": "stops", "trace": ["waiter:cli", "waiter:check", "waiter:sti", "waiter:nop", "arrive:wake", "irq:enter(wake)", "irq:top_half", "irq:bottom_sti", "irq:cli", "irq:iret", "waiter:hlt"], "expected": false}
+{"variant": "bare_nop", "irqs": 2, "property": "handled", "prompt": false, "timer": false, "states": 172, "holds": false, "how": "stops", "expected": false}
+{"variant": "bare_nop", "irqs": 3, "property": "handled", "prompt": false, "timer": false, "states": 398, "holds": false, "how": "stops", "expected": false}
+{"variant": "bare_nop", "irqs": 4, "property": "handled", "prompt": false, "timer": false, "states": 712, "holds": false, "how": "stops", "expected": false}
+{"variant": "bare_nop", "irqs": 1, "property": "handled", "prompt": false, "timer": true, "states": 330, "holds": true, "expected": true}
+{"variant": "bare_nop", "irqs": 2, "property": "handled", "prompt": false, "timer": true, "states": 832, "holds": true, "expected": true}
+{"variant": "bare_nop", "irqs": 3, "property": "handled", "prompt": false, "timer": true, "states": 1514, "holds": true, "expected": true}
+{"variant": "bare_nop", "irqs": 4, "property": "handled", "prompt": false, "timer": true, "states": 2356, "holds": true, "expected": true}
+{"variant": "bare_nop", "irqs": 1, "property": "handled", "prompt": true, "timer": false, "states": 47, "holds": false, "how": "stops", "trace": ["waiter:cli", "waiter:check", "waiter:sti", "waiter:nop", "arrive:wake", "irq:enter(wake)", "irq:top_half", "irq:bottom_sti", "irq:cli", "irq:iret", "waiter:hlt"], "expected": false}
+{"variant": "bare_nop", "irqs": 2, "property": "handled", "prompt": true, "timer": false, "states": 172, "holds": false, "how": "stops", "expected": false}
+{"variant": "bare_nop", "irqs": 3, "property": "handled", "prompt": true, "timer": false, "states": 398, "holds": false, "how": "stops", "expected": false}
+{"variant": "bare_nop", "irqs": 4, "property": "handled", "prompt": true, "timer": false, "states": 712, "holds": false, "how": "stops", "expected": false}
+{"variant": "bare_nop", "irqs": 1, "property": "handled", "prompt": true, "timer": true, "states": 243, "holds": true, "expected": true}
+{"variant": "bare_nop", "irqs": 2, "property": "handled", "prompt": true, "timer": true, "states": 654, "holds": true, "expected": true}
+{"variant": "bare_nop", "irqs": 3, "property": "handled", "prompt": true, "timer": true, "states": 1252, "holds": true, "expected": true}
+{"variant": "bare_nop", "irqs": 4, "property": "handled", "prompt": true, "timer": true, "states": 2014, "holds": true, "expected": true}
+{"variant": "bare_nop", "irqs": 1, "property": "delivered", "prompt": true, "timer": false, "states": 47, "holds": true, "expected": true}
+{"variant": "bare_nop", "irqs": 2, "property": "delivered", "prompt": true, "timer": false, "states": 172, "holds": true, "expected": true}
+{"variant": "bare_nop", "irqs": 3, "property": "delivered", "prompt": true, "timer": false, "states": 398, "holds": true, "expected": true}
+{"variant": "bare_nop", "irqs": 4, "property": "delivered", "prompt": true, "timer": false, "states": 712, "holds": true, "expected": true}
+{"arrival_table": "bare", "rows": [{"before": "cli", "index": 0, "lost": false}, {"before": "check", "index": 1, "lost": false}, {"before": "sti", "index": 2, "lost": false}, {"before": "hlt", "index": 3, "lost": false}]}
+{"arrival_table": "tdx", "rows": [{"before": "cli", "index": 0, "lost": false}, {"before": "check", "index": 1, "lost": true}, {"before": "sti", "index": 2, "lost": true}, {"before": "ve", "index": 3, "lost": true}, {"before": "veinfo", "index": 4, "lost": true}, {"before": "sti", "index": 5, "lost": true}, {"before": "nop", "index": 6, "lost": true}, {"before": "rdif", "index": 7, "lost": true}, {"before": "tdcall", "index": 8, "lost": true}, {"before": "setrip", "index": 9, "lost": false}, {"before": "cli", "index": 10, "lost": false}, {"before": "iret", "index": 11, "lost": false}]}
+{"arrival_table": "tdx_sti_tdcall", "rows": [{"before": "cli", "index": 0, "lost": false}, {"before": "check", "index": 1, "lost": false}, {"before": "sti", "index": 2, "lost": false}, {"before": "ve", "index": 3, "lost": false}, {"before": "veinfo", "index": 4, "lost": false}, {"before": "clr_r12", "index": 5, "lost": false}, {"before": "sti", "index": 6, "lost": false}, {"before": "tdcall", "index": 7, "lost": false}, {"before": "setrip", "index": 8, "lost": false}, {"before": "cli", "index": 9, "lost": false}, {"before": "iret", "index": 10, "lost": false}]}
+{"arrival_table": "tdx_masked", "rows": [{"before": "cli", "index": 0, "lost": false}, {"before": "check", "index": 1, "lost": false}, {"before": "sti", "index": 2, "lost": false}, {"before": "ve", "index": 3, "lost": false}, {"before": "veinfo", "index": 4, "lost": false}, {"before": "clr_r12", "index": 5, "lost": false}, {"before": "tdcall", "index": 6, "lost": false}, {"before": "setrip", "index": 7, "lost": false}, {"before": "iret", "index": 8, "lost": false}]}
+{"arrival_table": "tdx_direct", "rows": [{"before": "cli", "index": 0, "lost": false}, {"before": "check", "index": 1, "lost": false}, {"before": "clr_r12", "index": 2, "lost": false}, {"before": "tdcall", "index": 3, "lost": false}, {"before": "sti", "index": 4, "lost": false}, {"before": "nop", "index": 5, "lost": false}]}
+{"all_as_expected": true}

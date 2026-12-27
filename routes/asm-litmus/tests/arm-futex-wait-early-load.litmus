@@ -1,0 +1,19 @@
+AArch64 arm-futex-wait-early-load
+(* 变体: P1 在拿锁之前读 u *)
+(* futex 等待与唤醒. P0: 用户写 u=1, 然后 futex_wake 锁住桶, 看队列 (kernel/core/src/process/posix_thread/futex.rs:170).
+   P1: futex_wait 锁住桶, 用 atomic_load_fallible 读 u (futex.rs:84-88), 仍是旧值就入队 (:114), 解锁.
+   问题: P1 读到旧值去睡, P0 又看到空队列, 唤醒丢失. l 是桶锁, q 是队列. *)
+{
+ int u=0; int l=0; int q=0;
+ 0:X1=u; 0:X4=l; 0:X5=q; 0:X8=1; 0:X2=9; 0:X6=9; 0:X7=9;
+ 1:X1=u; 1:X4=l; 1:X5=q; 1:X8=1; 1:X2=9; 1:X6=9; 1:X7=9;
+}
+ P0             | P1             ;
+ STR W8,[X1]    | LDR W2,[X1]    ;
+ LDAXR W6,[X4]  | LDAXR W6,[X4]  ;
+ STXR W7,W8,[X4]| STXR W7,W8,[X4];
+ LDR W2,[X5]    | CBNZ W2,L1     ;
+ STLR WZR,[X4]  | STR W8,[X5]    ;
+                | L1:            ;
+                | STLR WZR,[X4]  ;
+exists (0:X6=0 /\ 0:X7=0 /\ 1:X6=0 /\ 1:X7=0 /\ 0:X2=0 /\ 1:X2=0)

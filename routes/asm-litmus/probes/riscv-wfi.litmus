@@ -1,0 +1,6 @@
+RISCV riscv-wfi
+(* arch/riscv/irq/ops.rs *)
+{ }
+ P0 ;
+ wfi ;
+exists (true)

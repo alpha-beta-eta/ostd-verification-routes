@@ -19,7 +19,7 @@
 | [汇编的规约](docs/asm-spec.md) | 能否为 OSTD 的全部汇编写出规约：按规约所需概念分类，哪些需要 Iris，有哪些原则上的障碍 |
 | [任务切换的规约](docs/switch-spec.md) | RISC-V `context_switch` 的三层规约，Rust 一侧用 Verus 检查；调度器能否单独验证 |
 | [每处汇编的规约：Verus 与中文](docs/asm-verus.md) | OSTD 全部 123 处汇编，每处一份中文规约和一份经 Verus 检查的规约，并证明转写的指令满足规约；对验证 OSTD 的用处和限制 |
-| [汇编的三层规约](docs/asm-spec-catalog.md) | OSTD 108 处汇编逐处的三层规约、48 条全局不变量、写规约时发现并经复核的 18 个缺陷 |
+| [汇编的三层规约](docs/asm-spec-catalog.md) | OSTD 123 处汇编逐处的三层规约、48 条全局不变量、写规约时发现并经复核的 19 个缺陷 |
 | [Rust Reference 对汇编的要求](docs/asm-reference.md) | Reference 对汇编和 extern 接口规定了什么、没规定什么；用可检查的规则查 OSTD，含链接器 section 的 UB |
 | [附录 A：内联汇编](docs/inline-asm.md) | OSTD 全部 `asm!` 和 `global_asm!` 的审查 |
 | [附录 B：Verus 与 vostd](docs/verus-ostd.md) | vostd 的 224 条未证明假设、顶层定理“用户程序破坏不了内核”、`page_keeper` 补证明 |

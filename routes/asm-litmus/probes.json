@@ -1,0 +1,14 @@
+[
+ {"test": "x86-cmpxchg-weak", "expect": "Sometimes"},
+ {"test": "x86-xchg-weak", "expect": "Sometimes"},
+ {"test": "riscv-fence-iorw", "expect": "Never"},
+ {"test": "arm-wfi", "expect": "Rejected"},
+ {"test": "arm-ttbr", "expect": "Rejected"},
+ {"test": "riscv-sfence", "expect": "Rejected"},
+ {"test": "riscv-cbo", "expect": "Rejected"},
+ {"test": "riscv-fence-wo", "expect": "Rejected"},
+ {"test": "riscv-wfi", "expect": "Rejected"},
+ {"test": "x86-invlpg", "expect": "Rejected"},
+ {"test": "x86-hlt", "expect": "Rejected"},
+ {"test": "x86-wrmsr", "expect": "Rejected"}
+]

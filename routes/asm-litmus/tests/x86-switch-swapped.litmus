@@ -1,0 +1,15 @@
+X86_64 x86-switch-swapped
+(* 变体: 先清标志再保存 ctx. TSO 下没有屏障可去, 用颠倒次序说明测试有鉴别力 *)
+(* 上下文切换. P0 在旧 CPU 上: context_switch 保存 ctx, 随后 after_switching_to 以 Release 清 switched_to_cpu (task/processor.rs:134);
+   P1 在新 CPU 上: compare_exchange(false, true, AcqRel, Relaxed) (task/processor.rs:104), 然后 context_switch 读 ctx.
+   问题: P1 抢到任务, 却读到保存之前的 ctx. 保存与恢复的汇编是 arch/x86/task/switch.S.
+   herd 7.58 对 x86 读改写的约束偏弱 (见 probes/x86-cmpxchg-weak), 所以 Never 可信, Sometimes 要另外核对. *)
+{
+ int64_t c=0; int f=1; int64_t 1:rax=0; int64_t 1:rcx=1; int64_t 1:rdx=9;
+}
+ P0           | P1                     ;
+ movl $0,(f)  | lock cmpxchgl (f),%ecx ;
+ movq $1,(c)  | jne L0                 ;
+              | movq (c),%rdx          ;
+              | L0:                    ;
+exists (1:rax=0 /\ 1:rdx=0)

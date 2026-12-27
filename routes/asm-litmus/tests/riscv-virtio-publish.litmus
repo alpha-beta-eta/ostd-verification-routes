@@ -1,0 +1,14 @@
+RISCV riscv-virtio-publish
+(* virtio 队列 (驱动代码在 kernel, 不是汇编处; 它决定门铃之前内存部分的次序). 设备按另一个 CPU 上的线程处理, 如 QEMU 或 vhost;
+   真实的不一致 DMA 设备不在此列. P0: kernel/core/comps/virtio/src/queue.rs:350-358 写环中的项 d, fence(SeqCst), 写 idx.
+   问题: 设备看到新的 idx, 却读到旧的项. *)
+{
+ d=0; i=0;
+ 0:x1=d; 0:x4=i; 0:x8=1;
+ 1:x1=d; 1:x4=i;
+}
+ P0           | P1           ;
+ sw x8,0(x1)  | lw x6,0(x4)  ;
+ fence rw,rw  | fence r,r    ;
+ sw x8,0(x4)  | lw x2,0(x1)  ;
+exists (1:x6=1 /\ 1:x2=0)

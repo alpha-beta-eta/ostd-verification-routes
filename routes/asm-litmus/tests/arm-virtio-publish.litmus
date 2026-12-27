@@ -1,0 +1,14 @@
+AArch64 arm-virtio-publish
+(* virtio 队列 (驱动代码在 kernel, 不是汇编处; 它决定门铃之前内存部分的次序). 设备按另一个 CPU 上的线程处理, 如 QEMU 或 vhost;
+   真实的不一致 DMA 设备不在此列. P0: kernel/core/comps/virtio/src/queue.rs:350-358 写环中的项 d, fence(SeqCst), 写 idx.
+   问题: 设备看到新的 idx, 却读到旧的项. *)
+{
+ int d=0; int i=0;
+ 0:X1=d; 0:X4=i; 0:X8=1;
+ 1:X1=d; 1:X4=i;
+}
+ P0          | P1           ;
+ STR W8,[X1] | LDR W6,[X4]  ;
+ DMB ISH     | DMB ISHLD    ;
+ STR W8,[X4] | LDR W2,[X1]  ;
+exists (1:X6=1 /\ 1:X2=0)

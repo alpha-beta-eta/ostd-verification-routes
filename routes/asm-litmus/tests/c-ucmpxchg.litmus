@@ -1,0 +1,13 @@
+C c-ucmpxchg
+(* 把用户 cmpxchg 看成 Relaxed 的原子操作 (mm/io/mod.rs:825 的说法). d 也写成 Relaxed 原子量, 只看次序, 不论数据竞争. *)
+{ u=1; e=1; g=2; d=0; }
+P0(atomic_int* u, atomic_int* d, int* e){
+  atomic_store_explicit(d,1,memory_order_relaxed);
+  int ok = atomic_compare_exchange_strong_explicit(u,e,2,memory_order_relaxed,memory_order_relaxed);
+}
+P1(atomic_int* u, atomic_int* d, int* g){
+  int r9 = -1;
+  int ok = atomic_compare_exchange_strong_explicit(u,g,3,memory_order_acquire,memory_order_relaxed);
+  if (ok) { r9 = atomic_load_explicit(d,memory_order_relaxed); }
+}
+exists (0:ok=1 /\ 1:ok=1 /\ 1:r9=0)

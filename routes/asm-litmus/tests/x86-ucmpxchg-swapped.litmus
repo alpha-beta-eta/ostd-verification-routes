@@ -1,0 +1,18 @@
+X86_64 x86-ucmpxchg-swapped
+(* 变体: 先改锁字再写数据 *)
+(* 用户空间 cmpxchg. P0 是正在退出的线程: 先在用户态写临界区数据 d, 再由内核的 wake_robust_futex
+   (kernel/core/src/process/posix_thread/robust_list.rs:160) 用 arch/x86/mm/atomic_cmpxchg_fallible.S (lock cmpxchg) 把锁字 1 (持有者) 改成 2 (OWNER_DIED).
+   P1 是用户态的下一个持有者, 以 acquire 抢锁. 问题: P1 抢到 OWNER_DIED 的锁, 却看不到 d.
+   文档写明这个操作是 Relaxed (mm/io/mod.rs:825). 没有计入从用户态陷入内核的次序作用. *)
+(* herd 对 x86 读改写的约束偏弱, 见 probes/x86-cmpxchg-weak. Never 不受影响. *)
+{
+ int d=0; int u=1;
+ int64_t 0:rax=1; int64_t 0:rcx=2;
+ int64_t 1:rax=2; int64_t 1:rcx=3; int64_t 1:rdx=9;
+}
+ P0                     | P1                     ;
+ lock cmpxchgl (u),%ecx | lock cmpxchgl (u),%ecx ;
+ movl $1,(d)            | jne L1                 ;
+                        | movl (d),%edx          ;
+                        | L1:                    ;
+exists (0:rax=1 /\ 1:rax=2 /\ 1:rdx=0)

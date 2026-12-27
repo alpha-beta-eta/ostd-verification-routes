@@ -1,0 +1,8 @@
+X86_64 x86-xchg-weak
+(* herd 7.58 对 x86 读改写的约束偏弱. P1 从 P0 读到 0 之后写 1, 所以 f 最后必为 1.
+   herd 却允许最后 f=0: 同一条指令的读和写之间没有 po 边, P1 的写可以排在它读到的写之前.
+   模型多允许了结果, 所以 x86 测试的 Never 仍然可信, Sometimes 要用 sc.cat 另外核对. *)
+{ int f=1; int64_t 1:rcx=1; }
+ P0            | P1                      ;
+ movl $0,(f)   | xchgl (f),%ecx          ;
+exists (1:rcx=0 /\ f=0)

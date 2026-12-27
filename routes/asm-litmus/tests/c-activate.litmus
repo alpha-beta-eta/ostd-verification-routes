@@ -1,0 +1,13 @@
+C c-activate
+(* arm-activate 的协议在 Rust (C++20) 模型下: tlb.rs:91 fetch_or(0, Release), vm_space.rs:140 fetch_or(1, Acquire).
+   页表遍历当作一次 Relaxed 读, 这一步是近似: 语言模型里没有页表遍历和 TLB. p=1 是旧页表项, 0 是新的. *)
+{ p=1; c=0; }
+P0(atomic_int* p, atomic_int* c){
+  atomic_store_explicit(p,0,memory_order_release);
+  int r1 = atomic_fetch_or_explicit(c,0,memory_order_release);
+}
+P1(atomic_int* p, atomic_int* c){
+  int r1 = atomic_fetch_or_explicit(c,1,memory_order_acquire);
+  int r2 = atomic_load_explicit(p,memory_order_relaxed);
+}
+exists (0:r1=0 /\ 1:r2=1)

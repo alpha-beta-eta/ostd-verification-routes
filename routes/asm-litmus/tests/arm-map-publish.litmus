@@ -1,0 +1,15 @@
+AArch64 arm-map-publish
+(* ostd/src/mm/page_table/node/mod.rs:238 store_pte(Release). P0 先写好页面内容 d (物理页 PA(d)), 再把它映射到 x.
+   问题: P1 经新映射读 x, 不缺页却读到初始化之前的内容. *)
+{
+ int d=0; int x=7;
+ [PTE(x)]=(oa:PA(x),valid:0);
+ 0:X1=d; 0:X3=PTE(x);
+ pteval_t 0:X0=(oa:PA(d),valid:1);
+ 1:X1=x;
+}
+ P0            | P1          ;
+ MOV W2,#1     | MOV W2,#9   ;
+ STR W2,[X1]   | LDR W2,[X1] ;
+ STLR X0,[X3]  |             ;
+exists (1:X2=0)

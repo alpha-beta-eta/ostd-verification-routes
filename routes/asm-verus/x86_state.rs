@@ -52,6 +52,14 @@ pub spec const FS_BASE: int = 0xC000_0100;
 pub spec const GS_BASE: int = 0xC000_0101;
 pub spec const KERNEL_GS_BASE: int = 0xC000_0102;
 
+// Ghost entries of `sys`: per-CPU facts that no register holds. They live in
+// `sys` because they change with it when a task moves to another CPU. No
+// instruction writes them; register numbers are never negative.
+/// Address of this CPU's `.cpu_local` region, as chosen by the boot code.
+pub spec const CPU_LOCAL_BASE: int = -1;
+/// How many live guards or callers on this CPU rely on interrupts being off.
+pub spec const IRQ_OFF_USERS: int = -2;
+
 pub spec const CF: u64 = 0x1;
 pub spec const ZF: u64 = 0x40;
 pub spec const IF: u64 = 0x200;
@@ -80,6 +88,19 @@ pub open spec fn flags_ok(a: u64, b: u64) -> bool {
 /// Everything but the general registers is unchanged.
 pub open spec fn same_but_r(s: Cpu, s2: Cpu) -> bool {
     s2 == (Cpu { r: s2.r, ..s })
+}
+
+/// `gs:[off]` is the CPU-local cell at offset `off` of this CPU. The boot and
+/// trap entry code keep this true in the kernel; between a `swapgs` to the user
+/// base and the one back it is false.
+pub open spec fn gs_is_cpu_local_base(s: Cpu) -> bool {
+    s.sys[GS_BASE] == s.sys[CPU_LOCAL_BASE]
+}
+
+/// What a kernel path that may sleep and move to another CPU still keeps.
+pub open spec fn cpu_kept(s: Cpu, t: Cpu) -> bool {
+    &&& gs_is_cpu_local_base(s) ==> gs_is_cpu_local_base(t)
+    &&& t.sys[IRQ_OFF_USERS] == s.sys[IRQ_OFF_USERS]
 }
 
 pub open spec fn is_reg(i: int) -> bool {

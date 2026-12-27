@@ -1,0 +1,12 @@
+X86_64 x86-virtio-notify
+(* virtio 队列 (驱动代码在 kernel, 不是汇编处; 它决定门铃之前内存部分的次序). 设备按另一个 CPU 上的线程处理, 如 QEMU 或 vhost;
+   真实的不一致 DMA 设备不在此列. P0: queue.rs:357-361 写 idx, fence(SeqCst), should_notify (:489-494) 读 used.flags.
+   P1 (设备): 清 NO_NOTIFY 标志 g, 全屏障, 再查 idx.
+   问题: 驱动认为不用通知, 设备又没看到新的 idx, 队列停住. *)
+(* fence(SeqCst) 编译成 lock orl $0,(%rsp), herd 不支持, 换成同为全屏障的 mfence. *)
+{ int i=0; int g=1; int64_t 0:rax=9; int64_t 1:rax=9; }
+ P0            | P1            ;
+ movl $1,(i)   | movl $0,(g)   ;
+ mfence        | mfence        ;
+ movl (g),%eax | movl (i),%eax ;
+exists (0:rax=1 /\ 1:rax=0)

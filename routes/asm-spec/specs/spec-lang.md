@@ -1,7 +1,7 @@
 # 汇编规约的记法和格式
 
 本文件规定 `specs/*.jsonl` 中每条规约的格式和记法。对象是 asterinas
-`2912c5390` 中 OSTD 的 108 处汇编（`results/asm-classes.jsonl` 中 `kind` 为
+`2912c5390` 中 OSTD 的 123 处汇编（`results/asm-classes.jsonl` 中 `kind` 为
 `asm` 的行）。
 
 ## 每处汇编一条记录

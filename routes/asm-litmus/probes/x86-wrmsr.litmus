@@ -1,0 +1,6 @@
+X86_64 x86-wrmsr
+(* arch/x86/kernel/apic/x2apic.rs:76, 发 IPI *)
+{ }
+ P0 ;
+ wrmsr ;
+exists (true)

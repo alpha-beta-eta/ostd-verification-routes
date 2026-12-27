@@ -1,0 +1,16 @@
+RISCV riscv-switch-no-acq
+(* 变体: 抢任务没有 aq *)
+(* 上下文切换. P0 在旧 CPU 上: context_switch 保存 ctx, 随后 after_switching_to 以 Release 清 switched_to_cpu (task/processor.rs:134);
+   P1 在新 CPU 上: compare_exchange(false, true, AcqRel, Relaxed) (task/processor.rs:104), 然后 context_switch 读 ctx.
+   问题: P1 抢到任务, 却读到保存之前的 ctx. 保存与恢复的汇编是 arch/riscv/task/switch.S. compare_exchange 编译成 amoor.w.aqrl. *)
+{
+ c=0; f=1;
+ 0:x1=c; 0:x4=f; 0:x2=1;
+ 1:x1=c; 1:x4=f; 1:x2=9; 1:x5=1;
+}
+ P0            | P1                      ;
+ sd x2,0(x1)   | amoor.w.rl   x6,x5,(x4) ;
+ fence rw,w    | bne x6,x0,L0            ;
+ sw x0,0(x4)   | ld x2,0(x1)             ;
+               | L0:                     ;
+exists (1:x6=0 /\ 1:x2=0)

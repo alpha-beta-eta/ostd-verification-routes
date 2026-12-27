@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 //! x86-64: single-instruction asm! sites, the `*_fallible` functions, and VMX: 37 sites.
 //!
-//! Interrupts taken between two instructions of a site are not modelled, except
-//! where a site waits for one. `io` records only accesses made by the site itself.
+//! Interrupts taken between two instructions of a site, or between two iterations
+//! of a `rep`, are not modelled, except where a site waits for one. `io` records only accesses made by the site itself.
 use vstd::prelude::*;
 
 use crate::common::*;
@@ -167,14 +167,26 @@ pub open spec fn gsa(s: Cpu, off: u64) -> int {
     s.sys[GS_BASE] + off
 }
 
+/// The address of the CPU-local variable at offset `off` of this CPU. The
+/// contracts speak of this one; it is `gsa` only if the GS base is right.
+pub open spec fn var_at(s: Cpu, off: u64) -> int {
+    s.sys[CPU_LOCAL_BASE] + off
+}
+
+/// The current value of that variable.
+pub open spec fn var(s: Cpu, off: u64, w: nat) -> nat {
+    rd(s.mem, var_at(s, off), w)
+}
+
 /// `off` names a `w`-byte CPU-local cell of this CPU that we own.
 pub open spec fn local_req(s: Cpu, off: u64, w: nat) -> bool {
     &&& width_ok(w)
-    &&& gsa(s, off) + w <= 0x1_0000_0000_0000_0000
-    &&& owns(s.mem, gsa(s, off), w as int)
+    &&& gs_is_cpu_local_base(s)
+    &&& var_at(s, off) + w <= 0x1_0000_0000_0000_0000
+    &&& owns(s.mem, var_at(s, off), w as int)
 }
 
-/// The current value of the cell.
+/// The value at `gs:[off]`, which is what the instructions see.
 pub open spec fn cell(s: Cpu, off: u64, w: nat) -> nat {
     rd(s.mem, gsa(s, off), w)
 }
@@ -188,7 +200,7 @@ pub open spec fn rmw_i(s: Cpu, off: u64, w: nat, new: nat, f: u64) -> Cpu {
 pub open spec fn rmw_frame(s: Cpu, off: u64, w: nat, s2: Cpu) -> bool {
     &&& s2 == (Cpu { mem: s2.mem, rflags: s2.rflags, ..s })
     &&& flags_ok(s.rflags, s2.rflags)
-    &&& mem_frame(s.mem, s2.mem, gsa(s, off), w as int)
+    &&& mem_frame(s.mem, s2.mem, var_at(s, off), w as int)
 }
 
 pub proof fn rmw_ok(s: Cpu, off: u64, w: nat, new: nat, f: u64)
@@ -198,7 +210,8 @@ pub proof fn rmw_ok(s: Cpu, off: u64, w: nat, new: nat, f: u64)
         flags_ok(s.rflags, f),
     ensures
         rmw_frame(s, off, w, rmw_i(s, off, w, new, f)),
-        cell(rmw_i(s, off, w, new, f), off, w) == new,
+        var(rmw_i(s, off, w, new, f), off, w) == new,
+        cell(s, off, w) == var(s, off, w),
 {
     wr_at(s.mem, gsa(s, off), w, new);
     rd_wr_same(s.mem, gsa(s, off), w, new);
@@ -220,9 +233,10 @@ pub proof fn local_witness(w: nat) -> (s: Cpu)
         width_ok(w),
     ensures
         local_req(s, 0x10, w),
-        cell(s, 0x10, w) == 0,
+        var(s, 0x10, w) == 0,
 {
-    let s = setsys(cpu0(), GS_BASE, 0xffff_ffff_8000_0000);
+    let base = 0xffff_ffff_8000_0000;
+    let s = setsys(setsys(cpu0(), GS_BASE, base), CPU_LOCAL_BASE, base);
     reveal_with_fuel(rd, 9);
     s
 }
@@ -232,7 +246,7 @@ pub proof fn local_witness(w: nat) -> (s: Cpu)
 // 前提: offset 是本 CPU 上某个 w 字节 CPU-local 变量的偏移, 这个变量归调用者; GS 基址等于本 CPU 的 CPU-local 基址.
 // 保证: 变量变为旧值加 val, 溢出时按 2^(8w) 回绕. 有符号数用补码, 结论相同. 只用寄存器的低 w 字节. 其他内存, 所有寄存器和系统寄存器不变, 标志位只改算术标志.
 // 注意: 读, 算, 写在一条指令里完成, 不会被本 CPU 的中断拆开, 任务也不会在中间迁移. 没有 lock 前缀, 对别的 CPU 不是原子的.
-// 注意: GS 基址是否正确没有写进形式前提, 形式前提只要求这个地址上的字节归调用者. 它是全局不变量, 由启动和陷入入口的代码保持.
+// 注意: GS 基址正确是全局不变量, 由启动和陷入入口的代码保持. 形式前提用 gs_is_cpu_local_base 要求它, 正确的基址是模型中的幽灵量 CPU_LOCAL_BASE. 保证说的是按正确基址算出的那个变量, 所以证明要用到这条前提.
 // 注意: 指令会改算术标志. asm! 没有声明 preserves_flags, 这是对的.
 pub open spec fn add_assign_asm(s: Cpu, ro: int, rv: int, w: nat, f: u64, s2: Cpu) -> bool {
     let (old, v) = (cell(s, s.r[ro], w), low(s.r[rv], w));
@@ -246,7 +260,7 @@ pub open spec fn add_assign_req(s: Cpu, off: u64, w: nat) -> bool {
 
 pub open spec fn add_assign_ens(s: Cpu, off: u64, w: nat, val: u64, s2: Cpu) -> bool {
     &&& rmw_frame(s, off, w, s2)
-    &&& cell(s2, off, w) == (cell(s, off, w) + low(val, w)) % (pow256(w) as int)
+    &&& var(s2, off, w) == (var(s, off, w) + low(val, w)) % (pow256(w) as int)
 }
 
 pub proof fn add_assign_ok(s: Cpu, ro: int, rv: int, w: nat, f: u64, s2: Cpu)
@@ -285,7 +299,7 @@ pub unsafe fn add_assign(offset: usize, val: u64, w: Ghost<nat>, Tracked(h): Tra
 // 前提: offset 是本 CPU 上某个 w 字节 CPU-local 变量的偏移, 这个变量归调用者; GS 基址等于本 CPU 的 CPU-local 基址.
 // 保证: 变量变为旧值减 val, 不够减时按 2^(8w) 回绕. 有符号数用补码, 结论相同. 只用寄存器的低 w 字节. 其他内存, 所有寄存器和系统寄存器不变, 标志位只改算术标志.
 // 注意: 读, 算, 写在一条指令里完成, 不会被本 CPU 的中断拆开, 任务也不会在中间迁移. 没有 lock 前缀, 对别的 CPU 不是原子的.
-// 注意: GS 基址是否正确没有写进形式前提, 形式前提只要求这个地址上的字节归调用者. 它是全局不变量, 由启动和陷入入口的代码保持.
+// 注意: GS 基址正确是全局不变量, 由启动和陷入入口的代码保持. 形式前提用 gs_is_cpu_local_base 要求它, 正确的基址是模型中的幽灵量 CPU_LOCAL_BASE. 保证说的是按正确基址算出的那个变量, 所以证明要用到这条前提.
 // 注意: 指令会改算术标志. asm! 没有声明 preserves_flags, 这是对的.
 pub open spec fn sub_assign_asm(s: Cpu, ro: int, rv: int, w: nat, f: u64, s2: Cpu) -> bool {
     let (old, v) = (cell(s, s.r[ro], w), low(s.r[rv], w));
@@ -299,7 +313,7 @@ pub open spec fn sub_assign_req(s: Cpu, off: u64, w: nat) -> bool {
 
 pub open spec fn sub_assign_ens(s: Cpu, off: u64, w: nat, val: u64, s2: Cpu) -> bool {
     &&& rmw_frame(s, off, w, s2)
-    &&& cell(s2, off, w) == (cell(s, off, w) - low(val, w)) % (pow256(w) as int)
+    &&& var(s2, off, w) == (var(s, off, w) - low(val, w)) % (pow256(w) as int)
 }
 
 pub proof fn sub_assign_ok(s: Cpu, ro: int, rv: int, w: nat, f: u64, s2: Cpu)
@@ -338,7 +352,7 @@ pub unsafe fn sub_assign(offset: usize, val: u64, w: Ghost<nat>, Tracked(h): Tra
 // 前提: offset 是本 CPU 上某个 w 字节 CPU-local 变量的偏移, 这个变量归调用者; GS 基址等于本 CPU 的 CPU-local 基址.
 // 保证: 变量变为旧值与 val 按位与的结果. 只用寄存器的低 w 字节. 其他内存, 所有寄存器和系统寄存器不变, 标志位只改算术标志.
 // 注意: 读, 算, 写在一条指令里完成, 不会被本 CPU 的中断拆开, 任务也不会在中间迁移. 没有 lock 前缀, 对别的 CPU 不是原子的.
-// 注意: GS 基址是否正确没有写进形式前提, 形式前提只要求这个地址上的字节归调用者. 它是全局不变量, 由启动和陷入入口的代码保持.
+// 注意: GS 基址正确是全局不变量, 由启动和陷入入口的代码保持. 形式前提用 gs_is_cpu_local_base 要求它, 正确的基址是模型中的幽灵量 CPU_LOCAL_BASE. 保证说的是按正确基址算出的那个变量, 所以证明要用到这条前提.
 // 注意: 指令会改算术标志. asm! 没有声明 preserves_flags, 这是对的.
 pub open spec fn bitand_assign_asm(s: Cpu, ro: int, rv: int, w: nat, f: u64, s2: Cpu) -> bool {
     let (old, v) = (cell(s, s.r[ro], w), low(s.r[rv], w));
@@ -352,7 +366,7 @@ pub open spec fn bitand_assign_req(s: Cpu, off: u64, w: nat) -> bool {
 
 pub open spec fn bitand_assign_ens(s: Cpu, off: u64, w: nat, val: u64, s2: Cpu) -> bool {
     &&& rmw_frame(s, off, w, s2)
-    &&& cell(s2, off, w) == (cell(s, off, w) as u64) & low(val, w)
+    &&& var(s2, off, w) == (var(s, off, w) as u64) & low(val, w)
 }
 
 pub proof fn bitand_assign_ok(s: Cpu, ro: int, rv: int, w: nat, f: u64, s2: Cpu)
@@ -392,7 +406,7 @@ pub unsafe fn bitand_assign(offset: usize, val: u64, w: Ghost<nat>, Tracked(h): 
 // 前提: offset 是本 CPU 上某个 w 字节 CPU-local 变量的偏移, 这个变量归调用者; GS 基址等于本 CPU 的 CPU-local 基址.
 // 保证: 变量变为旧值与 val 按位或的结果. 只用寄存器的低 w 字节. 其他内存, 所有寄存器和系统寄存器不变, 标志位只改算术标志.
 // 注意: 读, 算, 写在一条指令里完成, 不会被本 CPU 的中断拆开, 任务也不会在中间迁移. 没有 lock 前缀, 对别的 CPU 不是原子的.
-// 注意: GS 基址是否正确没有写进形式前提, 形式前提只要求这个地址上的字节归调用者. 它是全局不变量, 由启动和陷入入口的代码保持.
+// 注意: GS 基址正确是全局不变量, 由启动和陷入入口的代码保持. 形式前提用 gs_is_cpu_local_base 要求它, 正确的基址是模型中的幽灵量 CPU_LOCAL_BASE. 保证说的是按正确基址算出的那个变量, 所以证明要用到这条前提.
 // 注意: 指令会改算术标志. asm! 没有声明 preserves_flags, 这是对的.
 pub open spec fn bitor_assign_asm(s: Cpu, ro: int, rv: int, w: nat, f: u64, s2: Cpu) -> bool {
     let (old, v) = (cell(s, s.r[ro], w), low(s.r[rv], w));
@@ -406,7 +420,7 @@ pub open spec fn bitor_assign_req(s: Cpu, off: u64, w: nat) -> bool {
 
 pub open spec fn bitor_assign_ens(s: Cpu, off: u64, w: nat, val: u64, s2: Cpu) -> bool {
     &&& rmw_frame(s, off, w, s2)
-    &&& cell(s2, off, w) == (cell(s, off, w) as u64) | low(val, w)
+    &&& var(s2, off, w) == (var(s, off, w) as u64) | low(val, w)
 }
 
 pub proof fn bitor_assign_ok(s: Cpu, ro: int, rv: int, w: nat, f: u64, s2: Cpu)
@@ -446,7 +460,7 @@ pub unsafe fn bitor_assign(offset: usize, val: u64, w: Ghost<nat>, Tracked(h): T
 // 前提: offset 是本 CPU 上某个 w 字节 CPU-local 变量的偏移, 这个变量归调用者; GS 基址等于本 CPU 的 CPU-local 基址.
 // 保证: 变量变为旧值与 val 按位异或的结果. 只用寄存器的低 w 字节. 其他内存, 所有寄存器和系统寄存器不变, 标志位只改算术标志.
 // 注意: 读, 算, 写在一条指令里完成, 不会被本 CPU 的中断拆开, 任务也不会在中间迁移. 没有 lock 前缀, 对别的 CPU 不是原子的.
-// 注意: GS 基址是否正确没有写进形式前提, 形式前提只要求这个地址上的字节归调用者. 它是全局不变量, 由启动和陷入入口的代码保持.
+// 注意: GS 基址正确是全局不变量, 由启动和陷入入口的代码保持. 形式前提用 gs_is_cpu_local_base 要求它, 正确的基址是模型中的幽灵量 CPU_LOCAL_BASE. 保证说的是按正确基址算出的那个变量, 所以证明要用到这条前提.
 // 注意: 指令会改算术标志. asm! 没有声明 preserves_flags, 这是对的.
 pub open spec fn bitxor_assign_asm(s: Cpu, ro: int, rv: int, w: nat, f: u64, s2: Cpu) -> bool {
     let (old, v) = (cell(s, s.r[ro], w), low(s.r[rv], w));
@@ -460,7 +474,7 @@ pub open spec fn bitxor_assign_req(s: Cpu, off: u64, w: nat) -> bool {
 
 pub open spec fn bitxor_assign_ens(s: Cpu, off: u64, w: nat, val: u64, s2: Cpu) -> bool {
     &&& rmw_frame(s, off, w, s2)
-    &&& cell(s2, off, w) == (cell(s, off, w) as u64) ^ low(val, w)
+    &&& var(s2, off, w) == (var(s, off, w) as u64) ^ low(val, w)
 }
 
 pub proof fn bitxor_assign_ok(s: Cpu, ro: int, rv: int, w: nat, f: u64, s2: Cpu)
@@ -507,15 +521,15 @@ pub open spec fn gs_store_i(s: Cpu, ro: int, rv: int, w: nat) -> Cpu {
 
 pub open spec fn gs_store_ens(s: Cpu, off: u64, w: nat, val: u64, s2: Cpu) -> bool {
     &&& s2 == (Cpu { mem: s2.mem, ..s })
-    &&& mem_frame(s.mem, s2.mem, gsa(s, off), w as int)
-    &&& cell(s2, off, w) == low(val, w)
+    &&& mem_frame(s.mem, s2.mem, var_at(s, off), w as int)
+    &&& var(s2, off, w) == low(val, w)
 }
 
 pub proof fn gs_load_ok(s: Cpu, ro: int, d: int, w: nat)
     requires
-        width_ok(w),
+        local_req(s, s.r[ro], w),
     ensures
-        low(gs_load_i(s, ro, d, w).r[d], w) == cell(s, s.r[ro], w),
+        low(gs_load_i(s, ro, d, w).r[d], w) == var(s, s.r[ro], w),
 {
     cell_bound(s, s.r[ro], w);
     width_facts(s.r[d], cell(s, s.r[ro], w) as u64, w);
@@ -537,7 +551,7 @@ pub proof fn gs_store_ok(s: Cpu, ro: int, rv: int, w: nat)
 // 保证: 输出寄存器的低 w 字节等于变量的值. 内存, 标志位, 系统寄存器和其他寄存器不变, 所以 readonly 成立.
 // 注意: 1, 2 字节的 mov 保留输出寄存器原来的高位, 所以规约只说低 w 字节. Rust 按类型只取低位, 没有问题.
 // 注意: 返回后中断或迁移都可能让这个值过期. 读这一步本身不会被中断拆开.
-// 注意: GS 基址是否正确没有写进形式前提, 形式前提只要求这个地址上的字节归调用者. 它是全局不变量, 由启动和陷入入口的代码保持.
+// 注意: GS 基址正确是全局不变量, 由启动和陷入入口的代码保持. 形式前提用 gs_is_cpu_local_base 要求它, 正确的基址是模型中的幽灵量 CPU_LOCAL_BASE. 保证说的是按正确基址算出的那个变量, 所以证明要用到这条前提.
 pub open spec fn local_load_asm(s: Cpu, ro: int, d: int, w: nat, s2: Cpu) -> bool {
     s2 == gs_load_i(s, ro, d, w)  // mov d, gs:[ro]
 }
@@ -547,7 +561,7 @@ pub open spec fn local_load_req(s: Cpu, off: u64, w: nat) -> bool {
 }
 
 pub open spec fn local_load_ens(s: Cpu, off: u64, w: nat, ret: u64, s2: Cpu) -> bool {
-    low(ret, w) == cell(s, off, w) && same_but_r(s, s2) && s2.r[RSP] == s.r[RSP]
+    low(ret, w) == var(s, off, w) && same_but_r(s, s2) && s2.r[RSP] == s.r[RSP]
 }
 
 pub proof fn local_load_ok(s: Cpu, ro: int, d: int, w: nat, s2: Cpu)
@@ -584,7 +598,7 @@ pub unsafe fn local_load(offset: usize, w: Ghost<nat>, Tracked(h): Tracked<&mut 
 // 前提: offset 是本 CPU 上某个 w 字节 CPU-local 变量的偏移, 这个变量归调用者; GS 基址等于本 CPU 的 CPU-local 基址.
 // 保证: 变量变为 val 的低 w 字节. 其他内存, 寄存器, 系统寄存器和标志位不变.
 // 注意: 写这一步不会被本 CPU 的中断拆开. 如果写入的值是先读出再算出来的, 整个过程仍可能被中断打断.
-// 注意: GS 基址是否正确没有写进形式前提, 形式前提只要求这个地址上的字节归调用者. 它是全局不变量, 由启动和陷入入口的代码保持.
+// 注意: GS 基址正确是全局不变量, 由启动和陷入入口的代码保持. 形式前提用 gs_is_cpu_local_base 要求它, 正确的基址是模型中的幽灵量 CPU_LOCAL_BASE. 保证说的是按正确基址算出的那个变量, 所以证明要用到这条前提.
 pub open spec fn local_store_asm(s: Cpu, ro: int, rv: int, w: nat, s2: Cpu) -> bool {
     s2 == gs_store_i(s, ro, rv, w)  // mov gs:[ro], rv
 }
@@ -631,7 +645,7 @@ pub unsafe fn local_store(offset: usize, val: u64, w: Ghost<nat>, Tracked(h): Tr
 // 保证: 返回变量的 8 个字节. 内存, 标志位, 系统寄存器和其他寄存器不变, 所以 readonly 成立.
 // 注意: 模板没有写宽度, 用的是 64 位寄存器. 宏里的 T 默认是 Sized, 所以指针都是 8 字节, 宽度相符.
 // 注意: 规约只说位模式. 返回的指针能不能解引用, 函数指针是否非空, 取决于当初写入的值.
-// 注意: GS 基址是否正确没有写进形式前提, 形式前提只要求这个地址上的字节归调用者. 它是全局不变量, 由启动和陷入入口的代码保持.
+// 注意: GS 基址正确是全局不变量, 由启动和陷入入口的代码保持. 形式前提用 gs_is_cpu_local_base 要求它, 正确的基址是模型中的幽灵量 CPU_LOCAL_BASE. 保证说的是按正确基址算出的那个变量, 所以证明要用到这条前提.
 pub open spec fn local_load_ptr_asm(s: Cpu, ro: int, d: int, s2: Cpu) -> bool {
     s2 == gs_load_i(s, ro, d, 8)  // mov d, gs:[ro]
 }
@@ -641,7 +655,7 @@ pub open spec fn local_load_ptr_req(s: Cpu, off: u64) -> bool {
 }
 
 pub open spec fn local_load_ptr_ens(s: Cpu, off: u64, ret: u64, s2: Cpu) -> bool {
-    ret == cell(s, off, 8) && same_but_r(s, s2) && s2.r[RSP] == s.r[RSP]
+    ret == var(s, off, 8) && same_but_r(s, s2) && s2.r[RSP] == s.r[RSP]
 }
 
 pub proof fn local_load_ptr_ok(s: Cpu, ro: int, d: int, s2: Cpu)
@@ -678,7 +692,7 @@ pub unsafe fn local_load_ptr(offset: usize, Tracked(h): Tracked<&mut CpuTok>) ->
 // 前提: offset 是本 CPU 上某个 8 字节 CPU-local 变量的偏移, 这个变量归调用者; GS 基址等于本 CPU 的 CPU-local 基址.
 // 保证: 变量的 8 个字节变为 val. 其他内存, 寄存器, 系统寄存器和标志位不变.
 // 注意: 把指针存进 CPU-local 变量不会延长它指向的对象的寿命, 这由调用者负责.
-// 注意: GS 基址是否正确没有写进形式前提, 形式前提只要求这个地址上的字节归调用者. 它是全局不变量, 由启动和陷入入口的代码保持.
+// 注意: GS 基址正确是全局不变量, 由启动和陷入入口的代码保持. 形式前提用 gs_is_cpu_local_base 要求它, 正确的基址是模型中的幽灵量 CPU_LOCAL_BASE. 保证说的是按正确基址算出的那个变量, 所以证明要用到这条前提.
 pub open spec fn local_store_ptr_asm(s: Cpu, ro: int, rv: int, s2: Cpu) -> bool {
     s2 == gs_store_i(s, ro, rv, 8)  // mov gs:[ro], rv
 }
@@ -724,17 +738,17 @@ pub unsafe fn local_store_ptr(offset: usize, val: u64, Tracked(h): Tracked<&mut 
 // 前提: offset 是本 CPU 上某个 1 字节 CPU-local 变量的偏移, 这个变量归调用者; GS 基址等于本 CPU 的 CPU-local 基址. 变量的字节是 0 或 1.
 // 保证: 输出的低 8 位等于变量的字节, 是 0 或 1. 内存, 标志位, 系统寄存器和其他寄存器不变, 所以 readonly 成立.
 // 注意: 字节是 0 或 1 只由 debug_assert 检查. 正式版中若是别的值, 后面的 val == 1 会得到 false, 不会产生非法的 bool.
-// 注意: GS 基址是否正确没有写进形式前提, 形式前提只要求这个地址上的字节归调用者. 它是全局不变量, 由启动和陷入入口的代码保持.
+// 注意: GS 基址正确是全局不变量, 由启动和陷入入口的代码保持. 形式前提用 gs_is_cpu_local_base 要求它, 正确的基址是模型中的幽灵量 CPU_LOCAL_BASE. 保证说的是按正确基址算出的那个变量, 所以证明要用到这条前提.
 pub open spec fn local_load_bool_asm(s: Cpu, ro: int, d: int, s2: Cpu) -> bool {
     s2 == gs_load_i(s, ro, d, 1)  // mov d, gs:[ro]
 }
 
 pub open spec fn local_load_bool_req(s: Cpu, off: u64) -> bool {
-    local_req(s, off, 1) && cell(s, off, 1) <= 1
+    local_req(s, off, 1) && var(s, off, 1) <= 1
 }
 
 pub open spec fn local_load_bool_ens(s: Cpu, off: u64, ret: u64, s2: Cpu) -> bool {
-    low(ret, 1) == cell(s, off, 1) && low(ret, 1) <= 1 && same_but_r(s, s2) && s2.r[RSP] == s.r[RSP]
+    low(ret, 1) == var(s, off, 1) && low(ret, 1) <= 1 && same_but_r(s, s2) && s2.r[RSP] == s.r[RSP]
 }
 
 pub proof fn local_load_bool_ok(s: Cpu, ro: int, d: int, s2: Cpu)
@@ -770,7 +784,7 @@ pub unsafe fn local_load_bool(offset: usize, Tracked(h): Tracked<&mut CpuTok>) -
 // 作用: 用一条 mov 指令写 bool 类型的 CPU-local 变量, 写入的是 0 或 1.
 // 前提: offset 是本 CPU 上某个 1 字节 CPU-local 变量的偏移, 这个变量归调用者; GS 基址等于本 CPU 的 CPU-local 基址. val 的低 8 位是 0 或 1, 前一句 Rust 代码保证了这一点.
 // 保证: 变量的字节变为 val 的低 8 位, 仍是 0 或 1, 所以之后的 local_load_bool 满足前提. 其他内存, 寄存器, 系统寄存器和标志位不变.
-// 注意: GS 基址是否正确没有写进形式前提, 形式前提只要求这个地址上的字节归调用者. 它是全局不变量, 由启动和陷入入口的代码保持.
+// 注意: GS 基址正确是全局不变量, 由启动和陷入入口的代码保持. 形式前提用 gs_is_cpu_local_base 要求它, 正确的基址是模型中的幽灵量 CPU_LOCAL_BASE. 保证说的是按正确基址算出的那个变量, 所以证明要用到这条前提.
 pub open spec fn local_store_bool_asm(s: Cpu, ro: int, rv: int, s2: Cpu) -> bool {
     s2 == gs_store_i(s, ro, rv, 1)  // mov gs:[ro], rv
 }
@@ -780,7 +794,7 @@ pub open spec fn local_store_bool_req(s: Cpu, off: u64, val: u64) -> bool {
 }
 
 pub open spec fn local_store_bool_ens(s: Cpu, off: u64, val: u64, s2: Cpu) -> bool {
-    gs_store_ens(s, off, 1, val, s2) && cell(s2, off, 1) <= 1
+    gs_store_ens(s, off, 1, val, s2) && var(s2, off, 1) <= 1
 }
 
 pub proof fn local_store_bool_ok(s: Cpu, ro: int, rv: int, s2: Cpu)
@@ -1788,9 +1802,10 @@ pub unsafe fn memset_mmio(
 pub uninterp spec fn irq_shared() -> ISet<int>;
 
 /// `t` is a state in which the interrupted code may resume from `s`: iretq
-/// restores registers and flags, handlers wrote only shared memory. Nothing is
-/// said about the other parts.
+/// restores registers and flags, handlers wrote only shared memory. Handlers drop
+/// their guards before they return. Nothing is said about the other parts.
 pub open spec fn resumed(s: Cpu, t: Cpu) -> bool {
+    &&& cpu_kept(s, t)
     &&& t.r == s.r
     &&& t.rflags == s.rflags
     &&& t.mem.dom() == s.mem.dom()
@@ -1800,15 +1815,15 @@ pub open spec fn resumed(s: Cpu, t: Cpu) -> bool {
 // @site src/arch/x86/irq/ops.rs:36 level=derived name=enable_local_and_halt
 // 作用: 开中断并让 CPU 停下, 直到有中断把它唤醒.
 // 前提: 进入时 IF = 0; 调用者可以接受中断处理程序在这里运行, 也就是没有别的代码还依赖中断关闭.
-// 保证: 返回时 IF = 1, 其他标志位和寄存器不变. 不在 TDX 客户机中时, 停机之前没有可屏蔽中断插进来, 所以之前没处理的中断一定会唤醒 CPU, 不会丢失唤醒. 中断处理程序可能写过的内存不作保证, 其他内存不变.
+// 保证: 返回时 IF = 1, 其他标志位和寄存器不变. 不在 TDX 客户机中时, 停机之前没有可屏蔽中断插进来, 所以之前没处理的中断一定会唤醒 CPU, 不会丢失唤醒. 中断处理程序可能写过的内存不作保证, 其他内存不变. GS 基址若原来正确, 返回后仍正确, 依赖中断关闭的代码仍然没有, 所以重新关中断后可以再次调用.
 // 注意: 在 TDX 客户机中 (feature cvm_guest), 即使进入时 IF = 0 也可能丢失唤醒. hlt 触发 #VE, 此时 IF 已经是 1, trap_handler 因此先调用 enable_local_if 开中断, 然后才由 tdx-guest 发出 HLT 的 TDVMCALL. 中断若在这两步之间到来, 就在停机之前处理完了, CPU 仍会停下, 直到下一个中断. 源码注释的保证在这里不成立. 下面的 halt_lost_wakeup_tdx 给出了例子.
-// 注意: "没有别的代码还依赖中断关闭" 没有写进形式前提.
+// 注意: "没有别的代码还依赖中断关闭" 写成幽灵量 IRQ_OFF_USERS = 0. 它数的是本 CPU 上还依赖中断关闭的守卫和调用者. 违反时处理程序可能改动别的代码正在用的数据, 或者死锁, 模型只记这个数, 不推导这些后果. halt_cpu 先用 forget 丢掉自己的守卫, 前面的 might_sleep 已检查没有别的守卫. 汇编规约都不增减这个数, 增减要由 disable_local 和守卫的规约给出, 这里还没有.
 // 注意: nomem 不成立. 中断处理程序在 hlt 处运行, 会读写内存, 编译器却可以认为内存没有被访问过. 下面的 halt_nomem_false 给出了内存改变的例子. 用同样选项编译的小程序中, 等待普通静态变量的循环只读一次变量, 之后不再读; 去掉 nomem 就每次都读.
 // 注意: 现有的三个调用者不受影响. timer/apic.rs 用 Once, kernel/tsc.rs 用原子变量, task/preempt/mod.rs 的 halt_cpu 自己不等待变量, 外层的空闲循环 (kernel/core/src/init.rs) 等的是 Once 和进程状态中的原子变量. 建议去掉 nomem.
 // 注意: IF 从 0 变为 1. Rust 参考中 preserves_flags 只要求保持算术状态标志 (以及浮点状态), 不包括 IF, 所以这一项按字面没有违反.
 // 注意: 函数没有标为 unsafe, 也没有检查 IF = 0, 源码的 FIXME 承认应当标为 unsafe. IF 已经是 1 时, 中断可以在 sti 与 hlt 之间到来, 下面的 halt_lost_wakeup 说明这时会丢失唤醒. 现有的三个调用者进入时 IF 都是 0.
 // 注意: 只有 sti 之后的一条指令不响应可屏蔽中断. NMI 不受这个限制, 它若恰好在两条指令之间到来, 是否仍有保护, 规约没有涵盖.
-// 注意: 唤醒 CPU 的也可能是 NMI 等其他事件, 所以返回不代表等待的条件已经成立, 调用者要重新检查. 处理程序若切换任务, 返回时可能已在另一个 CPU 上, 所以规约没有对系统寄存器等每 CPU 状态作保证.
+// 注意: 唤醒 CPU 的也可能是 NMI 等其他事件, 所以返回不代表等待的条件已经成立, 调用者要重新检查. 处理程序若切换任务, 返回时可能已在另一个 CPU 上, 所以除了上面说的两条, 规约没有对系统寄存器等每 CPU 状态作保证.
 /// Whether this kernel runs as a TDX guest.
 pub uninterp spec fn tdx_guest() -> bool;
 
@@ -1822,11 +1837,13 @@ pub open spec fn enable_local_and_halt_asm(s: Cpu, tdx: bool, early: bool, s2: C
 }
 
 pub open spec fn enable_local_and_halt_req(s: Cpu) -> bool {
-    s.rflags & IF == 0
+    s.rflags & IF == 0 && s.sys[IRQ_OFF_USERS] == 0
 }
 
 pub open spec fn enable_local_and_halt_ens(s: Cpu, tdx: bool, early: bool, s2: Cpu) -> bool {
     &&& !tdx ==> !early
+    &&& cpu_kept(s, s2)
+    &&& s2.sys[IRQ_OFF_USERS] == 0
     &&& s2.r == s.r
     &&& s2.rflags & IF == IF
     &&& s2.rflags & !IF == s.rflags & !IF
@@ -1908,14 +1925,92 @@ pub fn enable_local_and_halt(Tracked(h): Tracked<&mut CpuTok>) -> (early: Ghost<
 
 // ============================================================ fallible user access
 /// `s` with the per-CPU system state of `t`. Handling a page fault changes CR2,
-/// and may sleep and resume on another CPU.
+/// and may sleep and resume on another CPU. The FPU then holds another task's
+/// state: it is saved before the switch and reloaded only on return to user mode.
 pub open spec fn percpu(s: Cpu, t: Cpu) -> Cpu {
-    Cpu { sys: t.sys, vmcs: t.vmcs, vmcs_ptr: t.vmcs_ptr, vmx_on: t.vmx_on, ..s }
+    Cpu {
+        sys: t.sys,
+        fpu: t.fpu,
+        vmcs: t.vmcs,
+        vmcs_ptr: t.vmcs_ptr,
+        vmx_on: t.vmx_on,
+        ..s
+    }
 }
 
 /// Without user addresses there is no page fault, so that state is unchanged.
 pub open spec fn percpu_ok(s: Cpu, t: Cpu, kernel_only: bool) -> bool {
-    kernel_only ==> percpu(s, t) == s
+    cpu_kept(s, t) && (kernel_only ==> percpu(s, t) == s)
+}
+
+/// Code addresses named in `.ex_table`.
+pub ghost enum Label {
+    Move,
+    MemcpyExit,
+    Set,
+    MemsetExit,
+    Load,
+    LoadFault,
+    Cmpxchg,
+    CmpxchgFault,
+}
+
+/// Where the linker put each label.
+pub uninterp spec fn sym(l: Label) -> int;
+
+/// The linked exception table: (faulting instruction, recovery address).
+pub type ExTable = Seq<(int, int)>;
+
+/// Shows the contents of the table in the running image.
+pub type ExTok = Token<ExTable>;
+
+/// `ExTable::find_recovery_inst_addr`: the first matching item.
+pub open spec fn recovery(t: ExTable, ip: int) -> Option<int>
+    decreases t.len(),
+{
+    if t.len() == 0 {
+        None
+    } else if t[0].0 == ip {
+        Some(t[0].1)
+    } else {
+        recovery(t.drop_first(), ip)
+    }
+}
+
+/// An unresolved user page fault at `ip` resumes at `fix`.
+pub open spec fn has_fixup(t: ExTable, ip: Label, fix: Label) -> bool {
+    recovery(t, sym(ip)) == Some(sym(fix))
+}
+
+/// The table of the x86-64 kernel: these four items. Their order does not matter.
+pub open spec fn linked_ex() -> ExTable {
+    seq![
+        (sym(Label::Move), sym(Label::MemcpyExit)),
+        (sym(Label::Set), sym(Label::MemsetExit)),
+        (sym(Label::Load), sym(Label::LoadFault)),
+        (sym(Label::Cmpxchg), sym(Label::CmpxchgFault)),
+    ]
+}
+
+/// One table meets all four preconditions, as the labels are different addresses.
+pub proof fn linked_ex_ok()
+    requires
+        sym(Label::Move) != sym(Label::Set),
+        sym(Label::Move) != sym(Label::Load),
+        sym(Label::Move) != sym(Label::Cmpxchg),
+        sym(Label::Set) != sym(Label::Load),
+        sym(Label::Set) != sym(Label::Cmpxchg),
+        sym(Label::Load) != sym(Label::Cmpxchg),
+    ensures
+        has_fixup(linked_ex(), Label::Move, Label::MemcpyExit),
+        has_fixup(linked_ex(), Label::Set, Label::MemsetExit),
+        has_fixup(linked_ex(), Label::Load, Label::LoadFault),
+        has_fixup(linked_ex(), Label::Cmpxchg, Label::CmpxchgFault),
+{
+    reveal_with_fuel(recovery, 5);
+    let (t0, t1) = (linked_ex(), linked_ex().drop_first());
+    let (t2, t3) = (t1.drop_first(), t1.drop_first().drop_first());
+    assert(t1[0] == t0[1] && t2[0] == t0[2] && t3[0] == t0[3]);
 }
 
 pub open spec fn fallible_req(s: Cpu) -> bool {
@@ -1947,18 +2042,20 @@ pub proof fn fallible_witness() -> (s: Cpu)
 // @site src/arch/x86/mm/util.rs:3 level=derived name=memcpy_fallible
 // 作用: 用 rep movsb 复制 size 字节. 源或目的可以是用户内存. 遇到处理不了的缺页就停下, 返回还没有复制的字节数.
 // 前提: 源和目的各自是下列之一: 调用者拥有的内核内存, 有效的 MMIO 窗口, 与别人共享的内核映射, 或整个在用户空间. 进入时 DF = 0 (调用约定保证); 异常表中有这条指令的表项.
-// 保证: 返回值 r <= size, 前 size - r 个字节已复制, 目的中这一段以外的内存不变. 目的是调用者拥有的内存时, 写入的就是从源读到的字节. 源也是调用者拥有的内存且两段不重叠时, 读到的就是它原来的内容. 两边都不在用户空间时 r = 0, 并且系统寄存器等每 CPU 状态不变. 只改动 rax, rcx, rsi, rdi, 都是调用者保存的寄存器. 标志位不变.
+// 保证: 返回值 r <= size, 前 size - r 个字节已复制, 目的中这一段以外的内存不变. 目的是调用者拥有的内存时, 写入的就是从源读到的字节. 源也是调用者拥有的内存且两段不重叠时, 读到的就是它原来的内容. 两边都不在用户空间时 r = 0, 并且系统寄存器, 浮点状态等每 CPU 状态不变. 只改动 rax, rcx, rsi, rdi, 都是调用者保存的寄存器. 标志位不变.
 // 注意: 用户内存和共享内存随时可能被改写, 所以读到的内容只知道是"某个时刻的值", 写进去的内容不作保证.
-// 注意: 有用户地址时可能发生缺页. 处理程序会改 CR2, 也可能睡眠后换到别的 CPU, 所以这时规约对每 CPU 状态不作保证.
+// 注意: 有用户地址时可能发生缺页. 处理程序会改 CR2, 也可能睡眠. 睡眠时任务切换会换掉浮点寄存器, 醒来时也可能在别的 CPU 上. 所以这时规约对每 CPU 状态和浮点状态不作保证, 只保证 GS 基址若原来正确则仍正确, IRQ_OFF_USERS 不变.
+// 注意: rep 指令可以在两次迭代之间被中断. 中断引起的任务切换没有建模, 所以每 CPU 状态和浮点状态不变这一条, 要求途中没有因中断而切换任务.
 // 注意: 两段内存可以重叠. .S 文件的头部注释禁止虚拟地址重叠, 但 mm/io 的文档不禁止, 安全的 VmSpace::reader_writer 加上 read_fallible 就会以相同的源和目的调用它. 重叠时返回值和内存范围的保证仍成立, 只是后面读到的可能是刚写入的字节.
 // 注意: 缺页时 rcx 等于最后一次成功迭代之后的值, 这是 SDM 对 REP 前缀的规定, 所以返回值准确.
 // 注意: copy_from_mmio_fallible 用它从 MMIO 读到用户内存. 写用户内存缺页时, 这个字节可能已经从设备读出, 重试会再读一次, 放弃则会丢掉. 对读取有副作用的寄存器 (如 FIFO) 会丢数据.
-// 注意: 异常表中有对应表项这一条没有写进形式前提. 表项由同一个 .S 文件放进 .ex_table 段, 链接脚本保留这个段. 没有表项时, 处理不了的缺页会 panic.
+// 注意: 异常表的内容由令牌 ExTok 给出, 前提 has_fixup 要求按源码的查找方法能找到正确的恢复地址. 表项由同一个 .S 文件放进 .ex_table 段, 链接脚本保留这个段. 没有表项或没有注入缺页处理函数时, 处理不了的缺页会 panic; 转写对没有正确表项的情形不作任何描述.
 // 注意: 内核没有开启 SMAP, 所以这里没有 stac/clac. 将来开启时这四个文件都要改.
 /// Runs until `rcx` is 0 or an access of byte `k` ends in the fixup.
 pub open spec fn memcpy_fallible_asm(
     s: Cpu,
     win: ISet<int>,
+    ex: ExTable,
     k: nat,
     obs: spec_fn(int) -> u8,
     ext: Seq<Io>,
@@ -1971,7 +2068,11 @@ pub open spec fn memcpy_fallible_asm(
     &&& rep_movsb_i(s1, win, k, obs, ext, e)  // rep movsb
     &&& k < s.r[RDX] ==> may_fault(dst + k) || may_fault(src + k)
     &&& percpu_ok(s, t, dst >= max_user() && src >= max_user())
-    &&& s2 == percpu(setr(e, RAX, e.r[RCX]), t)  // mov rax, rcx; ret
+    // Without the right table entry nothing is known after a fault.
+    &&& k == s.r[RDX] || has_fixup(ex, Label::Move, Label::MemcpyExit) ==> s2 == percpu(
+        setr(e, RAX, e.r[RCX]),  // mov rax, rcx; ret
+        t,
+    )
 }
 
 /// User memory, shared or owned kernel memory, or a device window.
@@ -1980,8 +2081,16 @@ pub open spec fn fallible_side(s: Cpu, win: ISet<int>, a: u64, n: u64) -> bool {
     &&& accessible(s.mem, a as int, n as int) || (a >= max_user() && in_win(win, a as int, n as int))
 }
 
-pub open spec fn memcpy_fallible_req(s: Cpu, win: ISet<int>, dst: u64, src: u64, n: u64) -> bool {
+pub open spec fn memcpy_fallible_req(
+    s: Cpu,
+    win: ISet<int>,
+    ex: ExTable,
+    dst: u64,
+    src: u64,
+    n: u64,
+) -> bool {
     &&& fallible_req(s)
+    &&& has_fixup(ex, Label::Move, Label::MemcpyExit)
     &&& win_ok(win, s.mem)
     &&& fallible_side(s, win, dst, n)
     &&& fallible_side(s, win, src, n)
@@ -2009,6 +2118,7 @@ pub open spec fn memcpy_fallible_ens(
 pub proof fn memcpy_fallible_ok(
     s: Cpu,
     win: ISet<int>,
+    ex: ExTable,
     k: nat,
     obs: spec_fn(int) -> u8,
     ext: Seq<Io>,
@@ -2016,8 +2126,8 @@ pub proof fn memcpy_fallible_ok(
     s2: Cpu,
 )
     requires
-        memcpy_fallible_req(s, win, s.r[RDI], s.r[RSI], s.r[RDX]),
-        memcpy_fallible_asm(s, win, k, obs, ext, t, s2),
+        memcpy_fallible_req(s, win, ex, s.r[RDI], s.r[RSI], s.r[RDX]),
+        memcpy_fallible_asm(s, win, ex, k, obs, ext, t, s2),
     ensures
         memcpy_fallible_ens(s, win, s.r[RDI], s.r[RSI], s.r[RDX], s2.r[RAX], obs, s2),
         only_regs(s.r, s2.r, iset![RAX, RCX, RSI, RDI]),
@@ -2027,11 +2137,15 @@ pub proof fn memcpy_fallible_ok(
     rep_movsb_ok(s1, win, k, obs, ext, e);
 }
 
+pub open spec fn memcpy_ex() -> ExTable {
+    seq![(sym(Label::Move), sym(Label::MemcpyExit))]
+}
+
 /// Copying one byte from user address 0 to owned memory faults at once.
 pub proof fn memcpy_fallible_sat() -> (r: (Cpu, Cpu))
     ensures
-        memcpy_fallible_req(r.0, iset![], r.0.r[RDI], 0, 1),
-        memcpy_fallible_asm(r.0, iset![], 0, |i: int| 0u8, Seq::empty(), r.0, r.1),
+        memcpy_fallible_req(r.0, iset![], memcpy_ex(), r.0.r[RDI], 0, 1),
+        memcpy_fallible_asm(r.0, iset![], memcpy_ex(), 0, |i: int| 0u8, Seq::empty(), r.0, r.1),
 {
     let s = fallible_witness();
     let e = Cpu { io: s.io + Seq::<Io>::empty(), ..setr(s, RCX, 1) };
@@ -2043,9 +2157,9 @@ pub proof fn memcpy_fallible_sat() -> (r: (Cpu, Cpu))
 /// A fault at the destination is also possible: from owned memory to user address 0.
 pub proof fn memcpy_fallible_dst_fault() -> (r: (Cpu, Cpu))
     ensures
-        memcpy_fallible_req(r.0, iset![], 0, r.0.r[RSI], 1),
+        memcpy_fallible_req(r.0, iset![], memcpy_ex(), 0, r.0.r[RSI], 1),
         r.0.r[RSI] >= max_user(),
-        memcpy_fallible_asm(r.0, iset![], 0, |i: int| 0u8, Seq::empty(), r.0, r.1),
+        memcpy_fallible_asm(r.0, iset![], memcpy_ex(), 0, |i: int| 0u8, Seq::empty(), r.0, r.1),
         r.1.r[RAX] == 1,
 {
     let w = fallible_witness();
@@ -2061,10 +2175,18 @@ pub unsafe fn memcpy_fallible(
     src: *const u8,
     size: usize,
     Tracked(win): Tracked<&WinTok>,
+    Tracked(ex): Tracked<&ExTok>,
     Tracked(h): Tracked<&mut CpuTok>,
 ) -> (ret: (usize, Ghost<spec_fn(int) -> u8>))
     requires
-        memcpy_fallible_req(old(h)@, win@, dst as usize as u64, src as usize as u64, size as u64),
+        memcpy_fallible_req(
+            old(h)@,
+            win@,
+            ex@,
+            dst as usize as u64,
+            src as usize as u64,
+            size as u64,
+        ),
     ensures
         memcpy_fallible_ens(
             old(h)@,
@@ -2083,23 +2205,29 @@ pub unsafe fn memcpy_fallible(
 // @site src/arch/x86/mm/util.rs:4 level=derived name=memset_fallible
 // 作用: 用 rep stosb 把 size 个字节都设为 value. 目的可以是用户内存. 遇到处理不了的缺页就停下, 返回还没有写的字节数.
 // 前提: 目的是调用者拥有的内核内存, 与别人共享的内核映射, 或整个在用户空间; 进入时 DF = 0 (调用约定保证); 异常表中有这条指令的表项.
-// 保证: 返回值 r <= size, 前 size - r 个字节已写成 value, 这一段以外的内存不变. 目的不在用户空间时 r = 0, 并且系统寄存器等每 CPU 状态不变. 只改动 rax, rcx, rdi, 都是调用者保存的寄存器. 标志位不变.
+// 保证: 返回值 r <= size, 前 size - r 个字节已写成 value, 这一段以外的内存不变. 目的不在用户空间时 r = 0, 并且系统寄存器, 浮点状态等每 CPU 状态不变. 只改动 rax, rcx, rdi, 都是调用者保存的寄存器. 标志位不变.
 // 注意: 用户内存和共享内存随时可能被改写, 所以写进去的内容不作保证.
-// 注意: 有用户地址时可能发生缺页. 处理程序会改 CR2, 也可能睡眠后换到别的 CPU, 所以这时规约对每 CPU 状态不作保证.
-// 注意: 异常表中有对应表项这一条没有写进形式前提. 表项由同一个 .S 文件放进 .ex_table 段, 链接脚本保留这个段. 没有表项时, 处理不了的缺页会 panic.
+// 注意: 有用户地址时可能发生缺页. 处理程序会改 CR2, 也可能睡眠. 睡眠时任务切换会换掉浮点寄存器, 醒来时也可能在别的 CPU 上. 所以这时规约对每 CPU 状态和浮点状态不作保证, 只保证 GS 基址若原来正确则仍正确, IRQ_OFF_USERS 不变.
+// 注意: rep 指令可以在两次迭代之间被中断. 中断引起的任务切换没有建模, 所以每 CPU 状态和浮点状态不变这一条, 要求途中没有因中断而切换任务.
+// 注意: 异常表的内容由令牌 ExTok 给出, 前提 has_fixup 要求按源码的查找方法能找到正确的恢复地址. 表项由同一个 .S 文件放进 .ex_table 段, 链接脚本保留这个段. 没有表项或没有注入缺页处理函数时, 处理不了的缺页会 panic; 转写对没有正确表项的情形不作任何描述.
 // 注意: 缺页时 rcx 等于最后一次成功迭代之后的值, 这是 SDM 对 REP 前缀的规定, 所以返回值准确.
-pub open spec fn memset_fallible_asm(s: Cpu, k: nat, t: Cpu, s2: Cpu) -> bool {
+pub open spec fn memset_fallible_asm(s: Cpu, ex: ExTable, k: nat, t: Cpu, s2: Cpu) -> bool {
     let s1 = setr(s, RCX, s.r[RDX]);  // mov rcx, rdx
     let s1 = setr8(s1, RAX, s1.r[RSI]);  // mov al, sil
     let e = stosb_iter(s1, k);  // rep stosb
     &&& k <= s.r[RDX]
     &&& k < s.r[RDX] ==> may_fault(s.r[RDI] + k)
     &&& percpu_ok(s, t, s.r[RDI] >= max_user())
-    &&& s2 == percpu(setr(e, RAX, e.r[RCX]), t)  // mov rax, rcx; ret
+    // Without the right table entry nothing is known after a fault.
+    &&& k == s.r[RDX] || has_fixup(ex, Label::Set, Label::MemsetExit) ==> s2 == percpu(
+        setr(e, RAX, e.r[RCX]),  // mov rax, rcx; ret
+        t,
+    )
 }
 
-pub open spec fn memset_fallible_req(s: Cpu, dst: u64, n: u64) -> bool {
+pub open spec fn memset_fallible_req(s: Cpu, ex: ExTable, dst: u64, n: u64) -> bool {
     &&& fallible_req(s)
+    &&& has_fixup(ex, Label::Set, Label::MemsetExit)
     &&& dst + n <= u64::MAX
     &&& accessible(s.mem, dst as int, n as int)
 }
@@ -2115,10 +2243,10 @@ pub open spec fn memset_fallible_ens(s: Cpu, dst: u64, v: u8, n: u64, ret: u64, 
         dst <= i < dst + n - ret && s.mem.dom().contains(i) ==> #[trigger] s2.mem[i] == v
 }
 
-pub proof fn memset_fallible_ok(s: Cpu, k: nat, t: Cpu, s2: Cpu)
+pub proof fn memset_fallible_ok(s: Cpu, ex: ExTable, k: nat, t: Cpu, s2: Cpu)
     requires
-        memset_fallible_req(s, s.r[RDI], s.r[RDX]),
-        memset_fallible_asm(s, k, t, s2),
+        memset_fallible_req(s, ex, s.r[RDI], s.r[RDX]),
+        memset_fallible_asm(s, ex, k, t, s2),
     ensures
         memset_fallible_ens(s, s.r[RDI], low(s.r[RSI], 1) as u8, s.r[RDX], s2.r[RAX], s2),
         only_regs(s.r, s2.r, iset![RAX, RCX, RDI]),
@@ -2130,10 +2258,14 @@ pub proof fn memset_fallible_ok(s: Cpu, k: nat, t: Cpu, s2: Cpu)
     copied_ok(s.mem, s.r[RDI] as int, k, |i: int| low(s1.r[RAX], 1) as u8);
 }
 
+pub open spec fn memset_ex() -> ExTable {
+    seq![(sym(Label::Set), sym(Label::MemsetExit))]
+}
+
 pub proof fn memset_fallible_sat() -> (r: (Cpu, Cpu))
     ensures
-        memset_fallible_req(r.0, 0, 1),
-        memset_fallible_asm(r.0, 0, r.0, r.1),
+        memset_fallible_req(r.0, memset_ex(), 0, 1),
+        memset_fallible_asm(r.0, memset_ex(), 0, r.0, r.1),
 {
     let w = fallible_witness();
     let s = setr(w, RDI, 0);
@@ -2146,10 +2278,11 @@ pub unsafe fn memset_fallible(
     dst: *mut u8,
     value: u8,
     size: usize,
+    Tracked(ex): Tracked<&ExTok>,
     Tracked(h): Tracked<&mut CpuTok>,
 ) -> (ret: usize)
     requires
-        memset_fallible_req(old(h)@, dst as usize as u64, size as u64),
+        memset_fallible_req(old(h)@, ex@, dst as usize as u64, size as u64),
     ensures
         memset_fallible_ens(
             old(h)@,
@@ -2178,23 +2311,24 @@ pub open spec fn sees(s: Cpu, p: u64, v: u32) -> bool {
 // @site src/arch/x86/mm/util.rs:6 level=derived name=atomic_load_fallible
 // 作用: 原子地读一个 32 位值, 零扩展后返回. 缺页且处理不了时返回全 1 (u64::MAX).
 // 前提: 地址按 4 字节对齐; 是调用者拥有的内核内存, 与别人共享的内核映射, 或在用户空间; 异常表中有这条指令的表项.
-// 保证: 返回 u64::MAX 当且仅当缺页失败, 否则返回值小于 2^32, 是该地址某个时刻的值. 不在用户空间时一定成功, 并且系统寄存器等每 CPU 状态不变. 内存和标志位不变, 只改动 rax.
-// 注意: 异常表中有对应表项这一条没有写进形式前提. 表项由同一个 .S 文件放进 .ex_table 段, 链接脚本保留这个段. 没有表项时, 处理不了的缺页会 panic.
+// 保证: 返回 u64::MAX 当且仅当缺页失败, 否则返回值小于 2^32, 是该地址某个时刻的值. 不在用户空间时一定成功, 并且系统寄存器, 浮点状态等每 CPU 状态不变. 内存和标志位不变, 只改动 rax.
+// 注意: 异常表的内容由令牌 ExTok 给出, 前提 has_fixup 要求按源码的查找方法能找到正确的恢复地址. 表项由同一个 .S 文件放进 .ex_table 段, 链接脚本保留这个段. 没有表项或没有注入缺页处理函数时, 处理不了的缺页会 panic; 转写对没有正确表项的情形不作任何描述.
 // 注意: 对齐的 4 字节 mov 是单次原子访问. 文档只要求 Relaxed.
-// 注意: 有用户地址时可能发生缺页. 处理程序会改 CR2, 也可能睡眠后换到别的 CPU, 所以这时规约对每 CPU 状态不作保证.
-pub open spec fn atomic_load_fallible_asm(s: Cpu, r: Option<u32>, t: Cpu, s2: Cpu) -> bool {
+// 注意: 有用户地址时可能发生缺页. 处理程序会改 CR2, 也可能睡眠. 睡眠时任务切换会换掉浮点寄存器, 醒来时也可能在别的 CPU 上. 所以这时规约对每 CPU 状态和浮点状态不作保证, 只保证 GS 基址若原来正确则仍正确, IRQ_OFF_USERS 不变.
+pub open spec fn atomic_load_fallible_asm(s: Cpu, ex: ExTable, r: Option<u32>, t: Cpu, s2: Cpu) -> bool {
     let p = s.r[RDI];
     &&& percpu_ok(s, t, p >= max_user())
     &&& match r {
         // .load: mov eax, [rdi]; ret
         Some(v) => sees(s, p, v) && s2 == percpu(setr(s, RAX, part(s.r[RAX], 4, v as u64)), t),
         // .load_fault: mov rax, -1; ret
-        None => may_fault(p as int) && s2 == percpu(setr(s, RAX, u64::MAX), t),
+        None => may_fault(p as int) && (has_fixup(ex, Label::Load, Label::LoadFault) ==> s2
+            == percpu(setr(s, RAX, u64::MAX), t)),
     }
 }
 
-pub open spec fn atomic_load_fallible_req(s: Cpu, p: u64) -> bool {
-    atomic_req(s, p)
+pub open spec fn atomic_load_fallible_req(s: Cpu, ex: ExTable, p: u64) -> bool {
+    atomic_req(s, p) && has_fixup(ex, Label::Load, Label::LoadFault)
 }
 
 pub open spec fn atomic_load_fallible_ens(s: Cpu, p: u64, ret: u64, s2: Cpu) -> bool {
@@ -2212,10 +2346,10 @@ pub proof fn zext32(v: u32, old: u64)
     assert((v as u64) & 0xffff_ffff == v as u64) by (bit_vector);
 }
 
-pub proof fn atomic_load_fallible_ok(s: Cpu, r: Option<u32>, t: Cpu, s2: Cpu)
+pub proof fn atomic_load_fallible_ok(s: Cpu, ex: ExTable, r: Option<u32>, t: Cpu, s2: Cpu)
     requires
-        atomic_load_fallible_req(s, s.r[RDI]),
-        atomic_load_fallible_asm(s, r, t, s2),
+        atomic_load_fallible_req(s, ex, s.r[RDI]),
+        atomic_load_fallible_asm(s, ex, r, t, s2),
     ensures
         atomic_load_fallible_ens(s, s.r[RDI], s2.r[RAX], s2),
         r is None <==> s2.r[RAX] == u64::MAX,
@@ -2226,19 +2360,41 @@ pub proof fn atomic_load_fallible_ok(s: Cpu, r: Option<u32>, t: Cpu, s2: Cpu)
     }
 }
 
+pub open spec fn load_ex() -> ExTable {
+    seq![(sym(Label::Load), sym(Label::LoadFault))]
+}
+
+/// A user page fault that the table sends to the fixup.
+pub proof fn atomic_load_fallible_fault() -> (r: (Cpu, Cpu))
+    requires
+        max_user() >= 4,
+    ensures
+        atomic_load_fallible_req(r.0, load_ex(), 0),
+        atomic_load_fallible_asm(r.0, load_ex(), None, r.0, r.1),
+        r.0.r[RDI] == 0 && r.1.r[RAX] == u64::MAX,
+{
+    let w = fallible_witness();
+    let s = setr(w, RDI, 0);
+    (s, percpu(setr(s, RAX, u64::MAX), s))
+}
+
 pub proof fn atomic_load_fallible_sat() -> (r: (Cpu, Cpu))
     ensures
-        atomic_load_fallible_req(r.0, r.0.r[RDI]),
-        atomic_load_fallible_asm(r.0, Some(0u32), r.0, r.1),
+        atomic_load_fallible_req(r.0, load_ex(), r.0.r[RDI]),
+        atomic_load_fallible_asm(r.0, load_ex(), Some(0u32), r.0, r.1),
 {
     let s = fallible_witness();
     (s, percpu(setr(s, RAX, part(s.r[RAX], 4, 0)), s))
 }
 
 #[verifier::external_body]
-pub unsafe fn atomic_load_fallible(p: *const u32, Tracked(h): Tracked<&mut CpuTok>) -> (ret: u64)
+pub unsafe fn atomic_load_fallible(
+    p: *const u32,
+    Tracked(ex): Tracked<&ExTok>,
+    Tracked(h): Tracked<&mut CpuTok>,
+) -> (ret: u64)
     requires
-        atomic_load_fallible_req(old(h)@, p as usize as u64),
+        atomic_load_fallible_req(old(h)@, ex@, p as usize as u64),
     ensures
         atomic_load_fallible_ens(old(h)@, p as usize as u64, ret, final(h)@),
 {
@@ -2248,14 +2404,15 @@ pub unsafe fn atomic_load_fallible(p: *const u32, Tracked(h): Tracked<&mut CpuTo
 // @site src/arch/x86/mm/util.rs:7 level=derived name=atomic_cmpxchg_fallible
 // 作用: 用 lock cmpxchg 实现 32 位比较并交换. 返回交换前的值, 缺页且处理不了时返回全 1 (u64::MAX).
 // 前提: 地址按 4 字节对齐; 是调用者拥有的内核内存, 与别人共享的内核映射, 或在用户空间; 异常表中有这条指令的表项.
-// 保证: 返回 u64::MAX 当且仅当缺页失败, 这时内存没有被改. 否则返回旧值的零扩展. 旧值不等于 old_val 时, 调用者拥有的内存不变. 旧值等于 old_val 时, 若这 4 个字节归调用者, 内存变为 new_val; 若是用户内存或共享内存, 别人随时可能再改, 写进去的内容不作保证. 不在用户空间时一定成功, 并且系统寄存器等每 CPU 状态不变. 只改动 rax 和算术标志.
-// 注意: 异常表中有对应表项这一条没有写进形式前提. 表项由同一个 .S 文件放进 .ex_table 段, 链接脚本保留这个段. 没有表项时, 处理不了的缺页会 panic.
+// 保证: 返回 u64::MAX 当且仅当缺页失败, 这时内存没有被改. 否则返回旧值的零扩展. 旧值不等于 old_val 时, 调用者拥有的内存不变. 旧值等于 old_val 时, 若这 4 个字节归调用者, 内存变为 new_val; 若是用户内存或共享内存, 别人随时可能再改, 写进去的内容不作保证. 不在用户空间时一定成功, 并且系统寄存器, 浮点状态等每 CPU 状态不变. 只改动 rax 和算术标志.
+// 注意: 异常表的内容由令牌 ExTok 给出, 前提 has_fixup 要求按源码的查找方法能找到正确的恢复地址. 表项由同一个 .S 文件放进 .ex_table 段, 链接脚本保留这个段. 没有表项或没有注入缺页处理函数时, 处理不了的缺页会 panic; 转写对没有正确表项的情形不作任何描述.
 // 注意: 与 RISC-V 的版本不同, 这里的返回值是零扩展的, 成功与失败不会混淆.
 // 注意: 不会伪失败. 带 lock 前缀的指令比文档要求的 Relaxed 更强.
 // 注意: 比较不相等时 cmpxchg 会把原值写回目的地址 (SDM), 所以对只读的用户页总会缺页.
-// 注意: 有用户地址时可能发生缺页. 处理程序会改 CR2, 也可能睡眠后换到别的 CPU, 所以这时规约对每 CPU 状态不作保证.
+// 注意: 有用户地址时可能发生缺页. 处理程序会改 CR2, 也可能睡眠. 睡眠时任务切换会换掉浮点寄存器, 醒来时也可能在别的 CPU 上. 所以这时规约对每 CPU 状态和浮点状态不作保证, 只保证 GS 基址若原来正确则仍正确, IRQ_OFF_USERS 不变.
 pub open spec fn atomic_cmpxchg_fallible_asm(
     s: Cpu,
+    ex: ExTable,
     r: Option<u32>,
     f: u64,
     t: Cpu,
@@ -2280,12 +2437,13 @@ pub open spec fn atomic_cmpxchg_fallible_asm(
             sees(s, p, v) && flags_ok(s.rflags, f) && s2 == percpu(e, t)
         },
         // .cmpxchg_fault: mov rax, -1; ret
-        None => may_fault(p as int) && s2 == percpu(setr(s1, RAX, u64::MAX), t),
+        None => may_fault(p as int) && (has_fixup(ex, Label::Cmpxchg, Label::CmpxchgFault)
+            ==> s2 == percpu(setr(s1, RAX, u64::MAX), t)),
     }
 }
 
-pub open spec fn atomic_cmpxchg_fallible_req(s: Cpu, p: u64) -> bool {
-    atomic_req(s, p)
+pub open spec fn atomic_cmpxchg_fallible_req(s: Cpu, ex: ExTable, p: u64) -> bool {
+    atomic_req(s, p) && has_fixup(ex, Label::Cmpxchg, Label::CmpxchgFault)
 }
 
 pub open spec fn atomic_cmpxchg_fallible_ens(
@@ -2314,10 +2472,10 @@ pub open spec fn atomic_cmpxchg_fallible_ens(
     }
 }
 
-pub proof fn atomic_cmpxchg_fallible_ok(s: Cpu, r: Option<u32>, f: u64, t: Cpu, s2: Cpu)
+pub proof fn atomic_cmpxchg_fallible_ok(s: Cpu, ex: ExTable, r: Option<u32>, f: u64, t: Cpu, s2: Cpu)
     requires
-        atomic_cmpxchg_fallible_req(s, s.r[RDI]),
-        atomic_cmpxchg_fallible_asm(s, r, f, t, s2),
+        atomic_cmpxchg_fallible_req(s, ex, s.r[RDI]),
+        atomic_cmpxchg_fallible_asm(s, ex, r, f, t, s2),
     ensures
         atomic_cmpxchg_fallible_ens(
             s,
@@ -2342,10 +2500,28 @@ pub proof fn atomic_cmpxchg_fallible_ok(s: Cpu, r: Option<u32>, f: u64, t: Cpu, 
     }
 }
 
+pub open spec fn cmpxchg_ex() -> ExTable {
+    seq![(sym(Label::Cmpxchg), sym(Label::CmpxchgFault))]
+}
+
+/// A user page fault that the table sends to the fixup.
+pub proof fn atomic_cmpxchg_fallible_fault() -> (r: (Cpu, Cpu))
+    requires
+        max_user() >= 4,
+    ensures
+        atomic_cmpxchg_fallible_req(r.0, cmpxchg_ex(), 0),
+        atomic_cmpxchg_fallible_asm(r.0, cmpxchg_ex(), None, r.0.rflags, r.0, r.1),
+        r.0.r[RDI] == 0 && r.1.r[RAX] == u64::MAX,
+{
+    let w = fallible_witness();
+    let s = setr(w, RDI, 0);
+    (s, percpu(setr(setr(s, RAX, part(s.r[RAX], 4, s.r[RSI])), RAX, u64::MAX), s))
+}
+
 pub proof fn atomic_cmpxchg_fallible_sat() -> (r: (Cpu, Cpu))
     ensures
-        atomic_cmpxchg_fallible_req(r.0, r.0.r[RDI]),
-        atomic_cmpxchg_fallible_asm(r.0, Some(0u32), r.0.rflags, r.0, r.1),
+        atomic_cmpxchg_fallible_req(r.0, cmpxchg_ex(), r.0.r[RDI]),
+        atomic_cmpxchg_fallible_asm(r.0, cmpxchg_ex(), Some(0u32), r.0.rflags, r.0, r.1),
 {
     let s = fallible_witness();
     assert(0u64 & 0xffff_ffff == 0) by (bit_vector);
@@ -2359,10 +2535,11 @@ pub unsafe fn atomic_cmpxchg_fallible(
     p: *mut u32,
     old_val: u32,
     new_val: u32,
+    Tracked(ex): Tracked<&ExTok>,
     Tracked(h): Tracked<&mut CpuTok>,
 ) -> (ret: u64)
     requires
-        atomic_cmpxchg_fallible_req(old(h)@, p as usize as u64),
+        atomic_cmpxchg_fallible_req(old(h)@, ex@, p as usize as u64),
     ensures
         atomic_cmpxchg_fallible_ens(old(h)@, p as usize as u64, old_val, new_val, ret, final(h)@),
 {
@@ -2370,10 +2547,13 @@ pub unsafe fn atomic_cmpxchg_fallible(
 }
 
 // ============================================================ VMX
-/// One VMCS region this CPU may use: it is active on no other CPU.
+/// One VMCS region. Whether it is active on some CPU is in `Vmx`.
 pub ghost struct Region {
     pub fields: IMap<int, u64>,
     pub launched: bool,
+    /// VMCLEAR has been executed on it since its frame was allocated. Before
+    /// that `fields` and `launched` mean nothing.
+    pub cleared: bool,
 }
 
 /// A CPU with its VMX state, always in root operation when `c.vmx_on`.
@@ -2388,6 +2568,10 @@ pub ghost struct Vmx {
     pub regions: IMap<int, Region>,
     /// Active VMCSs on this CPU.
     pub active: ISet<int>,
+    /// VMCSs that are active on some other CPU. Like the domain of `regions`, this
+    /// is reliable only for a VMCS whose `state` lock (vmcs.rs) the caller holds:
+    /// other CPUs activate and clear theirs at any time.
+    pub active_elsewhere: ISet<int>,
     /// Frames that start with this CPU's VMCS revision identifier, bit 31 clear.
     pub formatted: ISet<int>,
     /// Virtual addresses that map VMXON and VMCS regions. The hardware may write
@@ -2400,6 +2584,9 @@ pub ghost struct Vmx {
     pub has_invept_all: bool,
     /// IA32_VMX_MISC bit 29: VMWRITE may write VM-exit information fields.
     pub ro_writable: bool,
+    /// (field, value) pairs that the owner of the VMCS has checked: a VM entry
+    /// or exit using them does not harm the host.
+    pub vetted: ISet<(int, u64)>,
 }
 
 pub type VmxTok = Token<Vmx>;
@@ -2426,6 +2613,15 @@ pub open spec fn even_dom(f: IMap<int, u64>) -> bool {
     forall|i: int| #[trigger] f.dom().contains(i) ==> i % 2 == 0
 }
 
+/// `paddr_to_vaddr(0)`: `LINEAR_MAPPING_BASE_VADDR`.
+pub spec const LINEAR_BASE: int = 0xffff_8000_0000_0000;
+
+/// The linear mapping of the frame at `p` belongs to the VMX hardware.
+pub open spec fn frame_vas(v: Vmx, p: int) -> bool {
+    forall|a: int|
+        LINEAR_BASE + p <= a < LINEAR_BASE + p + 4096 ==> #[trigger] v.region_vas.contains(a)
+}
+
 pub open spec fn vmx_wf(v: Vmx) -> bool {
     &&& forall|a: int| #[trigger] v.region_vas.contains(a) ==> !v.c.mem.dom().contains(a)
     &&& even_dom(v.c.vmcs)
@@ -2433,7 +2629,16 @@ pub open spec fn vmx_wf(v: Vmx) -> bool {
     &&& v.c.vmcs_ptr matches Some(p) ==> v.active.contains(p as int) && v.regions.dom().contains(
         p as int,
     )
-    &&& !v.c.vmx_on ==> v.c.vmcs_ptr is None
+    &&& !v.c.vmx_on ==> v.c.vmcs_ptr is None && v.active == ISet::<int>::empty()
+    &&& v.c.vmx_on ==> frame_vas(v, v.vmxon_ptr as int)
+    &&& forall|p: int| #[trigger] v.regions.dom().contains(p) ==> frame_vas(v, p)
+    &&& forall|p: int| #[trigger] v.active.contains(p) ==> !v.active_elsewhere.contains(p)
+}
+
+/// Every VMX function takes a `DisabledLocalIrqGuard`: no interrupt handler runs
+/// between its instructions or changes the current VMCS.
+pub open spec fn vmx_ready(v: Vmx) -> bool {
+    vmx_wf(v) && v.c.rflags & IF == 0
 }
 
 /// The fields of the VMCS at `p`, wherever they are held.
@@ -2481,8 +2686,12 @@ pub proof fn setna_ok(v: Vmx, err: u64, rf: int)
         failed(setna_i(vmfail_i(v, err), rf), rf) == 1,
         flags_ok(v.c.rflags, vmsucceed_i(v).c.rflags),
         flags_ok(v.c.rflags, vmfail_i(v, err).c.rflags),
+        v.c.rflags & IF == 0 ==> vmsucceed_i(v).c.rflags & IF == 0,
+        v.c.rflags & IF == 0 ==> vmfail_i(v, err).c.rflags & IF == 0,
 {
     let f = v.c.rflags;
+    assert(f & 0x200 == 0 ==> ((f & !0x8D5) | 0) & 0x200 == 0 && ((f & !0x8D5) | 0x40) & 0x200 == 0
+        && ((f & !0x8D5) | 0x1) & 0x200 == 0) by (bit_vector);
     assert(((f & !0x8D5) | 0) & 0x41 == 0) by (bit_vector);
     assert(((f & !0x8D5) | 0x40) & 0x41 != 0) by (bit_vector);
     assert(((f & !0x8D5) | 0x1) & 0x41 != 0) by (bit_vector);
@@ -2509,11 +2718,13 @@ pub open spec fn vmx_frame(v: Vmx, v2: Vmx) -> bool {
     &&& v2.region_vas == v.region_vas
     &&& v2.formatted == v.formatted && v2.has_invept == v.has_invept && v2.has_invept_all
         == v.has_invept_all && v2.ro_writable == v.ro_writable
+    &&& v2.active_elsewhere == v.active_elsewhere && v2.vetted == v.vetted
 }
 
 /// A failed instruction changes only the VM-instruction error field, if any.
+/// The caller may go on using VMX.
 pub open spec fn vmfail_ens(v: Vmx, v2: Vmx) -> bool {
-    &&& vmx_frame(v, v2)
+    &&& vmx_ready(v2) && vmx_frame(v, v2)
     &&& v2 == (Vmx { c: v2.c, ..v })
     &&& v2.c.vmcs_ptr == v.c.vmcs_ptr && v2.c.vmx_on == v.c.vmx_on
     &&& v2.c.vmcs == (if v.c.vmcs_ptr is Some {
@@ -2532,49 +2743,61 @@ pub open spec fn vmx_mem_req(v: Vmx, p: u64, n: int) -> bool {
     owns(v.c.mem, p as int, n) && p + n <= u64::MAX
 }
 
+/// A kernel stack slot for the memory operands of the witnesses.
+pub spec const SLOT: u64 = 0xffff_ffff_8000_0000;
+
 /// In root operation, one VMCS at 0x1000 that is current, and another at 0x2000.
+/// The VMXON region is at 0x3000.
 pub proof fn vmx_witness() -> (v: Vmx)
     ensures
-        vmx_wf(v),
+        vmx_ready(v),
         v.c.vmx_on,
         v.has_invept,
         v.c.vmcs_ptr == Some(0x1000u64),
-        v.regions.dom().contains(0x2000),
+        v.regions.dom().contains(0x2000) && v.regions[0x2000].cleared,
+        v.vmxon_ptr == 0x3000 && !v.regions.dom().contains(0x3000),
+        v.c.sys == cpu0().sys.insert(CR4, VMXE),
+        v.active_elsewhere == ISet::<int>::empty(),
         v.c.vmcs.dom().contains(0x681E),
-        owns(v.c.mem, 0, 16),
-        rd64(wr64(v.c.mem, 0, 0x2000), 0) == 0x2000,
-        owns(wr64(v.c.mem, 0, 0x2000), 0, 8),
-        wr64(v.c.mem, 0, 0x2000).dom() == v.c.mem.dom(),
-        rd64(v.c.mem, 0) == 0 && rd64(v.c.mem, 8) == 0,
+        owns(v.c.mem, SLOT as int, 16),
+        forall|x: u64| rd64(#[trigger] wr64(v.c.mem, SLOT as int, x), SLOT as int) == x,
+        forall|x: u64| owns(#[trigger] wr64(v.c.mem, SLOT as int, x), SLOT as int, 8),
+        forall|x: u64| (#[trigger] wr64(v.c.mem, SLOT as int, x)).dom() == v.c.mem.dom(),
+        rd64(v.c.mem, SLOT as int) == 0 && rd64(v.c.mem, SLOT + 8) == 0,
 {
+    assert(2u64 & 0x200 == 0) by (bit_vector);
     let fields = IMap::new(|i: int| i % 2 == 0, |i: int| 0u64);
     let v = Vmx {
         c: Cpu {
-            mem: IMap::new(|i: int| 0 <= i < 16, |i: int| 0u8),
+            mem: IMap::new(|i: int| SLOT <= i < SLOT + 16, |i: int| 0u8),
             vmcs: fields,
             vmcs_ptr: Some(0x1000),
             vmx_on: true,
+            sys: cpu0().sys.insert(CR4, VMXE),
             ..cpu0()
         },
         vmxon_ptr: 0x3000,
-        regions: IMap::total(|p: int| Region { fields, launched: false }),
+        regions: IMap::new(
+            |p: int| p == 0x1000 || p == 0x2000,
+            |p: int| Region { fields, launched: false, cleared: true },
+        ),
         active: iset![0x1000],
+        active_elsewhere: ISet::empty(),
         formatted: ISet::full(),
-        region_vas: ISet::new(|a: int| 0x1000 <= a < 0x4000),
+        region_vas: ISet::new(|a: int| LINEAR_BASE <= a < LINEAR_BASE + 0x4000),
         ept_tlb: ISet::empty(),
         has_invept: true,
         has_invept_all: true,
         ro_writable: false,
+        vetted: ISet::empty(),
     };
-    wr64_ok(v.c.mem, 0, 0x2000);
-    assert(owns(wr64(v.c.mem, 0, 0x2000), 0, 8)) by {
-        assert forall|i: int| 0 <= i < 8 implies #[trigger] wr64(
-            v.c.mem,
-            0,
-            0x2000,
-        ).dom().contains(i) by {
-            assert(v.c.mem.dom().contains(i));
-        }
+    assert(owns(v.c.mem, SLOT as int, 8));
+    assert forall|x: u64| true implies ({
+        let m = #[trigger] wr64(v.c.mem, SLOT as int, x);
+        rd64(m, SLOT as int) == x && m.dom() == v.c.mem.dom() && owns(m, SLOT as int, 8)
+    }) by {
+        wr64_ok(v.c.mem, SLOT as int, x);
+        owns_sub(v.c.mem, wr64(v.c.mem, SLOT as int, x), SLOT as int, 8, SLOT as int, 8);
     }
     reveal_with_fuel(rd, 9);
     v
@@ -2582,11 +2805,11 @@ pub proof fn vmx_witness() -> (v: Vmx)
 
 // @site src/arch/x86/vm/vmx/instructions.rs:23 level=derived name=vmxon
 // 作用: 执行 vmxon, 让本 CPU 进入 VMX root operation. 操作数是内存中的 8 字节, 内容为 VMXON 区域的物理地址.
-// 前提: 本 CPU 不在 VMX operation 中; CR4.VMXE = 1; CR0 和 CR4 满足固定位要求; IA32_FEATURE_CONTROL 已锁定并允许在 SMX 之外使用 VMX. 违反这些会触发异常, 不会返回 failed. 存放物理地址的 8 字节归调用者.
+// 前提: 本地中断已关闭 (函数要求传入 DisabledLocalIrqGuard); 本 CPU 不在 VMX operation 中; CR4.VMXE = 1; CR0 和 CR4 满足固定位要求; IA32_FEATURE_CONTROL 已锁定并允许在 SMX 之外使用 VMX. 违反这些会触发异常, 不会返回 failed. 存放物理地址的 8 字节归调用者. 物理地址指向的页交给 VMXON 使用: 它的线性映射不属于调用者拥有的内存, 它也不是 VMCS 区域.
 // 保证: failed = 0 当且仅当物理地址按 4 KiB 对齐, 不超过物理地址宽度, 且区域开头写有正确的 revision id. 成功后处于 root operation, 没有当前 VMCS. 失败时仍在 VMX operation 之外.
 // 保证: 内存, 系统寄存器和其他寄存器不变, 标志位只改算术标志. asm! 没有声明 preserves_flags, 这是对的.
-// 注意: 成功之后到 vmxoff 之前, 软件不能访问或释放这个区域. 这由调用者 (vmx/mod.rs 中的 VmxCpuState) 保证, 规约没有表达.
-// 注意: vmxon 还会影响 INIT 信号等状态, 模型里没有.
+// 注意: 成功之后到 vmxoff 之前, 软件不能访问或释放这个区域. 模型中, 处于 VMX operation 时区域的线性映射必须在 region_vas 里, 而 region_vas 与调用者拥有的内存不相交. 实际由 vmx/mod.rs 中的 VmxCpuState 保证. 源码先往区域里写 revision id 再执行 vmxon. 写完后把这一页从 mem 移交到 region_vas 是幽灵步骤, 模型没有给出, 调用者要另外说明.
+// 注意: vmxon 还会影响 INIT 信号等状态, 模型里没有. CPU 若不允许在 VMX 中使用 Intel PT, 还会清除 IA32_RTIT_CTL.TraceEn, 这时 "系统寄存器不变" 不包括它. OSTD 不用 Intel PT.
 // 注意: 这里的 Vmx 令牌与 vcpu_run (x86_sys.rs) 的 Mach 令牌, 以及 Cpu 令牌没有联系. 这里得到的 launch state 和当前 VMCS 不能直接用来满足 vcpu_run 的前提, 要靠人工对应.
 pub open spec fn vmxon_asm(v: Vmx, rp: int, rf: int, v2: Vmx) -> bool {
     let pa = operand(v, rp);
@@ -2607,12 +2830,14 @@ pub open spec fn fixed_ok(cr: u64, fixed0: u64, fixed1: u64) -> bool {
 
 pub open spec fn vmxon_req(v: Vmx, rp: u64) -> bool {
     let sys = v.c.sys;
-    &&& vmx_wf(v) && !v.c.vmx_on
+    &&& vmx_ready(v) && !v.c.vmx_on
     &&& sys[CR4] & VMXE == VMXE
     &&& fixed_ok(sys[CR0], sys[VMX_CR0_FIXED0], sys[VMX_CR0_FIXED1])
     &&& fixed_ok(sys[CR4], sys[VMX_CR4_FIXED0], sys[VMX_CR4_FIXED1])
     &&& sys[FEATURE_CONTROL] & 5 == 5  // locked, enabled outside SMX
     &&& vmx_mem_req(v, rp, 8)
+    &&& frame_vas(v, rd64(v.c.mem, rp as int) as int)
+    &&& !v.regions.dom().contains(rd64(v.c.mem, rp as int) as int)
 }
 
 pub open spec fn vmxon_ens(v: Vmx, rp: u64, failed: u64, v2: Vmx) -> bool {
@@ -2620,9 +2845,10 @@ pub open spec fn vmxon_ens(v: Vmx, rp: u64, failed: u64, v2: Vmx) -> bool {
     &&& failed == 0 || failed == 1
     &&& failed == 0 <==> pa_ok(pa) && v.formatted.contains(pa as int)
     &&& failed == 0 ==> {
-        &&& vmx_wf(v2) && vmx_frame(v, v2)
+        &&& vmx_ready(v2) && vmx_frame(v, v2)
         &&& v2 == (Vmx { c: v2.c, vmxon_ptr: pa, ..v })
         &&& v2.c.vmx_on && v2.c.vmcs_ptr is None
+        &&& !v2.regions.dom().contains(v2.vmxon_ptr as int)
     }
     &&& failed == 1 ==> vmfail_ens(v, v2)
 }
@@ -2644,17 +2870,20 @@ pub proof fn vmxon_ok(v: Vmx, rp: int, rf: int, v2: Vmx)
 
 pub proof fn vmxon_sat() -> (v: Vmx)
     ensures
-        vmxon_req(v, 0),
+        vmxon_req(v, SLOT),
+        rd64(v.c.mem, SLOT as int) == 0x3000,
 {
     let w = vmx_witness();
-    let sys = cpu0().sys.insert(CR4, VMXE).insert(FEATURE_CONTROL, 5).insert(
+    let sys = w.c.sys.insert(FEATURE_CONTROL, 5).insert(
         VMX_CR0_FIXED1,
         u64::MAX,
     ).insert(VMX_CR4_FIXED1, u64::MAX);
     assert(0x2000u64 & 0x2000 == 0x2000 && 5u64 & 5 == 5) by (bit_vector);
     assert(forall|x: u64| #[trigger] (x & 0) == 0) by (bit_vector);
     assert(!0xffff_ffff_ffff_ffffu64 == 0) by (bit_vector);
-    with_c(w, Cpu { sys, vmcs_ptr: None, vmx_on: false, ..w.c })
+    let mem = wr64(w.c.mem, SLOT as int, 0x3000);
+    let c = Cpu { sys, mem, vmcs_ptr: None, vmx_on: false, ..w.c };
+    Vmx { c, active: ISet::empty(), ..w }
 }
 
 #[verifier::external_body]
@@ -2669,7 +2898,7 @@ pub unsafe fn vmxon(region: *const u64, Tracked(h): Tracked<&mut VmxTok>) -> (fa
 
 // @site src/arch/x86/vm/vmx/instructions.rs:49 level=derived name=vmxoff
 // 作用: 执行 vmxoff, 让本 CPU 离开 VMX operation.
-// 前提: 本 CPU 处于 VMX root operation; 本 CPU 上没有 active 的 VMCS, 即都已经 vmclear 过.
+// 前提: 本地中断已关闭 (函数要求传入 DisabledLocalIrqGuard); 本 CPU 处于 VMX root operation; 本 CPU 上没有 active 的 VMCS, 即都已经 vmclear 过.
 // 保证: failed = 0 时已离开 VMX operation. failed = 1 时状态不变, 仍在 VMX operation 中. 内存, 系统寄存器和其他寄存器不变, 标志位只改算术标志.
 // 注意: 失败只在启用 SMM 双监控等少见情况下出现, 由硬件决定, 规约用参数 refuse 表示, 不排除失败. 调用者 disable_vmx 处理了失败.
 // 注意: 硬件不检查是否还有 active 的 VMCS. 违反时这些 VMCS 的内容可能没有写回内存.
@@ -2685,13 +2914,13 @@ pub open spec fn vmxoff_asm(v: Vmx, refuse: bool, rf: int, v2: Vmx) -> bool {
 }
 
 pub open spec fn vmxoff_req(v: Vmx) -> bool {
-    vmx_wf(v) && v.c.vmx_on && v.active == ISet::<int>::empty()
+    vmx_ready(v) && v.c.vmx_on && v.active == ISet::<int>::empty()
 }
 
 pub open spec fn vmxoff_ens(v: Vmx, failed: u64, v2: Vmx) -> bool {
     &&& failed == 0 || failed == 1
     &&& failed == 0 ==> {
-        &&& vmx_wf(v2) && vmx_frame(v, v2)
+        &&& vmx_ready(v2) && vmx_frame(v, v2)
         &&& v2 == (Vmx { c: v2.c, ..v })
         &&& !v2.c.vmx_on && v2.c.vmcs_ptr is None
     }
@@ -2734,7 +2963,7 @@ pub unsafe fn vmxoff(Tracked(h): Tracked<&mut VmxTok>) -> (failed: u8)
 
 // @site src/arch/x86/vm/vmx/instructions.rs:76 level=derived name=vmptrst
 // 作用: 把当前 VMCS 的物理地址写入内存.
-// 前提: 本 CPU 处于 VMX root operation; 目的的 8 字节归调用者.
+// 前提: 本地中断已关闭 (函数要求传入 DisabledLocalIrqGuard); 本 CPU 处于 VMX root operation; 目的的 8 字节归调用者.
 // 保证: 有当前 VMCS 时写入它的物理地址, 没有时写入全 1 (u64::MAX). 其他内存, VMX 状态, 系统寄存器和通用寄存器不变, 标志位只改算术标志.
 // 注意: 代码没有检查失败标志. 前提成立时这条指令不会失败, 所以没有问题.
 // 注意: 只有测试代码调用它.
@@ -2749,11 +2978,11 @@ pub open spec fn vmptrst_asm(v: Vmx, rp: int, v2: Vmx) -> bool {
 }
 
 pub open spec fn vmptrst_req(v: Vmx, p: u64) -> bool {
-    vmx_wf(v) && v.c.vmx_on && vmx_mem_req(v, p, 8)
+    vmx_ready(v) && v.c.vmx_on && vmx_mem_req(v, p, 8)
 }
 
 pub open spec fn vmptrst_ens(v: Vmx, p: u64, v2: Vmx) -> bool {
-    &&& vmx_wf(v2)
+    &&& vmx_ready(v2)
     &&& v2 == with_c(v, Cpu { mem: v2.c.mem, rflags: v2.c.rflags, ..v.c })
     &&& flags_ok(v.c.rflags, v2.c.rflags)
     &&& mem_frame(v.c.mem, v2.c.mem, p as int, 8)
@@ -2779,7 +3008,7 @@ pub proof fn vmptrst_ok(v: Vmx, rp: int, v2: Vmx)
 
 pub proof fn vmptrst_sat() -> (v: Vmx)
     ensures
-        vmptrst_req(v, 0),
+        vmptrst_req(v, SLOT),
 {
     vmx_witness()
 }
@@ -2807,9 +3036,10 @@ pub open spec fn regions_saved(v: Vmx) -> IMap<int, Region> {
 
 /// The VMCS named by the memory operand is one this CPU may use.
 pub open spec fn vmcs_op_req(v: Vmx, rp: u64) -> bool {
-    &&& vmx_wf(v) && v.c.vmx_on
+    &&& vmx_ready(v) && v.c.vmx_on
     &&& vmx_mem_req(v, rp, 8)
     &&& v.regions.dom().contains(rd64(v.c.mem, rp as int) as int)
+    &&& !v.active_elsewhere.contains(rd64(v.c.mem, rp as int) as int)
 }
 
 /// No VMCS lost or changed any field.
@@ -2821,23 +3051,24 @@ pub open spec fn fields_kept(v: Vmx, v2: Vmx) -> bool {
 
 pub proof fn vmcs_op_witness() -> (v: Vmx)
     ensures
-        vmcs_op_req(v, 0),
+        vmcs_op_req(v, SLOT),
+        v.regions[rd64(v.c.mem, SLOT as int) as int].cleared,
 {
     let w = vmx_witness();
-    with_c(w, Cpu { mem: wr64(w.c.mem, 0, 0x2000), ..w.c })
+    with_c(w, Cpu { mem: wr64(w.c.mem, SLOT as int, 0x2000), ..w.c })
 }
 
 // @site src/arch/x86/vm/vmx/instructions.rs:97 level=derived name=vmclear
 // 作用: 执行 vmclear, 把一个 VMCS 写回内存, 使它不再 active, 并把 launch state 设为 clear.
-// 前提: 本 CPU 处于 VMX root operation; 物理地址指向的 VMCS 区域归本 CPU 使用, 在别的 CPU 上不是 active. 存放物理地址的 8 字节归调用者.
-// 保证: failed = 0 当且仅当地址按 4 KiB 对齐, 不超过物理地址宽度, 且不是 VMXON 区域. 成功后它不是 active, launch state 为 clear; 若它原来是当前 VMCS, 现在就没有当前 VMCS. 所有 VMCS 的字段都不变.
+// 前提: 本地中断已关闭 (函数要求传入 DisabledLocalIrqGuard); 本 CPU 处于 VMX root operation; 物理地址指向的 VMCS 区域归本 CPU 使用, 在别的 CPU 上不是 active. 存放物理地址的 8 字节归调用者.
+// 保证: failed = 0 当且仅当地址按 4 KiB 对齐, 不超过物理地址宽度, 且不是 VMXON 区域. 成功后它不是 active, launch state 为 clear, 并记下它已执行过 vmclear (cleared); 若它原来是当前 VMCS, 现在就没有当前 VMCS. 所有 VMCS 的字段都不变.
 // 保证: 失败时除了错误编号字段, VMX 状态不变. 调用者拥有的内存, 系统寄存器和其他寄存器不变, 标志位只改算术标志.
 // 注意: 硬件会写 VMCS 区域所在的内存, 所以模型规定区域的映射不属于调用者拥有的内存 (region_vas).
 // 注意: 硬件不检查这个 VMCS 是否在别的 CPU 上 active. 违反时两个 CPU 的缓存内容会冲突.
 // 注意: 硬件也不检查 revision id, 但源码的安全说明要求区域已初始化. 第一次 vmclear 之前, 区域的字段没有意义.
 // 注意: 失败且有当前 VMCS 时, 硬件会把错误编号写进当前 VMCS, 代码没有读它.
 // 注意: 这里的 Vmx 令牌与 vcpu_run (x86_sys.rs) 的 Mach 令牌, 以及 Cpu 令牌没有联系. 这里得到的 launch state 和当前 VMCS 不能直接用来满足 vcpu_run 的前提, 要靠人工对应.
-// 注意: 在别的 CPU 上不是 active 这一条, 由 regions 的含义表达, 硬件和模型都不检查.
+// 注意: 在别的 CPU 上不是 active 这一条, 写成物理地址不在幽灵量 active_elsewhere 中. 硬件不检查它. 别的 CPU 随时会激活或清除自己的 VMCS, 所以只有调用者持有这个 VMCS 的 state 锁时, 这个幽灵量才可靠.
 pub open spec fn vmclear_asm(v: Vmx, rp: int, err: u64, rf: int, v2: Vmx) -> bool {
     let pa = operand(v, rp);
     // vmclear [rp]
@@ -2847,7 +3078,7 @@ pub open spec fn vmclear_asm(v: Vmx, rp: int, err: u64, rf: int, v2: Vmx) -> boo
         vmsucceed_i(
             Vmx {
                 c: Cpu { vmcs_ptr: cur, ..v.c },
-                regions: m.insert(pa as int, Region { launched: false, ..m[pa as int] }),
+                regions: m.insert(pa as int, Region { launched: false, cleared: true, ..m[pa as int] }),
                 active: v.active.remove(pa as int),
                 ..v
             },
@@ -2867,12 +3098,14 @@ pub open spec fn vmclear_ens(v: Vmx, rp: u64, failed: u64, v2: Vmx) -> bool {
     &&& failed == 0 || failed == 1
     &&& failed == 0 <==> pa_ok(pa) && pa != v.vmxon_ptr
     &&& failed == 0 ==> {
-        &&& vmx_wf(v2) && vmx_frame(v, v2) && fields_kept(v, v2)
+        &&& vmx_ready(v2) && vmx_frame(v, v2) && fields_kept(v, v2)
         &&& v2.c.vmx_on && v2.vmxon_ptr == v.vmxon_ptr && v2.ept_tlb == v.ept_tlb
         &&& v2.active == v.active.remove(pa as int)
         &&& v2.c.vmcs_ptr == (if v.c.vmcs_ptr == Some(pa) { None } else { v.c.vmcs_ptr })
-        &&& !v2.regions[pa as int].launched
-        &&& forall|q: int| q != pa ==> (#[trigger] v2.regions[q]).launched == v.regions[q].launched
+        &&& !v2.regions[pa as int].launched && v2.regions[pa as int].cleared
+        &&& forall|q: int|
+            q != pa ==> (#[trigger] v2.regions[q]).launched == v.regions[q].launched
+                && v2.regions[q].cleared == v.regions[q].cleared
     }
     &&& failed == 1 ==> vmfail_ens(v, v2)
 }
@@ -2891,7 +3124,7 @@ pub proof fn vmclear_ok(v: Vmx, rp: int, err: u64, rf: int, v2: Vmx)
     let cur = if v.c.vmcs_ptr == Some(pa) { None } else { v.c.vmcs_ptr };
     let v1 = Vmx {
         c: Cpu { vmcs_ptr: cur, ..v.c },
-        regions: m.insert(pa as int, Region { launched: false, ..m[pa as int] }),
+        regions: m.insert(pa as int, Region { launched: false, cleared: true, ..m[pa as int] }),
         active: v.active.remove(pa as int),
         ..v
     };
@@ -2902,7 +3135,7 @@ pub proof fn vmclear_ok(v: Vmx, rp: int, err: u64, rf: int, v2: Vmx)
 
 pub proof fn vmclear_sat() -> (v: Vmx)
     ensures
-        vmclear_req(v, 0),
+        vmclear_req(v, SLOT),
 {
     vmcs_op_witness()
 }
@@ -2919,12 +3152,13 @@ pub unsafe fn vmclear(region: *const u64, Tracked(h): Tracked<&mut VmxTok>) -> (
 
 // @site src/arch/x86/vm/vmx/instructions.rs:122 level=derived name=vmptrld
 // 作用: 执行 vmptrld, 让一个 VMCS 在本 CPU 上成为 active 和当前 VMCS.
-// 前提: 本 CPU 处于 VMX root operation; 物理地址指向的 VMCS 区域归本 CPU 使用, 在别的 CPU 上不是 active. 存放物理地址的 8 字节归调用者.
+// 前提: 本地中断已关闭 (函数要求传入 DisabledLocalIrqGuard); 本 CPU 处于 VMX root operation; 物理地址指向的 VMCS 区域归本 CPU 使用, 在别的 CPU 上不是 active. 分配之后至少执行过一次 vmclear. 存放物理地址的 8 字节归调用者.
 // 保证: failed = 0 当且仅当地址按 4 KiB 对齐, 不超过物理地址宽度, 不是 VMXON 区域, 且 revision id 正确. 成功后它是当前 VMCS, 也是 active; 原来的当前 VMCS 仍是 active. 所有 VMCS 的字段和 launch state 不变.
 // 保证: 失败时除了错误编号字段, VMX 状态不变, 当前 VMCS 还是原来的. 调用者拥有的内存, 系统寄存器和其他寄存器不变, 标志位只改算术标志.
 // 注意: 硬件不检查这个 VMCS 是否在别的 CPU 上 active, 调用者 do_activate 会先让那个 CPU 执行 vmclear.
+// 注意: 源码的安全说明只要求区域已初始化, 没有要求先执行 vmclear. 手册要求第一次使用前先 vmclear, 否则 launch state 不确定. 形式前提加上了这一条, 调用者 do_activate 满足它.
 // 注意: 这里的 Vmx 令牌与 vcpu_run (x86_sys.rs) 的 Mach 令牌, 以及 Cpu 令牌没有联系. 这里得到的 launch state 和当前 VMCS 不能直接用来满足 vcpu_run 的前提, 要靠人工对应.
-// 注意: 在别的 CPU 上不是 active 这一条, 由 regions 的含义表达, 硬件和模型都不检查.
+// 注意: 在别的 CPU 上不是 active 这一条, 写成物理地址不在幽灵量 active_elsewhere 中. 硬件不检查它. 别的 CPU 随时会激活或清除自己的 VMCS, 所以只有调用者持有这个 VMCS 的 state 锁时, 这个幽灵量才可靠.
 pub open spec fn vmptrld_asm(v: Vmx, rp: int, err: u64, rf: int, v2: Vmx) -> bool {
     let pa = operand(v, rp);
     // vmptrld [rp]
@@ -2945,7 +3179,7 @@ pub open spec fn vmptrld_asm(v: Vmx, rp: int, err: u64, rf: int, v2: Vmx) -> boo
 }
 
 pub open spec fn vmptrld_req(v: Vmx, rp: u64) -> bool {
-    vmcs_op_req(v, rp)
+    vmcs_op_req(v, rp) && v.regions[rd64(v.c.mem, rp as int) as int].cleared
 }
 
 pub open spec fn vmptrld_ens(v: Vmx, rp: u64, failed: u64, v2: Vmx) -> bool {
@@ -2953,11 +3187,14 @@ pub open spec fn vmptrld_ens(v: Vmx, rp: u64, failed: u64, v2: Vmx) -> bool {
     &&& failed == 0 || failed == 1
     &&& failed == 0 <==> pa_ok(pa) && pa != v.vmxon_ptr && v.formatted.contains(pa as int)
     &&& failed == 0 ==> {
-        &&& vmx_wf(v2) && vmx_frame(v, v2) && fields_kept(v, v2)
+        &&& vmx_ready(v2) && vmx_frame(v, v2) && fields_kept(v, v2)
         &&& v2.c.vmx_on && v2.vmxon_ptr == v.vmxon_ptr && v2.ept_tlb == v.ept_tlb
         &&& v2.active == v.active.insert(pa as int)
+        &&& v2.regions[pa as int].cleared
         &&& v2.c.vmcs_ptr == Some(pa)
-        &&& forall|q: int| (#[trigger] v2.regions[q]).launched == v.regions[q].launched
+        &&& forall|q: int|
+            (#[trigger] v2.regions[q]).launched == v.regions[q].launched && v2.regions[q].cleared
+                == v.regions[q].cleared
     }
     &&& failed == 1 ==> vmfail_ens(v, v2)
 }
@@ -2986,7 +3223,7 @@ pub proof fn vmptrld_ok(v: Vmx, rp: int, err: u64, rf: int, v2: Vmx)
 
 pub proof fn vmptrld_sat() -> (v: Vmx)
     ensures
-        vmptrld_req(v, 0),
+        vmptrld_req(v, SLOT),
 {
     vmcs_op_witness()
 }
@@ -3030,15 +3267,49 @@ pub open spec fn exit_info(f: int) -> bool {
     (f / 0x400) % 4 == 1
 }
 
+pub spec const LINK_PTR: int = 0x2800;
+pub spec const CR0_SHADOW: int = 0x6004;
+pub spec const CR4_SHADOW: int = 0x6006;
+pub spec const HOST_CR0: int = 0x6C00;
+pub spec const HOST_CR3: int = 0x6C02;
+pub spec const HOST_CR4: int = 0x6C04;
+pub spec const HOST_FS_BASE: int = 0x6C06;
+pub spec const HOST_GS_BASE: int = 0x6C08;
+
+/// Storing `x` in field `f` does not harm the host. Host registers that the model
+/// has are saved as they are now; there is no shadow VMCS. Guest state and
+/// VM-exit information cannot reach the host, and the CR0/CR4 read shadows only
+/// change what the guest reads. The owner must vet all the rest: other host
+/// fields and the controls (bits 11:10 of the encoding are 3 and 0).
+pub open spec fn host_ok(v: Vmx, f: int, x: u64) -> bool {
+    if f == HOST_CR0 {
+        x == v.c.sys[CR0]
+    } else if f == HOST_CR3 {
+        x == v.c.sys[CR3]
+    } else if f == HOST_CR4 {
+        x == v.c.sys[CR4]
+    } else if f == HOST_FS_BASE {
+        x == v.c.sys[FS_BASE]
+    } else if f == HOST_GS_BASE {
+        x == v.c.sys[GS_BASE] && gs_is_cpu_local_base(v.c)
+    } else if f == LINK_PTR {
+        x == u64::MAX
+    } else if f == CR0_SHADOW || f == CR4_SHADOW {
+        true
+    } else {
+        (f / 0x400) % 4 == 1 || (f / 0x400) % 4 == 2 || v.vetted.contains((f, x))
+    }
+}
+
 /// `f` is a full 32-bit encoding (bit 0 clear, upper half of the register zero).
 pub open spec fn field_req(v: Vmx, f: u64) -> bool {
-    &&& vmx_wf(v) && v.c.vmx_on
+    &&& vmx_ready(v) && v.c.vmx_on
     &&& f <= u32::MAX && f % 2 == 0
 }
 
 // @site src/arch/x86/vm/vmx/instructions.rs:146 level=derived name=vmread
 // 作用: 执行 vmread, 读当前 VMCS 的一个字段.
-// 前提: 本 CPU 处于 VMX root operation; 字段编码不超过 32 位 (参数类型是 u32), 最低位为 0.
+// 前提: 本地中断已关闭 (函数要求传入 DisabledLocalIrqGuard); 本 CPU 处于 VMX root operation; 字段编码不超过 32 位 (参数类型是 u32), 最低位为 0.
 // 保证: failed = 0 当且仅当有当前 VMCS 且 CPU 支持这个字段. 成功时 value 是字段的值, 窄于 64 位的字段高位为 0, VMX 状态不变. 失败时除了错误编号字段, VMX 状态不变.
 // 保证: 内存, 系统寄存器和其他寄存器不变, 标志位只改算术标志.
 // 注意: 失败时 value 的内容没有意义, 代码此时返回 Err, 没有使用它.
@@ -3065,6 +3336,7 @@ pub open spec fn vmread_ens(v: Vmx, field: u64, value: u64, failed: u64, v2: Vmx
     &&& failed == 0 <==> v.c.vmcs_ptr is Some && v.c.vmcs.dom().contains(f)
     &&& failed == 0 ==> {
         &&& value == fit(f, v.c.vmcs[f])
+        &&& vmx_ready(v2)
         &&& v2 == with_c(v, Cpu { r: v2.c.r, rflags: v2.c.rflags, ..v.c })
         &&& v2.c.r[RSP] == v.c.r[RSP]
         &&& flags_ok(v.c.rflags, v2.c.rflags)
@@ -3106,10 +3378,11 @@ pub unsafe fn vmread(field: u64, Tracked(h): Tracked<&mut VmxTok>) -> (ret: (u64
 
 // @site src/arch/x86/vm/vmx/instructions.rs:176 level=derived name=vmwrite
 // 作用: 执行 vmwrite, 写当前 VMCS 的一个字段.
-// 前提: 本 CPU 处于 VMX root operation; 字段编码不超过 32 位 (参数类型是 u32), 最低位为 0. 写客户机段的访问权限字段时, 保留位 (8 到 11 位, 17 到 31 位) 为 0. 写入的值不破坏宿主: 宿主状态字段要正确, 指向物理页的字段要指向在 VM exit 之前一直有效的页, 控制字段不能让客户机访问宿主内存.
+// 前提: 本地中断已关闭 (函数要求传入 DisabledLocalIrqGuard); 本 CPU 处于 VMX root operation; 字段编码不超过 32 位 (参数类型是 u32), 最低位为 0. 写客户机段的访问权限字段时, 保留位 (8 到 11 位, 17 到 31 位) 为 0. 写入的值不破坏宿主 (host_ok): 宿主的 CR0, CR3, CR4, FS 基址, GS 基址字段等于这些寄存器现在的值, VMCS link pointer 是全 1; 其他宿主状态字段和控制字段的值, 必须是调用者检查过的 (在 vetted 中). 其他客户机状态字段, VM exit 信息字段, 以及 CR0 和 CR4 的 read shadow 没有这项要求: read shadow 只影响客户机读到的值, load_guest_context 直接写入客户机给出的值.
 // 保证: failed = 0 当且仅当有当前 VMCS, CPU 支持这个字段, 且字段可写. 成功时字段变为 value 截断到字段宽度的结果, 其他字段不变. 失败时除了错误编号字段, VMX 状态不变.
 // 保证: 内存, 系统寄存器和其他寄存器不变, 标志位只改算术标志. 写完再读, 得到截断后的值 (vmwrite_read).
-// 注意: 写入的值是否破坏宿主, 要到 VM entry 和 VM exit 时才看得出来. 形式规约没有写这一条, 只在前提里说明.
+// 注意: 写入的值是否破坏宿主, 要到 VM entry 和 VM exit 时才看得出来, 所以 _ok 的证明没有用到 host_ok. vetted 只记录调用者检查过哪些值, 模型没有给出往里添加的步骤, 要由调用者自己的前提带进来. 检查的内容仍靠人工: 例如 EPT 要隔离客户机, 指向的页在 VM exit 之前要一直有效, HOST_RIP 要指向退出处理代码.
+// 注意: 宿主字段等于现在的寄存器值, 还不等于 VM exit 时仍然正确. CR0, CR3, CR4 和 FS 基址每次运行前由 sync_host 重写, 从写入到 VM exit 之间不能切换任务. GS 基址等字段只在 VMCS 换到新的 CPU 时由 setup_fixed_host 写一次, 之后可以切换任务, 但不能换 CPU 而不重写. 这是后面代码的义务, 不能写成这条指令的前提.
 // 注意: 有的 CPU 写访问权限字段时会丢掉保留位, 有的会留下, 所以前提要求保留位为 0. 代码用 vmcs_access_rights 逐位拼出这个值, 保留位总是 0.
 // 注意: 截断会悄悄丢掉高位, 代码不会报错. 值是否合法, 硬件到 VM entry 时才检查.
 // 注意: VM exit 信息字段是只读的, 只有 IA32_VMX_MISC 第 29 位为 1 的 CPU 才可以写. 最低位为 1 的编码没有涵盖, 同 vmread.
@@ -3138,6 +3411,7 @@ pub open spec fn vmwrite_asm(
 pub open spec fn vmwrite_req(v: Vmx, field: u64, value: u64) -> bool {
     &&& field_req(v, field)
     &&& is_ar(field as int) ==> fit(field as int, value) & !AR_BITS == 0
+    &&& host_ok(v, field as int, fit(field as int, value))
 }
 
 pub open spec fn vmwrite_ens(v: Vmx, field: u64, value: u64, failed: u64, v2: Vmx) -> bool {
@@ -3146,7 +3420,7 @@ pub open spec fn vmwrite_ens(v: Vmx, field: u64, value: u64, failed: u64, v2: Vm
     &&& failed == 0 <==> v.c.vmcs_ptr is Some && v.c.vmcs.dom().contains(f) && (exit_info(f)
         ==> v.ro_writable)
     &&& failed == 0 ==> {
-        &&& vmx_wf(v2)
+        &&& vmx_ready(v2)
         &&& v2 == with_c(v, Cpu { r: v2.c.r, rflags: v2.c.rflags, vmcs: v2.c.vmcs, ..v.c })
         &&& flags_ok(v.c.rflags, v2.c.rflags)
         &&& v2.c.vmcs == v.c.vmcs.insert(f, fit(f, value))
@@ -3209,7 +3483,7 @@ pub unsafe fn vmwrite(field: u64, value: u64, Tracked(h): Tracked<&mut VmxTok>) 
 
 // @site src/arch/x86/vm/vmx/instructions.rs:211 level=derived name=invept_all_contexts
 // 作用: 执行类型 2 的 invept, 让本 CPU 上由任何 EPT 得出的地址翻译缓存都失效.
-// 前提: 本 CPU 处于 VMX root operation; CPU 支持 invept 指令, 否则触发 #UD; 类型操作数是 2 (代码里是常量); 16 字节描述符归调用者, 内容全为 0.
+// 前提: 本地中断已关闭 (函数要求传入 DisabledLocalIrqGuard); 本 CPU 处于 VMX root operation; CPU 支持 invept 指令, 否则触发 #UD; 类型操作数是 2 (代码里是常量); 16 字节描述符归调用者, 内容全为 0.
 // 保证: failed = 0 当且仅当 CPU 支持类型 2. 成功后本 CPU 不再缓存之前由 EPT 得出的翻译. 失败时缓存不变, 除了错误编号字段, VMX 状态不变.
 // 保证: 内存, 系统寄存器和其他寄存器不变, 标志位只改算术标志.
 // 注意: 只影响本 CPU. 释放 EPT 用过的页之前, 每个 CPU 都要执行一次, 由 invept.rs 的 invalidate 发 IPI 完成.
@@ -3227,7 +3501,7 @@ pub open spec fn invept_all_contexts_asm(v: Vmx, rt: int, rp: int, err: u64, rf:
 }
 
 pub open spec fn invept_all_contexts_req(v: Vmx, desc: u64) -> bool {
-    &&& vmx_wf(v) && v.c.vmx_on && v.has_invept
+    &&& vmx_ready(v) && v.c.vmx_on && v.has_invept
     &&& vmx_mem_req(v, desc, 16)
     &&& rd64(v.c.mem, desc as int) == 0 && rd64(v.c.mem, desc + 8) == 0
 }
@@ -3236,7 +3510,7 @@ pub open spec fn invept_all_contexts_ens(v: Vmx, failed: u64, v2: Vmx) -> bool {
     &&& failed == 0 || failed == 1
     &&& failed == 0 <==> v.has_invept_all
     &&& failed == 0 ==> {
-        &&& vmx_wf(v2)
+        &&& vmx_ready(v2)
         &&& v2 == (Vmx {
             c: Cpu { r: v2.c.r, rflags: v2.c.rflags, ..v.c },
             ept_tlb: ISet::empty(),
@@ -3264,7 +3538,7 @@ pub proof fn invept_all_contexts_ok(v: Vmx, rt: int, rp: int, err: u64, rf: int,
 
 pub proof fn invept_all_contexts_sat() -> (v: Vmx)
     ensures
-        invept_all_contexts_req(v, 0),
+        invept_all_contexts_req(v, SLOT),
 {
     vmx_witness()
 }

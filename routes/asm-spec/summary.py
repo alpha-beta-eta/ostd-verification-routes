@@ -1,6 +1,7 @@
 """Per-class totals for results/asm-classes.jsonl.
 
-Usage: summary.py results/asm-inv-ostd.jsonl results/asm-classes.jsonl
+Usage: summary.py results/asm-inv-ostd.jsonl results/asm-classes.jsonl [results/asm-sites.jsonl]
+The third file is needed when asm-classes.jsonl was made with it.
 Prints JSON lines {"class":C,"concept":X,"sites":N,"insns":M,"arch":{...}}
 and, for dependencies, {"class":C,"concept":X,"dep_ops":N}.
 Instruction counts are approximate: template lines that are not labels,
@@ -8,9 +9,13 @@ directives or comments; assembler macros count once.
 """
 import collections, json, sys
 
-inv = {(r["file"], r["line"]): r for r in map(json.loads, open(sys.argv[1]))
-       if r["kind"] == "asm"}
-cls = [json.loads(l) for l in open(sys.argv[2])]
+from classify import macro_sites
+
+rows = [json.loads(l) for l in open(sys.argv[1], encoding="utf-8")]
+if len(sys.argv) > 3:
+    rows += macro_sites(rows, sys.argv[3])
+inv = {(r["file"], r["line"]): r for r in rows if r["kind"] == "asm"}
+cls = [json.loads(l) for l in open(sys.argv[2], encoding="utf-8")]
 
 def insns(r):
     n = 0

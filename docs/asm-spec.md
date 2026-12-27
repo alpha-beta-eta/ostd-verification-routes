@@ -1,10 +1,6 @@
 # 能否为 OSTD 的全部汇编写出规约
 
-> **更正（2026-12-27）**：原来的清单漏了 15 处，OSTD 自己的汇编一共是 123 处，不是 108 处。
-> 其中 6 处写在 `macro_rules!` 里（RISC-V 的 `vm/csr.rs` 3 处，Arm 的 `power.rs` 1 处，
-> x86 的 `io_mem.rs` 2 处），9 处在 x86 的 `cpu/local.rs`。本文的统计仍按 108 处计算。
-> 补全后的清单是 [`results/asm-sites.jsonl`](../results/asm-sites.jsonl)，123 处的 Verus
-> 规约见[逐处规约](asm-verus.md)。
+本文原先只统计了 108 处，漏掉了 `macro_rules!` 宏体里的 15 处；2026-12-27 补齐后按 123 处重算。
 
 问题：OSTD 的每一段汇编，能不能原则上都写出规约？如果要证明这些规约，是否需要
 Iris？本文盘点 Asterinas `2912c5390` 中 OSTD 的全部汇编，按“规约要用到什么
@@ -23,7 +19,7 @@ Iris？本文盘点 Asterinas `2912c5390` 中 OSTD 的全部汇编，按“规�
    虚拟机），这正是 Iris 这类高阶并发分离逻辑擅长的。MachCSL 就建立在 iris-lean
    上，已经在 xv6 上处理过陷入、中断、任务切换、用户态和页表。Rust 一侧的规约
    多数只需一阶的 ghost 资源，Verus 或 Anneal 就能表达；目前只有任务切换一例
-   用 Verus 检查过，见[任务切换的规约](switch-spec.md)。逐处写下全部 108 处的
+   用 Verus 检查过，见[任务切换的规约](switch-spec.md)。逐处写下全部 123 处的
    规约后，机器码一侧真正需要高阶逻辑的只有 15 处，见
    [OSTD 全部汇编的规约](asm-spec-catalog.md)。
 3. **真正没有先例的是两层之间的连接。** 把 Rust 层的证明和机器码层的证明合成一个
@@ -77,13 +73,15 @@ Rust 参考手册对 `asm!` 的规则（以下引自
 `.S` 文件）的指令、操作数和选项，以及对外部汇编封装的引用（`x86_64`、`x86`、
 `riscv`、`loongArch64`、`tdx_guest`、`core::arch`）。
 [`classify.py`](../routes/asm-spec/classify.py) 按一张规则表给每处归类，
-没有匹配规则的会报错退出。结果在
+没有匹配规则的会报错退出。asm-inv 不看 `macro_rules!` 的宏体，那里的 15 处取自
+[`results/asm-sites.jsonl`](../results/asm-sites.jsonl)。结果在
 [`results/asm-inv-ostd.jsonl`](../results/asm-inv-ostd.jsonl)、
 [`results/asm-classes.jsonl`](../results/asm-classes.jsonl) 和
-[`results/asm-summary.jsonl`](../results/asm-summary.jsonl)。
+[`results/asm-spec-summary.jsonl`](../results/asm-spec-summary.jsonl)（`kind` 为 `concept`
+的行）；[`results/asm-summary.jsonl`](../results/asm-summary.jsonl) 是最初 108 处的统计。
 
-OSTD 自己有 108 处汇编：70 个 `asm!`、38 个 `global_asm!`，合计约 1,850 条
-指令（按模板行粗算，汇编宏只算一次）。附录 A 在 `2a18de486` 上数到 85 个
+OSTD 自己有 123 处汇编：85 个 `asm!`、38 个 `global_asm!`，合计约 1,870 条
+指令（按模板行粗算，汇编宏只算一次）。附录 A 在 `2a18de486` 上也数到 85 个
 `asm!`；两次计数的提交不同，这里没有逐处对账。
 
 ### 五类
@@ -94,9 +92,9 @@ OSTD 自己有 108 处汇编：70 个 `asm!`、38 个 `global_asm!`，合计约 
 | --- | --- | ---: | ---: | --- |
 | 数据 | 不是代码，只需符合启动协议的格式 | 5 | 51 | bzImage 头、multiboot 头、PVH note、内嵌的内核镜像 |
 | 值 | 返回一个值，不留下影响 | 10 | 10 | 读计数器、读 `mpidr_el1`、读陷入原因、`hlt` |
-| 设备 | Rust 内存以外的一阶状态：系统寄存器、设备、MMIO、VMCS、FPU | 33 | 479 | FPU 保存与恢复、GIC、计时器、`read_once`/`write_once`、VMX 指令 |
+| 设备 | Rust 内存以外的一阶状态：系统寄存器、设备、MMIO、VMCS、FPU、固件 | 39 | 485 | FPU 保存与恢复、GIC、计时器、`read_once`/`write_once`、VMX 指令、H 扩展 CSR、PSCI 调用 |
 | 内存模型 | TLB、数据缓存、屏障 | 13 | 23 | `tlbi`、`invtlb`、`dc ivac`、`cbo.clean` |
-| 高阶 | 改变抽象机默认不变的前提：地址空间、执行流、当前 CPU、外来代码 | 47 | 1,290 | 见下表 |
+| 高阶 | 改变抽象机默认不变的前提：地址空间、执行流、当前 CPU、外来代码 | 56 | 1,299 | 见下表 |
 
 高阶一类再细分：
 
@@ -106,7 +104,7 @@ OSTD 自己有 108 处汇编：70 个 `asm!`、38 个 `global_asm!`，合计约 
 | 进出用户态和虚拟机 | 7 | 525 | 中间运行任意的非 Rust 代码；保证依赖页表或 VMCS 的配置 |
 | 可失败的用户内存访问 | 12 | 87 | 与用户线程并发访问；缺页时经异常表跳到恢复代码 |
 | 任务切换 | 4 | 95 | 保存的上下文里有返回地址，恢复时跳到另一个任务的代码 |
-| CPU 本地变量基址 | 5 | 5 | 结果取决于当前 CPU；任务迁移后失效 |
+| CPU 本地变量及其基址 | 14 | 14 | 结果取决于当前 CPU；任务迁移后失效 |
 | 开关中断 | 5 | 6 | 打开后，中断处理程序可以在任意位置插入 |
 | 设置陷入向量 | 3 | 3 | 写入的是一个代码地址，那里的代码必须满足陷入处理的规约 |
 | 页表切换 | 1 | 3 | 改变所有虚拟地址的含义 |
@@ -116,7 +114,7 @@ OSTD 自己有 108 处汇编：70 个 `asm!`、38 个 `global_asm!`，合计约 
 `pgdl`（页表切换）、开关中断、`lidt`/`lgdt`/`LSTAR`/`eentry`（陷入向量）、
 `wrgsbase`/`swapgs`（CPU 本地）和 `tdx_guest` 的 TDX 调用。
 
-按指令数算，约 70% 在高阶一类；按处数算是 44%。
+按指令数算，约 70% 在高阶一类；按处数算是 46%。
 
 ## 3. 每一类需要什么样的逻辑
 
@@ -239,7 +237,7 @@ cmpxchg_done:
 | 与 Rust 一侧的连接 | Anneal 也在 Lean 里，两层可以在同一个证明助手中对接，但连接定理要自己建 | RefinedRust 与 DimSum 都在 Rocq 里，连接框架更现成，但与 Verus、Anneal 不在同一个工具里 |
 | 成本参考 | xv6：每条指令约 83 行证明，4.7 亿输出 token（见 [MachCSL 笔记](machcsl.md)） | 文献未给出 agent 成本 |
 
-按源码指令数，高阶一类约 1,290 条（四个架构合计），其中 RISC-V 325 条。最小内核
+按源码指令数，高阶一类约 1,300 条（四个架构合计），其中 RISC-V 325 条。最小内核
 的 RV64 release 版有 67,918 条指令（见[路线对比](routes.md)），相差约两个数量级。
 只在这部分用 Iris，工作量会远小于全内核的机器码证明。但这只是按指令数的粗估：
 这部分恰好最难，单位成本更高；而且证明它们要用到周围 Rust 代码建立的不变量，
@@ -247,7 +245,7 @@ cmpxchg_done:
 
 ## 7. 可以马上开始的实验
 
-1. **写出全部高阶汇编的层 A 规约。** 47 处，按概念归成约 8 种“相当于”，在
+1. **写出全部高阶汇编的层 A 规约。** 56 处，按概念归成约 8 种“相当于”，在
    Verus 中写成一阶的可信规约，并让 vostd 已有的调用者通过验证。这能检验第 3 节
    “Rust 一侧多数是一阶”的判断，成本低，由 agent 完成。
 2. **在 MachCSL 中证明一个高阶汇编。** 选 RISC-V 的 `switch.S`（31 条指令）或
@@ -255,7 +253,7 @@ cmpxchg_done:
    测量每条指令的证明量和 token。修复上面的符号扩展错误后，
    `atomic_cmpxchg_fallible` 是很好的第一个目标。
 3. **把 AsmBridge 接到 Anneal 的捕获流程。** 让 Anneal 对每个 `asm!` 自动检查层
-   B 的约定，覆盖值、设备和内存模型三类的 56 处。这项在 Anneal 仓库里做。
+   B 的约定，覆盖值、设备和内存模型三类的 62 处。这项在 Anneal 仓库里做。
 4. **核实 sail-x86 的可用性。** 看它能否接到 iris-lean，以及 VMX、分页的建模
    程度；这决定 x86 能否走同一条路线。
 
@@ -282,8 +280,8 @@ cmpxchg_done:
 ```sh
 cd routes/asm-spec/asm-inv && cargo build --release
 ./target/release/asm-inv <asterinas>/ostd > results/asm-inv-ostd.jsonl
-python routes/asm-spec/classify.py results/asm-inv-ostd.jsonl > results/asm-classes.jsonl
-python routes/asm-spec/summary.py results/asm-inv-ostd.jsonl results/asm-classes.jsonl
+python routes/asm-spec/classify.py results/asm-inv-ostd.jsonl results/asm-sites.jsonl > results/asm-classes.jsonl
+python routes/asm-spec/summary.py results/asm-inv-ostd.jsonl results/asm-classes.jsonl results/asm-sites.jsonl
 ```
 
 ## 参考
