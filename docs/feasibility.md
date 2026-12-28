@@ -471,8 +471,8 @@ OSTD 是框架，调度器由内核注入。我们用约一百行的简化模型
 `keyable-arc` 的 10 个固有方法不行，缺 `Arc` 和 `Weak`。所以能不能捕获，主要看用了哪些
 标准库类型。
 
-证明做了两个：`FileRange::merge`，以及一字未改的 `jhash_2vals` 调用链。前者 agent 用的
-token 约是 Verus 的 6 倍。见 [Anneal 报告](anneal.md#补充实验)。
+证明做了三个：`FileRange::merge`，以及一字未改的 `jhash_2vals` 调用链和 `jhash_slice`。
+agent 用的 token 在 `merge` 上约是 Verus 的 6 倍，在 `jhash_slice` 上约是 2 倍。见 [Anneal 报告](anneal.md#补充实验)。
 
 **Miri**（tree borrows）。能直接运行内核库的单元测试。`jhash` 的 5 个和
 `sparse-id-alloc` 的 7 个都通过。`cpio-decoder` 失败 1 个，是测试环境的问题，不用
