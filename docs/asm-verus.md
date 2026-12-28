@@ -87,7 +87,7 @@ asterinas `2912c5390` 的 OSTD 一共有 123 处 `asm!` 和 `global_asm!`。本�
 
 ## 写规约时发现的问题
 
-大多是读代码或用模型得出的，没有对外报告。其中两个这次在没有改动的发布版内核上真实复现了（见最后一张表）。
+大多是读代码或用模型得出的，没有对外报告。其中八个这次在没有改动的发布版内核上真实复现了（x86 两个、其他架构六个，见最后一张表）。
 
 ### 旧报告没有的
 
@@ -109,11 +109,24 @@ asterinas `2912c5390` 的 OSTD 一共有 123 处 `asm!` 和 `global_asm!`。本�
 
 ### 这次在真实内核上复现的
 
-都在没有改动的发布版内核（asterinas `2912c5390`，x86_64）上触发，是用户态能从外面打进来的崩溃，不是规约里才有的。测试程序、启动脚本和原始输出见 [`asm-crash/`](../routes/asm-crash/README.md)。
+都在没有改动的发布版内核（asterinas `2912c5390`）上触发。测试程序、启动脚本和原始输出见
+[`asm-crash/`](../routes/asm-crash/README.md)（x86）和 [`asm-crash/xarch/`](../routes/asm-crash/xarch/README.md)（其他架构）。
+
+x86 上是用户态能从外面打进来的崩溃，不是规约里才有的：
 
 | 触发方式 | 现象 |
 | --- | --- |
 | `clone` 带非法 TLS 基址（`clone.rs:709`） | 写 `FS.base` 的汇编收到不规范地址，#GP，内核 panic |
 | `rt_sigreturn` 带坏掉的浮点状态（`rt_sigreturn.rs:49`） | `xrstor` 恢复用户给的 FXSAVE 区，格式非法时 #GP，内核 panic |
+
+RISC-V、Arm、LoongArch 上又复现了六个。其中三个无特权用户就能触发，另两个要特定硬件才出现：
+
+| 架构 / 场景 | 现象 | 前提 |
+| --- | --- | --- |
+| riscv64，`FUTEX_WAKE_OP OR 0` 作用于值为 `0xffffffff` 的字 | `atomic_cmpxchg_fallible` 返回符号扩展的全 1，与缺页哨兵混淆，内核无限重试挂死 | 无特权用户 |
+| aarch64，经高半区别名访问 `munmap` 后的页 | `munmap` 后别名仍读出旧数据（释放后使用） | 无特权用户 |
+| loongarch64，读信号上下文的零寄存器槽 | 槽内含内核栈指针（信息泄露） | 无特权用户 |
+| riscv64，只支持 Sv39 的 CPU 上启动 | 早期读设备树缺页而 `stvec` 未设，启动即挂死 | Sv39-only 硬件 |
+| aarch64，支持 PAN 的 CPU 上启动 | 内核无法访问用户内存，到不了用户态 | 支持 PAN 的硬件 |
 
 其余旧缺陷见[三层规约](asm-spec-catalog.md)，各处的注意里也写了。

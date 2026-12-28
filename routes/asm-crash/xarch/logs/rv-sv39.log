@@ -1,0 +1,2 @@
+qemu-system-riscv64: terminating on signal 15 from pid 1039929 (timeout)
+R qemu-exit 124

@@ -1,0 +1,55 @@
+Spawn the first kernel thread
+[kernel] unpacking initramfs.cpio to rootfs ...
+[kernel] initramfs is ready
+
+                                  ......
+                                .-++++=:
+                               .=+++++=:
+                              :+++++++=:
+                            .-++++++++=.
+                           .=**++==+++=.
+                          :****+-.=+++=.
+                        .=****+: .++++=.
+                       .+****=.  .++++-
+                     .-*****=.   :++++-
+    .::-=============+*****+-----=++++=-:::::::.
+        ..:-*#########*********+++++++=======:.
+              .:+*#####****+++++++++++=====-..
+                 ..-+#******=..  -++++.
+                -+=...:*******=..=++++.
+              .+*+++=. ..=*****+-=++++.
+            .:***+=..     .-+**++++++=.
+           .-***+:          .-+++++++=
+          .*#*=.              .=+++++=
+        .-*#+..                .:=+++-
+       .=#=.                     .=++-
+      :*=.                         ...
+    .:-. Presented by the Asterinas developers
+    .. Released under Mozilla Public License v2.0
+
+[kernel] running /init as the init process
+T start
+T first write ret 0x0000000000000008
+T setuid(1000) ret 0x0000000000000000
+T futex op 0x0000000000000000
+T futex init 0x0000000000000005
+T futex ret 0x0000000000000000
+T futex word after 0x0000000000000000
+T futex op 0x0000000000000000
+T futex init 0x00000000ffffffff
+T futex ret 0x0000000000000000
+T futex word after 0x0000000000000000
+T futex op 0x0000000010001000
+T futex init 0x0000000000000005
+T futex ret 0x0000000000000000
+T futex word after 0x0000000000000006
+T futex op 0x0000000010001000
+T futex init 0x00000000ffffffff
+T futex ret 0x0000000000000000
+T futex word after 0x0000000000000001
+T done
+[     0.098] ERROR : Uncaught panic:
+	The init process terminates with code 0
+	at /mnt/d/asterinas-xarch/kernel/core/src/init.rs:120
+	on CPU 0 by thread Some(Thread { task: (Weak), data: Any { .. }, is_exited: false, cpu_affinity: AtomicIdSet { bits: [1], phantom: PhantomData<ostd::cpu::id::CpuId> }, sched_attr: SchedAttr { policy: SchedPolicyState { kind: AtomicSchedPolicyKind(3), policy: UnsafeCell { .. } }, last_cpu: AtomicCpuId(0), real_time: RealTimeAttr { prio: 99, time_slice: 150000 }, fair: FairAttr { weight: 1024, pending_weight: UnsafeCell { .. }, vruntime: 0 } } })
+R qemu-exit 0

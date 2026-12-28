@@ -1,0 +1,41 @@
+Spawn the first kernel thread
+[kernel] unpacking initramfs.cpio to rootfs ...
+[kernel] initramfs is ready
+
+                                  ......
+                                .-++++=:
+                               .=+++++=:
+                              :+++++++=:
+                            .-++++++++=.
+                           .=**++==+++=.
+                          :****+-.=+++=.
+                        .=****+: .++++=.
+                       .+****=.  .++++-
+                     .-*****=.   :++++-
+    .::-=============+*****+-----=++++=-:::::::.
+        ..:-*#########*********+++++++=======:.
+              .:+*#####****+++++++++++=====-..
+                 ..-+#******=..  -++++.
+                -+=...:*******=..=++++.
+              .+*+++=. ..=*****+-=++++.
+            .:***+=..     .-+**++++++=.
+           .-***+:          .-+++++++=
+          .*#*=.              .=+++++=
+        .-*#+..                .:=+++-
+       .=#=.                     .=++-
+      :*=.                         ...
+    .:-. Presented by the Asterinas developers
+    .. Released under Mozilla Public License v2.0
+
+[kernel] running /init as the init process
+T start
+T first write ret 0x0000000000000008
+T setuid(1000) ret 0x0000000000000000
+T futex op 0x0000000020000000
+T futex init 0x0000000000000005
+T futex ret 0x0000000000000000
+T futex word after 0x0000000000000005
+T futex op 0x0000000020000000
+T futex init 0x00000000ffffffff
+qemu-system-riscv64: terminating on signal 15 from pid 1039704 (timeout)
+R qemu-exit 124
