@@ -32,6 +32,7 @@ noncomputable def written (cm : CallerMemory) (a : Allocation) (o : Nat)
     { a with bytes := a.bytes.take o ++ entryBytes pte ++ a.bytes.drop (o + 8) }
     cm.allocations⟩
 
+/-- Every execution returns, with exactly entry `idx` overwritten. -/
 noncomputable def writesEntry (program : Program) : Prop :=
   match Trusted.MirSemantics.getElem? program.bodies 0 with
   | none => False
@@ -41,8 +42,9 @@ noncomputable def writesEntry (program : Program) : Prop :=
       let call : Query := ⟨[.ptr p, .scalar ⟨.isize, false, idx⟩,
         .scalar ⟨.isize, false, pte⟩], cm⟩
       ValidEntryArgsV2 body call → Writable cm p idx aid a →
-      BehaviorV2 (entryProgForBody program 0) call
-        (.returned ⟨.unit, written cm a (off p idx) pte⟩)
+      SatisfiesPostV2 (entryProgForBody program 0) call (fun out =>
+        out = .returned ⟨.unit, written cm a (off p idx) pte⟩) ∧
+      ¬ DivergesV2 (entryProgForBody program 0) call
 
 noncomputable def specs : SpecsV2 := ⟨safe, writesEntry⟩
 

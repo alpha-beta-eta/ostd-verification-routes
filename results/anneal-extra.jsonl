@@ -1,0 +1,14 @@
+{"exp":"cost","fn":"FileRange::merge","tool":"anneal 67c96c46a","agent_tokens":274291,"agent_secs":833,"tool_calls":34,"spec_lines":52,"proof_lines":773,"audit":"selected_unit_verified","mutants_rejected":"3/3"}
+{"exp":"cost","fn":"FileRange::merge","tool":"verus 0.2026.12.20.7c69201","agent_tokens":47376,"agent_secs":34,"tool_calls":3,"spec_lines":13,"proof_lines":0,"result":"1 verified, 0 errors","mutants_rejected":"1/1"}
+{"exp":"cost","fn":"jhash_2vals + 2 callees","tool":"anneal 67c96c46a","agent_tokens":225071,"agent_secs":844,"tool_calls":29,"spec_lines":30,"proof_lines":391,"note":"source unmodified; callee summaries reused","audit":"selected_unit_verified","mutants_rejected":"3/3","mutant_reasons":{"code-callee":"heartbeat_timeout","code-caller":"type_mismatch","spec-inner":"heartbeat_timeout"}}
+{"exp":"overflow-checks","fn":"write_pte_ptr, inc_count, cpu_id","tool":"anneal 67c96c46a","audit":"selected_unit_verified","proof_change":"none"}
+{"exp":"overflow-checks","fn":"next_free","tool":"anneal 67c96c46a","audit":"selected_unit_verified","proof_change":"+34 -9 of 395"}
+{"exp":"overflow-checks","fn":"paddr_to_vaddr","tool":"anneal 67c96c46a","audit":"proof_failed","reason":"profile v1 specification against a v2 capture; not redone"}
+{"exp":"rewrite","fn":"next_free","variant":"rename","tool":"anneal 67c96c46a","mir_changed":false,"old_proof":"passes"}
+{"exp":"rewrite","fn":"next_free","variant":"flip","tool":"anneal 67c96c46a","mir_changed":true,"old_proof":"fails","repair":"+29 -16 of 395","audit":"selected_unit_verified"}
+{"exp":"rewrite","fn":"next_free","variant":"early","tool":"anneal 67c96c46a","mir_changed":true,"old_proof":"fails","repair":"not attempted"}
+{"exp":"rewrite","fn":"next_free","variant":"loop","tool":"anneal 67c96c46a","mir_changed":true,"old_proof":"fails","repair":"not attempted"}
+{"exp":"rewrite","fn":"next_free","variant":"flip, early","tool":"verus 0.2026.12.20.7c69201","old_proof":"passes"}
+{"exp":"rewrite","fn":"next_free","variant":"loop","tool":"verus 0.2026.12.20.7c69201","old_proof":"fails","repair":"+2 lines"}
+{"exp":"panic-kinds","tool":"anneal 67c96c46a","unwound":["assert!","assert! with message","panic!","unwrap on None","index out of bounds","overflow check"],"fault":["division by zero in a profile v1 function"]}
+{"exp":"panic","fn":"always_panics","tool":"anneal 67c96c46a","panic":"unwind","audit":"selected_unit_verified","taint_reasons":[],"note":"the function panics on every call; the outcome is .done (.unwound _), which is not a fault"}

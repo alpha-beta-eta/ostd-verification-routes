@@ -457,10 +457,22 @@ OSTD 是框架，调度器由内核注入。我们用约一百行的简化模型
 （SOSP 2025）用它验证了 Tock 的进程隔离，2.2 万行代码约 3 分钟检查完，说明它在规模上
 可行。
 
-**Anneal**（`67c96c46a`）。只测了捕获，没有做证明。两个样本的 15 个函数能捕获 9 个，
-主函数都不行。挡住它们的只有三类标准库调用：`Result::expect`、对 `Range` 的
-`into_iter`、把闭包传给 `Iterator::position`。这三类在内核里极常见，是 Anneal 要用于
-内核时最先该支持的。
+**Anneal**（`67c96c46a`）。两个样本的 15 个函数原样能捕获 9 个，主函数都不行。捕获遇到
+第一个障碍就停，所以要逐层改写才看得到后面的：
+
+- **第一层是三类标准库调用**：`Result::expect`、对 `Range` 的 `into_iter`、把闭包传给
+  `Iterator::position`。改写掉之后能捕获 13 个。exFAT 位图的主函数只需把它调用的
+  `check_mid_units` 里的 `for` 改成 `while`。
+- **范围锁的两个主函数后面还有障碍**：`unlock` 还缺 `Vec::insert` 和 `Vec::remove`；
+  `insert_lock_into_list` 另外还缺 `swap` 和对结构体切片的 `split_at_mut`，再往后没有测。
+
+另外测了四个没有外部依赖的 crate，源码不改：`jhash` 的 8 个函数和 `align_ext` 的 10 个
+都能捕获；`sparse-id-alloc` 的 3 个不行，缺 `BTreeMap` 和传闭包的 `Option::map`；
+`keyable-arc` 的 10 个固有方法不行，缺 `Arc` 和 `Weak`。所以能不能捕获，主要看用了哪些
+标准库类型。
+
+证明做了两个：`FileRange::merge`，以及一字未改的 `jhash_2vals` 调用链。前者 agent 用的
+token 约是 Verus 的 6 倍。见 [Anneal 报告](anneal.md#补充实验)。
 
 **Miri**（tree borrows）。能直接运行内核库的单元测试。`jhash` 的 5 个和
 `sparse-id-alloc` 的 7 个都通过。`cpio-decoder` 失败 1 个，是测试环境的问题，不用
@@ -494,7 +506,7 @@ futex、管道和范围锁，共 3,965 行代码。一名 TLA+ 专家用了 4 �
 | Kani | 可行，约半数函数不用写标注就有结论 | 可行，适合筛查；遇到 `Vec` 加循环常常跑不完 | 有界；自动生成的检查通过也只在界内成立 |
 | Aeneas + Lean | 不可行 | 抽成独立 crate 的安全算法可行；内核本体不可行 | 对所有输入成立，由 Lean 内核检查。信任翻译器和手写的标准库模型 |
 | Flux | 只适合少量安全代码 | 下标和算术可行，功能正确不行 | 对所有输入成立，但默认设置会漏报 |
-| Anneal | 只适合叶子函数 | 暂不可行，缺三类标准库支持 | 对所有输入成立，由 Lean 内核检查 |
+| Anneal | 只适合叶子函数 | 只用整数、切片和简单结构体的函数可行，已证两个；用到 `Arc`、`BTreeMap`、闭包或 `Vec::insert` 的不行 | 对所有输入成立，由 Lean 内核检查；验证通过本身不说明不会 panic |
 | MachCSL | 只用于汇编和启动 | 不可行，内核是 OSTD 的 4.7 倍，按指令计的成本更高 | 最强，直接针对机器码 |
 | 模型检查 | 锁和唤醒协议可行 | 并发模块可行，已有 Converos | 有界，且针对模型而不是代码 |
 | Miri | 可行，已有 KernMiri | 库可行；内核本体依赖 OSTD 的模拟 | 只覆盖执行过的路径 |
@@ -595,11 +607,12 @@ bash routes/sched-split/run.sh
 
 # Anneal 捕获探测
 python3 routes/anneal-kernel/probe.py
+python3 routes/anneal-kernel/more.py    # 逐层改写，以及四个库 crate
 ```
 
 原始记录：`results/` 下的 `kernel-inv.jsonl`、`issues-asterinas.jsonl`、
 `kani-sweep-ostd.jsonl`、`kani-sweep-ostd-model.jsonl`、`kani-sweep-kernel.jsonl`、
-`kani-triage-kernel.jsonl` 和 `anneal-kernel-probes.jsonl`。各样本的详细报告在各自目录的 `REPORT.md`。
+`kani-triage-kernel.jsonl`、`anneal-kernel-probes.jsonl` 和 `anneal-kernel-more.jsonl`。各样本的详细报告在各自目录的 `REPORT.md`。
 
 [#3800]: https://github.com/asterinas/asterinas/issues/3800
 [#3891]: https://github.com/asterinas/asterinas/issues/3891

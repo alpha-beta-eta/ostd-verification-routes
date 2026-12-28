@@ -168,6 +168,38 @@ theorem tree :
           .writable .entry ptr' isz (.arg 2), .checkVal (.conc .unit) .unit]
         (.store .entry ptr' isz (.arg 2))) := rfl
 
+/-- `symExecV2_exact_of_tree_forArgs` for a tree without cuts, also concluding
+termination, which the library version drops. -/
+theorem exact_of_tree {p : Program} {defId : DefId} {body : Body} {q : Query}
+    {fuel : Nat} {tree : SymTreeV2} {out : TerminalOut}
+    (hBody : Trusted.MirSemantics.getElem? p.bodies defId = some body)
+    (hAdm : BodyStaticAdmittedV2 p body = true)
+    (hValid : ValidEntryArgsV2 body q)
+    (hArgLen : ∀ k, k < body.argumentCount →
+      ∃ v, Trusted.MirSemantics.getElem? q.args k = some v)
+    (hExec : symExecTreeV2 body SymCutConfigV2.empty fuel (initSymFrameV2 defId body) [] =
+      .ok tree)
+    (hHolds : SymTreeHoldsV2From (entryProgForBody p defId) q
+      (entryMemoryForArgsV2 q.callerMem
+        ((body.locals.drop 1).take body.argumentCount) q.args)
+      (fun o => o = out) (fun _ _ _ => False) (fun _ _ _ _ _ _ => False) tree) :
+    WellFormedV2 (entryProgForBody p defId) q ∧
+      SatisfiesPostV2 (entryProgForBody p defId) q (fun o => o = out) ∧
+      ¬ DivergesV2 (entryProgForBody p defId) q := by
+  let ctx : BodyCtx := ⟨p, defId, body⟩
+  have hInit := ctx.initStateV2_ok_frameV2_forArgs hBody hAdm hValid
+  have hRuns := symExecTreeV2_sound_from hValid.1
+    (memInCallerScope_entryForArgs q.callerMem
+      ((body.locals.drop 1).take body.argumentCount) q.args)
+    (fun _ _ _ h => h.elim) (fun _ _ _ _ _ _ h => h.elim)
+    (show Trusted.MirSemantics.getElem? (entryProgForBody p defId).bodies defId =
+      some body from hBody)
+    rfl (initSymFrameV2_locals_wf defId body)
+    (initSymFrameV2_concretizeFrom (defId := defId) hArgLen) hExec hHolds
+  let ⟨_, hE⟩ := execProgV2_of_runsV2 hInit hRuns
+  let ⟨h1, _, h2, h3⟩ := spec_and_behaviorV2_of_exec_eq hE
+  exact ⟨h1, h3 _ rfl, h2⟩
+
 theorem main (cm : CallerMemory) (p : PtrVal) (idx pte : BitVec 128)
     (aid : AllocId) (a : Allocation)
     (hV : ValidEntryArgsV2 Captured.body_0 ⟨[.ptr p, .scalar ⟨.isize, false, idx⟩,
@@ -175,8 +207,9 @@ theorem main (cm : CallerMemory) (p : PtrVal) (idx pte : BitVec 128)
     (hW : Spec.Writable cm p idx aid a) :
     let call : Query := ⟨[.ptr p, .scalar ⟨.isize, false, idx⟩,
       .scalar ⟨.isize, false, pte⟩], cm⟩
-    WellFormedV2 P call ∧ BehaviorV2 P call
-      (.returned ⟨.unit, Spec.written cm a (Spec.off p idx) pte⟩) := by
+    WellFormedV2 P call ∧ SatisfiesPostV2 P call (fun out =>
+      out = .returned ⟨.unit, Spec.written cm a (Spec.off p idx) pte⟩) ∧
+      ¬ DivergesV2 P call := by
   have hCM : validCallerMemory cm = true := hV.1
   have c0 : checkValV2 (.ptr p) ptrTy = true := bool_and_left hV.2.1
   have c1 : checkValV2 (.scalar ⟨.isize, false, idx⟩) isz = true :=
@@ -215,11 +248,10 @@ theorem main (cm : CallerMemory) (p : PtrVal) (idx pte : BitVec 128)
       Spec.written cm a (Spec.off p idx) pte :=
     extract_write (a := a) hCM (by
       dsimp only; rw [find_id hW.2.1]; exact hW.2.1)
-  let ⟨h1, h2, _⟩ := symExecV2_exact_of_tree_forArgs
+  exact exact_of_tree
     (p := Captured.program) (defId := 0) (body := Captured.body_0)
     (q := ⟨args, cm⟩)
     (out := .returned ⟨.unit, Spec.written cm a (Spec.off p idx) pte⟩)
-    (onCutBlock := fun _ _ _ => False) (onCutCall := fun _ _ _ _ _ _ => False)
     rfl (by decide) hV
     (fun k hk => match k, hk with
       | 0, _ => ⟨_, rfl⟩
@@ -227,14 +259,13 @@ theorem main (cm : CallerMemory) (p : PtrVal) (idx pte : BitVec 128)
       | 2, _ => ⟨_, rfl⟩
       | _ + 3, h => absurd (Nat.lt_of_succ_lt_succ (Nat.lt_of_succ_lt_succ
           (Nat.lt_of_succ_lt_succ h))) (Nat.not_lt_zero _))
-    tree (fun _ _ _ h => h.elim) (fun _ _ _ _ _ _ h => h.elim)
+    tree
     (by
       rw [hBase]
       exact ⟨⟨⟨_, rfl, c2⟩, ⟨_, rfl, c0⟩, ⟨_, rfl, c1⟩,
         ⟨base, ⟨8, 3⟩, p, _, _, rfl, rfl, rfl, rfl, add_ok hCM hW⟩, ⟨_, eP, c'⟩,
         ⟨base, _, _, _, rfl, eP, rfl, c2, write_ok hCM c2 hW⟩, ⟨.unit, rfl, rfl⟩,
         trivial⟩, _, .unit, eM, rfl, rfl, rfl, by rw [hX]⟩)
-  exact ⟨h1, h2⟩
 
 theorem verify : Expected.claim := by
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩

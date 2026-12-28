@@ -56,7 +56,7 @@ Anneal 的详细结果见[Anneal 报告](anneal.md)，本文只引用其中的�
 | --- | --- | --- | --- | --- |
 | `paddr_to_vaddr` | 19 + 206 | 4 | 能翻译 | 未测 |
 | `next_free`（循环） | 31 + 395 | 10 | 能翻译 | 未测 |
-| `write_pte_ptr`（裸指针写） | 34 + 238 | 3，签名加一个 `Tracked<&mut PointsTo>` 参数 | 函数体变成 `sorry` | 未测 |
+| `write_pte_ptr`（裸指针写） | 35 + 266 | 3，签名加一个 `Tracked<&mut PointsTo>` 参数 | 函数体变成 `sorry` | 未测 |
 | `inc_count`（原子加） | 17 + 986 | 0，靠可信规约 | 翻译后丢失效果 | 未测 |
 | `cpu_id`（类型不变量） | 40 + 531，安全函数要改标 `unsafe` | 4，保持安全函数 | 能翻译 | 未测 |
 
@@ -65,6 +65,10 @@ Kani 一列没有测，因为 Kani 可以直接处理原样的 OSTD 函数，见
 ### Verus
 
 文件在 [`routes/verus-bench`](../routes/verus-bench)。四个能验证的例子都通过，
+另外让两个 agent 从零证明同一个内核函数 `FileRange::merge`：Anneal 用了 27.4 万 token、
+13.9 分钟，Verus 用了 4.7 万 token、34 秒，见
+[Anneal 报告](anneal.md#内核函数和-agent-的成本)。
+
 每个检查约 2 秒。规约与 Anneal 版大致相同：`paddr_to_vaddr` 要求
 `pa < 2^46` 并给出精确结果；`next_free` 返回第一个空闲位置；`write_pte_ptr` 写入
 指定值。

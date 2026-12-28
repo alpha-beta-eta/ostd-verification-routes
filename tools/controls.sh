@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run one proof and three mutants of its code or specification that must all be
-# rejected. Usage: controls.sh <paddr_to_vaddr|next_free|write_pte_ptr|inc_count|cpu_id>
+# rejected. Usage: controls.sh <paddr_to_vaddr|next_free|write_pte_ptr|inc_count|cpu_id|merge|jhash>
 # A rejected mutant shows that the proof does not go through for it; it is not
 # by itself a disproof of the mutated claim. Exit 0 only if all outcomes match.
 W=${ANNEAL_EVAL:-$HOME/anneal-eval}; R=$(cd "$(dirname "$0")/.." && pwd)
@@ -32,6 +32,14 @@ case $P in
     mutate code-check lib.rs 's/raw_id < NR_CPUS/raw_id <= NR_CPUS/'
     mutate spec-weak Spec.lean 's/id.toNat < 4/id.toNat < 5/'
     mutate spec-none Spec.lean 's/| \[_, c\] => Inv c/| [_, _] => True/' ;;
+  merge)
+    mutate code-start lib.rs 's/other.start < self.start {/other.start <= self.start {/'
+    mutate code-end lib.rs 's/self.end = other.end/self.end = other.start/'
+    mutate spec-change Spec.lean 's/→ i = 1)/→ i = 0)/' ;;
+  jhash)
+    mutate code-callee lib.rs 's/c.wrapping_sub(b.rotate_left(24))/c.wrapping_sub(b.rotate_left(23))/'
+    mutate code-caller lib.rs 's/wrapping_add(2 << 2)/wrapping_add(3 << 2)/'
+    mutate spec-inner Spec.lean 's/(c + initval)/c/' ;;
   *) echo "no controls for $P"; exit 2 ;;
 esac
 for n in "${N[@]}"; do
