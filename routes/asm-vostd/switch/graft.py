@@ -144,6 +144,7 @@ pub struct Task {
     switched_to_cpu: AtomicBool<_, Option<Suspended>, _>,
 }
 
+#[verifier::type_invariant]
 pub closed spec fn wf(self) -> bool {
     invariant on switched_to_cpu with (ctx) is (v: bool, g: Option<Suspended>) {
         match g {
@@ -178,20 +179,20 @@ impl Task {
 
 /// The part of `TaskOptions::build` that makes the context. `end` is
 /// `kstack.end_vaddr()`.
-fn build_ctx(end: usize, Tracked(stack): Tracked<FreeStack>) -> (r: Task)
+fn build_ctx(end: usize, Tracked(stack): Tracked<FreeStack>) -> (r: (Task, Tracked<Permit>))
     requires
         stack.end() == end && end % 16 == 0 && end >= 16,
     ensures
-        r.wf(),
+        r.1@.id() == r.0.id(),
 {
     let mut ctx = TaskContext::new();
     ctx.set_instruction_pointer(switch_trusted::entry_ptr());
     ctx.set_stack_pointer(end - 16);
     let ghost v = ctx;
-    let (ctx, Tracked(perm)) = switch_trusted::new_cell(ctx);
+    let (ctx, Tracked(perm), permit) = switch_trusted::new_ctx_cell(ctx);
     let tracked frames = fresh_frames(stack, v);
-    let tracked susp = Suspended { ctx: perm, frames };
-    Task { switched_to_cpu: AtomicBool::new(Ghost(ctx), false, Tracked(Some(susp))), ctx }
+    let tracked susp = Suspended { ctx: perm, frames, dead: None };
+    (Task { switched_to_cpu: AtomicBool::new(Ghost(ctx), false, Tracked(Some(susp))), ctx }, permit)
 }
 
 } // verus!
@@ -223,3 +224,95 @@ edit("ostd/src/arch/x86/task/mod.rs", ("""        self.regs.rsp as usize
     }
 }
 """))
+
+# ---- the scheduler ----
+S = "ostd/src/task/scheduler/mod.rs"
+for f in ("local_rq.rs", "fifo_rq.rs"):
+    shutil.copyfile(here / f, v / "ostd/src/task/scheduler" / f)
+t = (v / S).read_text()
+i = t.index("/// Preempts the current task.\n")
+(v / S).write_text(t[:i] + (here / "sched_fns.rs").read_text())
+edit(S,
+  ("pub mod info;\n", "mod fifo_rq;\npub mod info;\nmod local_rq;\n"),
+  ("use spin::Once;\n", "use spin::Once;\nuse vstd::{prelude::*, resource::Loc};\n"),
+  ("use super::Task;\n", "use self::local_rq::*;\nuse super::{Task, processor};\n"),
+  ("use crate::{cpu::CpuId, prelude::*};", "use crate::{cpu::CpuId, prelude::*, specs::task::switch::*};"),
+  ("/// A per-CPU, local runqueue.\n", "verus! {\n\n/// A per-CPU, local runqueue.\n"),
+  ("""    /// Gets the current runnable task.
+    fn current(&self) -> Option<&Arc<T>>;
+""", """    /// What the implementation maintains.
+    spec fn inv(&self) -> bool;
+
+    /// The current runnable task.
+    spec fn cur(&self) -> Option<Arc<T>>;
+
+    /// There is a task to pick.
+    spec fn can_pick(&self) -> bool;
+
+    /// The tasks other than the current one that this runqueue has: those that were
+    /// given to `enqueue`, and former current tasks that were not dequeued.
+    spec fn queued(&self, t: Arc<T>) -> bool;
+
+    /// Gets the current runnable task.
+    fn current(&self) -> (r: Option<&Arc<T>>)
+        requires
+            self.inv(),
+        ensures
+            r is Some == self.cur() is Some,
+            r matches Some(t) ==> *t == self.cur()->0,
+    ;
+"""),
+  ("    fn update_current(&mut self, flags: UpdateFlags) -> bool;\n", """    fn update_current(&mut self, flags: UpdateFlags) -> (r: bool)
+        requires
+            old(self).inv(),
+        ensures
+            final(self).inv(),
+            final(self).cur() == old(self).cur(),
+            r ==> final(self).can_pick(),
+            forall|t: Arc<T>| #[trigger] final(self).queued(t) ==> old(self).queued(t),
+    ;
+"""),
+  ("""    fn pick_next(&mut self) -> &Arc<T> {
+        self.try""", """    fn pick_next(&mut self) -> (r: &Arc<T>)
+        requires
+            old(self).inv(),
+            old(self).can_pick(),
+        ensures
+            final(self).inv(),
+            final(self).cur() == Some(*r),
+            old(self).cur() matches Some(c) ==> !same_arc(c, *r),
+            old(self).queued(*r),
+            forall|t: Arc<T>| #[trigger] final(self).queued(t) ==> old(self).queued(t) || Some(t) == old(self).cur(),
+    {
+        self.try"""),
+  ("    fn try_pick_next(&mut self) -> Option<&Arc<T>>;\n", """    ///
+    /// The new "current" task is never the "old" one: `yield_now` would switch to the
+    /// running task and spin forever.
+    fn try_pick_next(&mut self) -> (r: Option<&Arc<T>>)
+        requires
+            old(self).inv(),
+        ensures
+            final(self).inv(),
+            old(self).can_pick() ==> r is Some,
+            r matches Some(t) ==> final(self).cur() == Some(*t),
+            r matches Some(t) ==> (old(self).cur() matches Some(c) ==> !same_arc(c, *t)),
+            r is None ==> final(self).cur() == old(self).cur(),
+            r matches Some(t) ==> old(self).queued(*t),
+            forall|t: Arc<T>| #[trigger] final(self).queued(t) ==> old(self).queued(t) || Some(t) == old(self).cur(),
+    ;
+"""),
+  ("    fn dequeue_current(&mut self) -> Option<Arc<T>>;\n}\n", """    fn dequeue_current(&mut self) -> (r: Option<Arc<T>>)
+        requires
+            old(self).inv(),
+        ensures
+            final(self).inv(),
+            r == old(self).cur(),
+            final(self).cur() is None,
+            old(self).can_pick() ==> final(self).can_pick(),
+            forall|t: Arc<T>| #[trigger] final(self).queued(t) ==> old(self).queued(t),
+    ;
+}
+"""),
+  ("    /// Task exiting.\n    Exit,\n}\n", "    /// Task exiting.\n    Exit,\n}\n\n} // verus!\n"),
+)
+edit("ostd/src/task/preempt/mod.rs", ("// pub(super) mod cpu_local;", "pub(super) mod cpu_local;"))

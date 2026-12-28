@@ -29,8 +29,9 @@ pub open spec fn kernel_ok(s: KCpu) -> bool {
     s.sys[GS_BASE] == s.sys[CPU_LOCAL_BASE]
 }
 
-/// What survives a moment with interrupts on: the task may have been preempted
-/// and continued on another CPU, so not even `cpu` does.
+/// What survives a moment with interrupts on. Not even `cpu` does: that a task keeps its
+/// CPU then is not promised here. OSTD at 2912c5390 does not switch tasks in interrupt
+/// handlers, so this is weaker than what holds there.
 pub open spec fn moved(s: KCpu, s2: KCpu) -> bool {
     kernel_ok(s) ==> kernel_ok(s2)
 }

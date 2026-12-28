@@ -60,12 +60,18 @@ pub(super) unsafe fn arc_from_raw(p: *const Task, Tracked(a): Tracked<RawArc>) -
     unsafe { Arc::from_raw(p) }
 }
 
+/// `SyncUnsafeCell::new` for the context of a new task, which comes with its permit.
 #[verifier::external_body]
-pub(super) fn new_cell<T>(v: T) -> (r: (SyncUnsafeCell<T>, Tracked<CellPerm<T>>))
+pub(super) fn new_ctx_cell(v: TaskContext) -> (r: (
+    SyncUnsafeCell<TaskContext>,
+    Tracked<CellPerm<TaskContext>>,
+    Tracked<Permit>,
+))
     ensures
         r.1@.id() == cell_id(&r.0) && r.1@.value() == v,
+        r.2@.id() == cell_id(&r.0),
 {
-    (SyncUnsafeCell::new(v), Tracked::assume_new())
+    (SyncUnsafeCell::new(v), Tracked::assume_new(), Tracked::assume_new())
 }
 
 #[verifier::external_body]
@@ -127,7 +133,7 @@ pub(super) fn store_previous(v: *const Task, Tracked(p): Tracked<&mut CpuLocalPo
 // ---- the switch ----
 
 /// Whoever switches back to `me` obeys the same contract, so the call returns with
-/// the tokens of the CPU it returns on. The machine side is `return_sound`.
+/// the tokens of the CPU it returns on. `dead` is our permit if we exit. The machine side is `return_sound`.
 #[verifier::external_body]
 pub(super) unsafe fn switch_context(
     nxt: *const TaskContext,
@@ -135,18 +141,18 @@ pub(super) unsafe fn switch_context(
     Tracked(next): Tracked<Suspended>,
     Tracked(me): Tracked<Running>,
     Tracked(cpu): Tracked<ThisCpu>,
-    Ghost(cont): Ghost<Cont>,
+    Tracked(permit): Tracked<Permit>,
+    Tracked(dead): Tracked<Option<Permit>>,
 ) -> (r: Tracked<Arrived>)
     requires
         aims(nxt as *mut TaskContext, next.ctx.id()) && next.wf(),
-        !(next.frames.cont() is Exited),
+        next.dead is None && permit.id() == next.ctx.id(),
         aims(cur, me.ctx.id()) && me.is(me.ctx.id()),
         cpu.switching(Some(me.ctx.id()), next.ctx.id()),
-        !(cont is Fresh),
-        cont is Exited ==> has_exited(me.ctx.id()),
+        dead matches Some(d) ==> d.id() == me.ctx.id(),
     ensures
         r@.ok(me.ctx.id()),
-        cont is InSwitch,  // nobody resumes a task that has exited
+        dead is None,  // nobody resumes a task that has exited
 {
     unsafe { context_switch(nxt, cur) };
     Tracked::assume_new()
@@ -158,10 +164,11 @@ pub(super) unsafe fn first_switch_context(
     nxt: *const TaskContext,
     Tracked(next): Tracked<Suspended>,
     Tracked(cpu): Tracked<ThisCpu>,
+    Tracked(permit): Tracked<Permit>,
 ) -> !
     requires
         aims(nxt as *mut TaskContext, next.ctx.id()) && next.wf(),
-        !(next.frames.cont() is Exited),
+        next.dead is None && permit.id() == next.ctx.id(),
         cpu.switching(None, next.ctx.id()),
     ensures
         false,

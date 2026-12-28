@@ -63,20 +63,34 @@ pub assume_specification<T: ?Sized>[ SyncUnsafeCell::<T>::get ](c: &SyncUnsafeCe
 
 // ---- tasks ----
 
-/// What a suspended task does when resumed.
-pub enum Cont {
-    /// Enters `kernel_task_entry_wrapper`.
-    Fresh,
-    /// Returns from `context_switch`.
-    InSwitch,
-    /// Runs into the code behind `exit_current`, which must not happen.
-    Exited,
+/// The right to run the task `id()`. It is made with the task, and there is only
+/// one. The scheduler holds it while the task waits, whoever runs the task holds
+/// it meanwhile, and a task that exits leaves it in its [`Suspended`] for good.
+#[verifier::external_body]
+pub tracked struct Permit {
+    _p: (),
 }
 
-/// The task has called `exit_current`.
-pub uninterp spec fn has_exited(task: Loc) -> bool;
+impl Permit {
+    pub uninterp spec fn id(self) -> Loc;
 
-/// The stack of a suspended task, fit to continue from `regs()`. Trusted.
+    /// Two permits are for different tasks.
+    pub axiom fn differ(tracked &mut self, tracked other: &Permit)
+        ensures
+            *final(self) == *old(self),
+            old(self).id() != other.id(),
+    ;
+}
+
+pub open spec fn permit_id(p: Option<Permit>) -> Option<Loc> {
+    match p {
+        None => None,
+        Some(p) => Some(p.id()),
+    }
+}
+
+/// The stack of a suspended task, fit to continue from `regs()`, unless the task
+/// has exited. Trusted.
 #[verifier::external_body]
 pub tracked struct Frames {
     _p: (),
@@ -84,20 +98,20 @@ pub tracked struct Frames {
 
 impl Frames {
     pub(crate) uninterp spec fn regs(self) -> TaskContext;
-
-    pub uninterp spec fn cont(self) -> Cont;
 }
 
 pub(crate) tracked struct Suspended {
     pub tracked ctx: CellPerm<TaskContext>,
     pub tracked frames: Frames,
+    /// The task's own permit, if it has exited.
+    pub tracked dead: Option<Permit>,
 }
 
 impl Suspended {
     /// The context still holds what the stack needs.
     pub(crate) open spec fn wf(self) -> bool {
         &&& self.ctx.value() == self.frames.regs()
-        &&& self.frames.cont() is Exited ==> has_exited(self.ctx.id())
+        &&& self.dead matches Some(d) ==> d.id() == self.ctx.id()
     }
 }
 
@@ -166,7 +180,7 @@ impl CpuCoreLocalState for SwitchLocals {
 pub open spec fn holds(v: *const Task, r: Option<RawArc>) -> bool {
     match r {
         None => v@.addr == 0,
-        Some(a) => v == a.ptr() && v@.addr != 0 && a.task().wf(),
+        Some(a) => v == a.ptr() && v@.addr != 0,
     }
 }
 
@@ -236,12 +250,14 @@ pub(crate) tracked struct Arrived {
     pub tracked cpu: ThisCpu,
     pub tracked me: Running,
     pub tracked previous: Option<Suspended>,
+    /// Our permit, from whoever chose us.
+    pub tracked permit: Permit,
 }
 
 impl Arrived {
     /// Without a previous task this was the first switch on that CPU.
     pub(crate) open spec fn ok(self, t: Loc) -> bool {
-        &&& self.me.is(t)
+        &&& self.me.is(t) && self.permit.id() == t
         &&& self.cpu.switching(
             match self.previous {
                 None => None,
@@ -250,6 +266,28 @@ impl Arrived {
             t,
         )
         &&& self.previous matches Some(s) ==> s.wf()
+    }
+}
+
+/// Everything the code running on a CPU has: a task, or None while booting.
+pub(crate) tracked struct OnCpu {
+    pub tracked cpu: ThisCpu,
+    pub tracked me: Option<Running>,
+    pub tracked permit: Option<Permit>,
+}
+
+impl OnCpu {
+    pub(crate) open spec fn id(self) -> Option<Loc> {
+        match self.me {
+            None => None,
+            Some(m) => Some(m.ctx.id()),
+        }
+    }
+
+    pub(crate) open spec fn wf(self) -> bool {
+        &&& self.cpu.runs(self.id())
+        &&& self.me matches Some(m) ==> m.is(m.ctx.id())
+        &&& permit_id(self.permit) == self.id()
     }
 }
 
@@ -276,7 +314,6 @@ pub(crate) axiom fn fresh_frames(tracked st: FreeStack, v: TaskContext) -> (trac
         st.end() % 16 == 0,
     ensures
         f.regs() == v,
-        f.cont() is Fresh,
 ;
 
 } // verus!

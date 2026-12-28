@@ -45,30 +45,31 @@ verus! {
 ///
 /// # Verified Properties
 /// ## Preconditions
-/// - `next_task` has not exited (the scheduler's duty).
+/// - The caller has the right to run `next_task`, which is not the current task
+///   (the function would spin forever with interrupts off).
 /// - `me` is the running task, or `None` in the bootstrap context.
-/// - `cont` is `Exited` if the call comes from `exit_current`.
+/// - `dead` is its own permit if the call comes from `exit_current`.
 /// ## Postconditions
-/// The call returns only to a task that called it from a place that may continue
-/// (`cont is InSwitch`). It then runs, with interrupts on, on the CPU whose
-/// resources it gets back, which may be another one than before.
+/// The call does not return to a task that has exited. Any other task runs again,
+/// with interrupts on, on the CPU whose resources it gets back, which may be
+/// another one than before.
 #[track_caller]
 #[verus_spec(
     with
         Tracked(cpu): Tracked<ThisCpu>,
         Tracked(me): Tracked<Option<Running>>,
-        Ghost(cont): Ghost<Cont>,
-            -> out: Tracked<(ThisCpu, Running)>,
+        Tracked(permit): Tracked<Permit>,
+        Tracked(dead): Tracked<Option<Permit>>,
+            -> out: Tracked<OnCpu>,
     requires
-        next_task.wf(),
-        !has_exited(next_task.id()),
-        !(cont is Fresh),
+        permit.id() == next_task.id(),
         cpu.runs(match me { None => None, Some(m) => Some(m.ctx.id()) }),
-        me matches Some(m) ==> m.is(m.ctx.id()) && (cont is Exited ==> has_exited(m.ctx.id())),
+        me matches Some(m) ==> m.is(m.ctx.id()) && m.ctx.id() != next_task.id(),
+        dead matches Some(d) ==> me matches Some(m) && d.id() == m.ctx.id(),
     ensures
-        cont is InSwitch,
-        me matches Some(m) && out@.1.is(m.ctx.id()) && out@.0.runs(Some(m.ctx.id())),
-        irq_on(out@.0.hart()),
+        dead is None,
+        me matches Some(m) && out@.id() == Some(m.ctx.id()) && out@.wf(),
+        irq_on(out@.cpu.hart()),
 )]
 pub(super) fn switch_to_task(next_task: Arc<Task>) {
     might_sleep();
@@ -91,6 +92,13 @@ pub(super) fn switch_to_task(next_task: Arc<Task>) {
 
     #[verus_spec(with Tracked(&mut locals.hart) => Tracked(next_susp))]
     before_switching_to(&next_task, &irq_guard);
+    // A task that has exited left its permit there, but we have the only one.
+    let tracked mut permit = permit;
+    proof {
+        if let Some(d) = &next_susp.dead {
+            permit.differ(d);
+        }
+    }
 
     // `before_switching_to` guarantees that from now on, and while the next task is running on the
     // CPU, its context can be used exclusively.
@@ -128,7 +136,7 @@ pub(super) fn switch_to_task(next_task: Arc<Task>) {
         // 1. We have exclusive access to the next context (see above).
         // 2. The next context is valid (because it is either correctly initialized or written by a
         //    previous `context_switch`).
-        unsafe { first_switch_context(next_task_ctx_ptr, Tracked(next_susp), Tracked(cpu)) }
+        unsafe { first_switch_context(next_task_ctx_ptr, Tracked(next_susp), Tracked(cpu), Tracked(permit)) }
     };
 
     // SAFETY:
@@ -144,12 +152,13 @@ pub(super) fn switch_to_task(next_task: Arc<Task>) {
             Tracked(next_susp),
             Tracked(me.tracked_unwrap()),
             Tracked(cpu),
-            Ghost(cont),
+            Tracked(permit),
+            Tracked(dead),
         )
     };
 
     let ghost t = arrived.me.ctx.id();
-    let tracked out: (ThisCpu, Running);
+    let tracked out: OnCpu;
     // SAFETY: The task is just switched back, `after_switching_to` hasn't been called yet.
     unsafe {
         #[verus_spec(with Tracked(arrived), Ghost(t) => Tracked(out))]
@@ -167,7 +176,6 @@ pub(super) fn switch_to_task(next_task: Arc<Task>) {
         Tracked(hart): Tracked<&mut CpuTok>,
             -> out: Tracked<Suspended>,
     requires
-        next_task.wf(),
         !irq_on(old(hart)@),
     ensures
         stayed(old(hart)@, final(hart)@),
@@ -180,6 +188,9 @@ fn before_switching_to(next_task: &Task, irq_guard: &DisabledLocalIrqGuard) {
     flush_kstack_tlb(next_task, irq_guard);
 
     let tracked mut got: Option<Suspended> = None;
+    proof {
+        use_type_invariant(next_task);
+    }
     // Ensure that we are not switching to a task that is already running.
     loop
         invariant_except_break
@@ -215,15 +226,15 @@ fn before_switching_to(next_task: &Task, irq_guard: &DisabledLocalIrqGuard) {
     with
         Tracked(arrived): Tracked<Arrived>,
         Ghost(t): Ghost<Loc>,
-            -> out: Tracked<(ThisCpu, Running)>,
+            -> out: Tracked<OnCpu>,
     requires
         arrived.ok(t),
     ensures
-        out@.0.runs(Some(t)) && out@.1.is(t),
-        irq_on(out@.0.hart()),
+        out@.wf() && out@.id() == Some(t),
+        irq_on(out@.cpu.hart()),
 )]
 pub(super) unsafe fn after_switching_to() {
-    let tracked Arrived { cpu, me, previous: prev_susp } = arrived;
+    let tracked Arrived { cpu, me, previous: prev_susp, permit } = arrived;
     let tracked ThisCpu { core, current: cur_ref, previous: prev_ref } = cpu;
     let tracked (handle, mut locals) = core.tracked_open();
     // SAFETY: `switch_to_task` leaves IRQs disabled and forgets its guard. This function
@@ -243,6 +254,9 @@ pub(super) unsafe fn after_switching_to() {
         // it to NULL after the read.
         let prev_task = unsafe { arc_from_raw(prev, Tracked(prev_ref.tracked_unwrap())) };
 
+        proof {
+            use_type_invariant(&*prev_task);
+        }
         // Allows it to be switched on a CPU again, if anyone wants to.
         atomic_with_ghost!(&prev_task.switched_to_cpu => store(false);
             ghost g => { g = Some(prev_susp.tracked_unwrap()); });
@@ -264,74 +278,32 @@ pub(super) unsafe fn after_switching_to() {
     // resources would violate the atomic mode.
     drop(prev);
 
-    let tracked out = (cpu, me);
+    let tracked out = OnCpu { cpu, me: Some(me), permit: Some(permit) };
     #[verus_spec(with |= Tracked(out))]
     ()
 }
 
-// ---- callers that are still disabled in vostd: how they use the contracts ----
+// ---- still disabled in vostd: how it uses the contract ----
 
-/// `scheduler::exit_current` after it has picked `next_task`: `unreachable!()` is.
-#[verus_spec(
-    with
-        Tracked(cpu): Tracked<ThisCpu>,
-        Tracked(me): Tracked<Running>,
-    requires
-        next_task.wf() && !has_exited(next_task.id()),
-        me.is(me.ctx.id()) && has_exited(me.ctx.id()),
-        cpu.runs(Some(me.ctx.id())),
-    ensures
-        false,
-)]
-fn exit_to(next_task: Arc<Task>) {
-    let tracked out: (ThisCpu, Running);
-    #[verus_spec(with Tracked(cpu), Tracked(Some(me)), Ghost(Cont::Exited) => Tracked(out))]
-    switch_to_task(next_task);
-}
-
-/// The first line of `kernel_task_entry`: a new task arrives like one that returns.
+/// `kernel_task_entry` without the call of the task's function: a new task arrives like
+/// one that returns, and never comes back.
 #[verus_spec(
     with
         Tracked(arrived): Tracked<Arrived>,
         Ghost(t): Ghost<Loc>,
-            -> out: Tracked<(ThisCpu, Running)>,
     requires
         arrived.ok(t),
     ensures
-        out@.0.runs(Some(t)) && out@.1.is(t),
+        false,
 )]
-fn enter_new_task() {
-    let tracked out: (ThisCpu, Running);
+fn enter_new_task() -> ! {
+    let tracked out: OnCpu;
     unsafe {
         #[verus_spec(with Tracked(arrived), Ghost(t) => Tracked(out))]
         after_switching_to();
     }
-    #[verus_spec(with |= Tracked(out))]
-    ()
-}
-
-/// Two switches in a row: the resources of the first return serve the second.
-#[verus_spec(
-    with
-        Tracked(cpu): Tracked<ThisCpu>,
-        Tracked(me): Tracked<Running>,
-            -> out: Tracked<(ThisCpu, Running)>,
-    requires
-        a.wf() && !has_exited(a.id()),
-        b.wf() && !has_exited(b.id()),
-        me.is(me.ctx.id()) && cpu.runs(Some(me.ctx.id())),
-    ensures
-        out@.1.is(me.ctx.id()) && out@.0.runs(Some(me.ctx.id())),
-)]
-fn yield_twice(a: Arc<Task>, b: Arc<Task>) {
-    let tracked out: (ThisCpu, Running);
-    let tracked out2: (ThisCpu, Running);
-    #[verus_spec(with Tracked(cpu), Tracked(Some(me)), Ghost(Cont::InSwitch) => Tracked(out))]
-    switch_to_task(a);
-    #[verus_spec(with Tracked(out.0), Tracked(Some(out.1)), Ghost(Cont::InSwitch) => Tracked(out2))]
-    switch_to_task(b);
-    #[verus_spec(with |= Tracked(out2))]
-    ()
+    #[verus_spec(with Tracked(out))]
+    super::scheduler::exit_current()
 }
 
 } // verus!

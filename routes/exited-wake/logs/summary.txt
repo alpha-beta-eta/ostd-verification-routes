@@ -1,0 +1,46 @@
+== release drop
+T scenario drop
+T sleeper returns
+T references to the exited task: 1
+T wake_up = false
+T survived
+R qemu-exit 33
+== release forget
+T scenario forget
+T sleeper returns
+T references to the exited task: 1
+T wake_up = true
+Non-resettable panic! PanicInfo {
+    message: internal error: entered unreachable code,
+R qemu-exit 65
+== release cycle
+T scenario cycle
+T sleeper returns
+T references to the exited task: 1
+T wake_up = true
+Non-resettable panic! PanicInfo {
+    message: internal error: entered unreachable code,
+R qemu-exit 65
+== dev drop
+T scenario drop
+T sleeper returns
+T references to the exited task: 1
+T wake_up = false
+T survived
+R qemu-exit 33
+== dev forget
+T scenario forget
+T sleeper returns
+T references to the exited task: 1
+T wake_up = true
+Non-resettable panic! PanicInfo {
+    message: internal error: entered unreachable code,
+R qemu-exit 65
+== dev cycle
+T scenario cycle
+T sleeper returns
+T references to the exited task: 1
+T wake_up = true
+Non-resettable panic! PanicInfo {
+    message: internal error: entered unreachable code,
+R qemu-exit 65

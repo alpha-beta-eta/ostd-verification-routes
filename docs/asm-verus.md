@@ -72,7 +72,7 @@ asterinas `2912c5390` 的 OSTD 一共有 123 处 `asm!` 和 `global_asm!`。本�
   RISC-V 启动文件不同，要先对照再搬。
 - 机器状态在这份规约里还没有主人。一种约定已经用 RISC-V 的任务切换试过：硬件状态归 CPU，运行中的任务借用，上下文内存归任务，
   见 [`asm-rust/`](../routes/asm-rust/README.md)。x86 的任务切换已按这个约定接到 vostd 真实的
-  `processor.rs` 上，见 [`asm-vostd/switch/`](../routes/asm-vostd/switch/README.md)。这份规约本身还没有改用它。
+  `processor.rs` 和 `scheduler/mod.rs` 上，见 [`asm-vostd/switch/`](../routes/asm-vostd/switch/README.md)。这份规约本身还没有改用它。
 - 令牌里有通用寄存器和单独的一份内存，Rust 代码改动它们时令牌不会更新，Verus 因此会接受错误的调用。对 RISC-V 的
   `run_user` 试过一种改法，令牌只留 CSR 等状态，上下文用 `&mut` 传，见 [`asm-rust/`](../routes/asm-rust/README.md)。其余各处没有改。
 - x86 的三种令牌（`Cpu`、`Mach`、`Vmx`）之间没有转换，不能在同一个函数里混用。

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Negative cases: each edit of cases.json must be rejected in the named function.
+Those with "accepted" are known limits, and must be accepted.
 usage (root, Linux): neg.py <vostd checkout after graft.py and one successful verification> <out.jsonl> [names]
 
 Each case runs in its own mount namespace, on an overlay over the checkout, so the
@@ -11,7 +12,7 @@ out = pathlib.Path(sys.argv[2])
 want = set(sys.argv[3:])
 cases = [c for c in json.loads((here / "cases.json").read_text()) if not want or c["name"] in want]
 assert cases and want <= {c["name"] for c in cases}
-WORKERS = 6
+WORKERS = 8
 
 def sh(*a, cwd=v):
     return subprocess.run(a, cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
@@ -21,6 +22,8 @@ versions = {"kind": "versions", "vostd": "d31b644c7 + irq.patch + graft.py",
             "verus_dirty": bool(sh("git", "status", "--porcelain", "-uno", cwd=v / "tools/verus"))}
 sh("git", "merge-base", "--is-ancestor", "d31b644c7", "HEAD")
 assert versions["verus"].startswith("3b87d58"), versions
+stale = [(c["name"], n) for c in cases if (n := (v / c["file"]).read_text().count(c["old"])) != 1]
+assert not stale, stale
 
 def functions(text):
     """Line number -> the function it belongs to. The lines of a multi-line
@@ -41,7 +44,6 @@ def functions(text):
 
 def run(c):
     text = (v / c["file"]).read_text()
-    assert text.count(c["old"]) == 1, (c["name"], text.count(c["old"]))
     text = text.replace(c["old"], c["new"]) + c.get("append", "")
     t0 = time.time()
     with tempfile.TemporaryDirectory(prefix="neg-", dir=v.parent) as d:
@@ -68,6 +70,9 @@ def run(c):
     if "rustc" in c:
         r["status"] = "rejected-by-rustc"
         r["ok"] = p.returncode != 0 and bool(errs) and all(e["code"] == c["rustc"] for e in errs)
+    elif c.get("accepted"):
+        r["status"] = "accepted" if p.returncode == 0 and res and not int(res[2]) else "rejected"
+        r["ok"] = r["status"] == "accepted" and int(res[1]) > 0
     else:
         r["status"] = "rejected-by-verus" if res and int(res[2]) else "accepted" if p.returncode == 0 else "other-error"
         r["ok"] = r["status"] == "rejected-by-verus" and bool(errs) and all(e["fn"] in c["fails_in"] and not e["code"] for e in errs)

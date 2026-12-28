@@ -413,8 +413,9 @@ pub fn take_prev(Tracked(c): Tracked<&mut Cpu>) -> (r: Option<Arc<Task>>)
     unimplemented!()
 }
 
-/// While interrupts are on, the task may be preempted and continue on another CPU,
-/// so only `kernel_ok` is left of what it knew before.
+/// While interrupts are on, only `kernel_ok` is kept of what the task knew before: that
+/// it stays on its CPU is not promised. OSTD at 2912c5390 does not switch tasks in
+/// interrupt handlers, so this is weaker than what holds there.
 #[verifier::external_body]
 pub fn disable_irq(Tracked(h): Tracked<&mut KTok>)
     ensures

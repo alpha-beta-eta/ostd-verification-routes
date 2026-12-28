@@ -1,0 +1,129 @@
+DEBUG: Found a local APIC entry in MADT: LocalApicEntry { header: EntryHeader { entry_type: 0, length: 8 }, processor_id: 0, apic_id: 0, flags: 1 }
+INFO: Initializing frame metadata for physical memory 0..40000000
+INFO: Adding free frames to the allocator: 0..8000
+INFO: Adding free frames to the allocator: 9000..9f000
+INFO: Adding free frames to the allocator: 100000..8000000
+INFO: Adding free frames to the allocator: 90f1000..3ffe0000
+INFO: Initializing the kernel page table
+INFO: Creating new I/O memory allocator builder, ranges: [
+    0x40000000..0x100000000,
+    0x100000000..0x10000000000000,
+]
+INFO: x2APIC found!
+INFO: irq: Initializing PIC as disabled
+DEBUG: Try to reserve security-sensitive MMIO range: 0xfec00000..0xfec01000 with cache policy: Uncacheable
+INFO: irq: IOAPIC found at 0xfec00000, ID 0, version 32, interrupt base 0, interrupt count 23
+INFO: irq: IOAPIC override: ISA interrupt 0 for GSI 2
+INFO: irq: IOAPIC override: ISA interrupt 5 for GSI 5
+INFO: irq: IOAPIC override: ISA interrupt 9 for GSI 9
+INFO: irq: IOAPIC override: ISA interrupt 10 for GSI 10
+INFO: irq: IOAPIC override: ISA interrupt 11 for GSI 11
+INFO: TSC frequency: 2495272000 Hz
+INFO: timer: Enable APIC TSC deadline mode
+INFO: x2APIC ID: 0, Version: 14, Max LVT: 5
+WARN: IOMMU initialization error: NoIommu
+DEBUG: Removing sensitive I/O port range: RawIoPortRange {
+    begin: 0x3f8,
+    end: 0x400,
+}
+DEBUG: Removing sensitive I/O port range: RawIoPortRange {
+    begin: 0x40,
+    end: 0x41,
+}
+DEBUG: Removing sensitive I/O port range: RawIoPortRange {
+    begin: 0x41,
+    end: 0x42,
+}
+DEBUG: Removing sensitive I/O port range: RawIoPortRange {
+    begin: 0x42,
+    end: 0x43,
+}
+DEBUG: Removing sensitive I/O port range: RawIoPortRange {
+    begin: 0x43,
+    end: 0x44,
+}
+DEBUG: Removing sensitive I/O port range: RawIoPortRange {
+    begin: 0x20,
+    end: 0x21,
+}
+DEBUG: Removing sensitive I/O port range: RawIoPortRange {
+    begin: 0xa1,
+    end: 0xa2,
+}
+DEBUG: Removing sensitive I/O port range: RawIoPortRange {
+    begin: 0x21,
+    end: 0x22,
+}
+DEBUG: Removing sensitive I/O port range: RawIoPortRange {
+    begin: 0xa0,
+    end: 0xa1,
+}
+INFO: acpi: Collected information AcpiInfo { century_register: Some(50), boot_flags: Some(IaPcBootArchFlags(2)), reset_port_and_val: Some((3321, 15)), pci_ecam_region: Some(PciEcamRegion { base_address: 2952790016, bus_start: 0, bus_end: 255 }) }
+INFO: QEMU hypervisor detected, assuming that the isa-debug-exit device exists
+DEBUG: Try to acquire PIO range: 0xf4..0xf8
+T scenario cycle
+T sleeper returns
+T references to the exited task: 1
+T wake_up = true
+Non-resettable panic! PanicInfo {
+    message: internal error: entered unreachable code,
+    location: Location {
+        file: "/root/routes/night/xa/ostd/src/task/mod.rs",
+        line: 223,
+        column: 13,
+    },
+    can_unwind: true,
+    force_no_backtrace: false,
+}
+Printing stack trace:
+   1: fn 0xffffffff8805fa30 - pc 0xffffffff8805fa99 / registers:
+
+     rax  0xa0d000000000001; rdx 0xffffdffffff78f58; rcx 0xffffffff880b6404; rbx              0x708;
+     rsi 0xffffffff880e2194; rdi                0x1; rbp                0x0; rsp 0xffffdffffff78f30;
+
+   2: fn 0xffffffff88060370 - pc 0xffffffff880603ee / registers:
+
+     rax  0xa0d000000000001; rdx 0xffffdffffff78f58; rcx 0xffffffff880b6404; rbx 0xffffffff880bb8a0;
+     rsi 0xffffffff880e2194; rdi                0x1; rbp                0x0; rsp 0xffffdffffff78f50;
+
+   3: fn 0xffffffff8804b000 - pc 0xffffffff8804b006 / registers:
+
+     rax  0xa0d000000000001; rdx 0xffffdffffff78f58; rcx 0xffffffff880b6404; rbx 0xffffffff880bb8a0;
+     rsi 0xffffffff880e2194; rdi                0x1; rbp                0x0; rsp 0xffffdffffff78f70;
+
+   4: fn 0xffffffff880aff90 - pc 0xffffffff880affbb / registers:
+
+     rax  0xa0d000000000001; rdx 0xffffdffffff78f58; rcx 0xffffffff880b6404; rbx 0xffffffff880bb8a0;
+     rsi 0xffffffff880e2194; rdi                0x1; rbp                0x0; rsp 0xffffdffffff78f80;
+
+   5: fn 0xffffffff880aff80 - pc 0xffffffff880aff8e / registers:
+
+     rax  0xa0d000000000001; rdx 0xffffdffffff78f58; rcx 0xffffffff880b6404; rbx 0xffffffff880bb8a0;
+     rsi 0xffffffff880e2194; rdi                0x1; rbp                0x0; rsp 0xffffdffffff78fb0;
+
+   6: fn 0xffffffff880aff40 - pc 0xffffffff880aff55 / registers:
+
+     rax  0xa0d000000000001; rdx 0xffffdffffff78f58; rcx 0xffffffff880b6404; rbx 0xffffffff880bb8a0;
+     rsi 0xffffffff880e2194; rdi                0x1; rbp                0x0; rsp 0xffffdffffff78fc0;
+
+   7: fn 0xffffffff8806eb40 - pc 0xffffffff8806eb62 / registers:
+
+     rax  0xa0d000000000001; rdx 0xffffdffffff78f58; rcx 0xffffffff880b6404; rbx 0xffffffff880bb8a0;
+     rsi 0xffffffff880e2194; rdi                0x1; rbp                0x0; rsp 0xffffdffffff78fd0;
+
+   8: fn 0xffffffff88077080 - pc 0xffffffff880770c6 / registers:
+
+     rax  0xa0d000000000001; rdx 0xffffdffffff78f58; rcx 0xffffffff880b6404; rbx                0x0;
+     rsi 0xffffffff880e2194; rdi                0x1; rbp                0x0; rsp 0xffffdffffff78ff0;
+
+   9: fn 0xffffffff88089198 - pc 0xffffffff880891a1 / registers:
+
+     rax  0xa0d000000000001; rdx 0xffffdffffff78f58; rcx 0xffffffff880b6404; rbx                0x0;
+     rsi 0xffffffff880e2194; rdi                0x1; rbp                0x0; rsp 0xffffdffffff79000;
+
+
+     rax  0xa0d000000000001; rdx 0xffffdffffff78f58; rcx 0xffffffff880b6404; rbx                0x0;
+     rsi 0xffffffff880e2194; rdi                0x1; rbp                0x0; rsp 0xffffdffffff79008;
+
+
+R qemu-exit 65

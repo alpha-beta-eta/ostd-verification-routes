@@ -121,17 +121,6 @@
   ]
  },
  {
-  "name": "exited-task",
-  "file": "ostd/src/task/processor.rs",
-  "module": "task::processor",
-  "why": "a task that has exited is switched to",
-  "old": "        a.wf() && !has_exited(a.id()),",
-  "new": "        a.wf(),",
-  "fails_in": [
-   "yield_twice"
-  ]
- },
- {
   "name": "bad-stack-pointer",
   "file": "ostd/src/task/mod.rs",
   "module": "task",
@@ -173,7 +162,7 @@
   "module": "task::processor",
   "why": "assert(false) after the switch",
   "old": "    let ghost t = arrived.me.ctx.id();",
-  "new": "    let ghost t = arrived.me.ctx.id();\n    proof { if cont is InSwitch { assert(false); } }",
+  "new": "    let ghost t = arrived.me.ctx.id();\n    proof { assert(false); }",
   "fails_in": [
    "switch_to_task"
   ]
@@ -194,8 +183,8 @@
   "file": "ostd/src/task/mod.rs",
   "module": "task",
   "why": "assert(false) after the axiom about new stacks",
-  "old": "    let tracked susp = Suspended { ctx: perm, frames };",
-  "new": "    let tracked susp = Suspended { ctx: perm, frames };\n    assert(false);",
+  "old": "    let tracked susp = Suspended { ctx: perm, frames, dead: None };",
+  "new": "    let tracked susp = Suspended { ctx: perm, frames, dead: None };\n    assert(false);",
   "fails_in": [
    "build_ctx"
   ]
@@ -232,5 +221,241 @@
   "fails_in": [
    "restore"
   ]
+ },
+ {
+  "name": "yield-always-picks",
+  "file": "ostd/src/task/scheduler/mod.rs",
+  "module": "task::scheduler",
+  "why": "pick_next without asking update_current",
+  "old": "        let should_pick_next = local_rq.update_current(UpdateFlags::Yield);\n        let next_task_opt = if should_pick_next { Some(local_rq.pick_next()) } else { None };",
+  "new": "        let should_pick_next = local_rq.update_current(UpdateFlags::Yield);\n        let next_task_opt = Some(local_rq.pick_next());",
+  "fails_in": [
+   "decide"
+  ]
+ },
+ {
+  "name": "park-no-ptr-eq",
+  "file": "ostd/src/task/scheduler/mod.rs",
+  "module": "task::scheduler",
+  "why": "a task that was woken again is switched to although it is running",
+  "old": "            if Arc::ptr_eq(self.current.as_ref().unwrap(), next_task) {",
+  "new": "            if false {",
+  "fails_in": [
+   "decide"
+  ]
+ },
+ {
+  "name": "park-no-dequeue",
+  "file": "ostd/src/task/scheduler/mod.rs",
+  "module": "task::scheduler",
+  "why": "a parked task stays on the runqueue as current",
+  "old": "            self.current = local_rq.dequeue_current();\n",
+  "new": "",
+  "fails_in": [
+   "decide"
+  ]
+ },
+ {
+  "name": "park-in-bootstrap",
+  "file": "ostd/src/task/scheduler/mod.rs",
+  "module": "task::scheduler",
+  "why": "park_current without a current task",
+  "old": "        on.wf() && on.id() is Some,  // not in the bootstrap context\n",
+  "new": "        on.wf(),\n",
+  "fails_in": [
+   "park_current"
+  ]
+ },
+ {
+  "name": "exit-wrong-flag",
+  "file": "ostd/src/task/scheduler/mod.rs",
+  "module": "task::scheduler",
+  "why": "the scheduler is told that an exiting task will wait",
+  "old": "            self.is_first_try = false;\n            let should_pick_next = local_rq.update_current(UpdateFlags::Exit);\n",
+  "new": "            self.is_first_try = false;\n            let should_pick_next = local_rq.update_current(UpdateFlags::Wait);\n",
+  "fails_in": [
+   "decide"
+  ]
+ },
+ {
+  "name": "exit-no-dequeue",
+  "file": "ostd/src/task/scheduler/mod.rs",
+  "module": "task::scheduler",
+  "why": "an exiting task stays on the runqueue",
+  "old": "            self.is_first_try = false;\n            let should_pick_next = local_rq.update_current(UpdateFlags::Exit);\n            let _current = local_rq.dequeue_current();\n",
+  "new": "            self.is_first_try = false;\n            let should_pick_next = local_rq.update_current(UpdateFlags::Exit);\n",
+  "fails_in": [
+   "decide"
+  ]
+ },
+ {
+  "name": "exit-does-nothing",
+  "file": "ostd/src/task/scheduler/mod.rs",
+  "module": "task::scheduler",
+  "why": "an exiting task goes on running when nothing can be picked",
+  "old": "            ReschedAction::SwitchTo(next_task.clone())\n        } else {\n            ReschedAction::Retry",
+  "new": "            ReschedAction::SwitchTo(next_task.clone())\n        } else {\n            ReschedAction::DoNothing",
+  "fails_in": [
+   "decide"
+  ]
+ },
+ {
+  "name": "no-differ",
+  "file": "ostd/src/task/scheduler/mod.rs",
+  "module": "task::scheduler",
+  "why": "nothing says that the chosen task is not the one that exits",
+  "old": "            permit.differ(d);\n",
+  "new": "",
+  "fails_in": [
+   "reschedule"
+  ]
+ },
+ {
+  "name": "new-task-no-permit",
+  "file": "ostd/src/task/scheduler/mod.rs",
+  "module": "task::scheduler",
+  "why": "a new task is enqueued without its permit",
+  "old": "Tracked(Some(permit))",
+  "new": "Tracked(None)",
+  "fails_in": [
+   "run_new_task"
+  ]
+ },
+ {
+  "name": "permit-twice",
+  "file": "ostd/src/task/scheduler/mod.rs",
+  "module": "task::scheduler",
+  "why": "a new task is enqueued twice",
+  "old": "    let preempt_cpu = enqueue(runnable, EnqueueFlags::Spawn, Tracked(Some(permit)));\n",
+  "new": "    let again = runnable.clone();\n    enqueue(again, EnqueueFlags::Spawn, Tracked(Some(permit)));\n    let preempt_cpu = enqueue(runnable, EnqueueFlags::Spawn, Tracked(Some(permit)));\n",
+  "rustc": "E0382"
+ },
+ {
+  "name": "probe-reschedule",
+  "file": "ostd/src/task/scheduler/mod.rs",
+  "module": "task::scheduler",
+  "why": "assert(false) before switch_to_task",
+  "old": "    let tracked mut permit = cur.tracked_unwrap();\n",
+  "new": "    let tracked mut permit = cur.tracked_unwrap();\n    proof { assert(false); }\n",
+  "fails_in": [
+   "reschedule"
+  ]
+ },
+ {
+  "name": "probe-reschedule-exit",
+  "file": "ostd/src/task/scheduler/mod.rs",
+  "module": "task::scheduler",
+  "why": "assert(false) before switch_to_task, when the caller exits",
+  "old": "            permit.differ(d);\n",
+  "new": "            permit.differ(d);\n            assert(false);\n",
+  "fails_in": [
+   "reschedule"
+  ]
+ },
+ {
+  "name": "probe-reschedule-back",
+  "file": "ostd/src/task/scheduler/mod.rs",
+  "module": "task::scheduler",
+  "why": "assert(false) after switch_to_task",
+  "old": "    processor::switch_to_task(next_task);\n",
+  "new": "    processor::switch_to_task(next_task);\n    proof { assert(false); }\n",
+  "fails_in": [
+   "reschedule"
+  ]
+ },
+ {
+  "name": "probe-park-woken",
+  "file": "ostd/src/task/scheduler/mod.rs",
+  "module": "task::scheduler",
+  "why": "assert(false) where the parked task is picked again",
+  "old": "                // The current task has been woken and picked as the next runnable task.\n",
+  "new": "                // The current task has been woken and picked as the next runnable task.\n                proof { assert(false); }\n",
+  "fails_in": [
+   "decide"
+  ]
+ },
+ {
+  "name": "probe-park-switch",
+  "file": "ostd/src/task/scheduler/mod.rs",
+  "module": "task::scheduler",
+  "why": "assert(false) where another task is picked",
+  "old": "            return ReschedAction::SwitchTo(next_task.clone());\n",
+  "new": "            proof { assert(false); }\n            return ReschedAction::SwitchTo(next_task.clone());\n",
+  "fails_in": [
+   "decide"
+  ]
+ },
+ {
+  "name": "fifo-update-true",
+  "file": "ostd/src/task/scheduler/fifo_rq.rs",
+  "module": "task::scheduler::fifo_rq",
+  "why": "update_current promises a task when there is none",
+  "old": "self.queue.len() != 0,",
+  "new": "true,",
+  "fails_in": [
+   "update_current"
+  ]
+ },
+ {
+  "name": "fifo-duplicate",
+  "file": "ostd/src/task/scheduler/fifo_rq.rs",
+  "module": "task::scheduler::fifo_rq",
+  "why": "a task is put in the queue twice",
+  "old": "        self.queue.push_back(runnable);\n",
+  "new": "        self.queue.push_back(runnable.clone());\n        self.queue.push_back(runnable);\n",
+  "fails_in": [
+   "push"
+  ]
+ },
+ {
+  "name": "fifo-keeps-current",
+  "file": "ostd/src/task/scheduler/fifo_rq.rs",
+  "module": "task::scheduler::fifo_rq",
+  "why": "the current task is returned again",
+  "old": "        let ghost q = self.queue@;\n",
+  "new": "        let ghost q = self.queue@;\n        if self.current.is_some() { return self.current.as_ref(); }\n",
+  "fails_in": [
+   "try_pick_next"
+  ]
+ },
+ {
+  "name": "probe-fifo",
+  "file": "ostd/src/task/scheduler/fifo_rq.rs",
+  "module": "task::scheduler::fifo_rq",
+  "why": "assert(false) after picking",
+  "old": "        let prev = self.current.take();\n",
+  "new": "        let prev = self.current.take();\n        proof { assert(false); }\n",
+  "fails_in": [
+   "try_pick_next"
+  ]
+ },
+ {
+  "name": "probe-pick",
+  "file": "ostd/src/task/scheduler/local_rq.rs",
+  "module": "task::scheduler::local_rq",
+  "why": "assert(false) after pick_next has given a permit",
+  "old": "            self.permits.borrow_mut().cur = Some(chosen(&*old(self).inner, *r));\n",
+  "new": "            self.permits.borrow_mut().cur = Some(chosen(&*old(self).inner, *r));\n            assert(false);\n",
+  "fails_in": [
+   "pick_next"
+  ]
+ },
+ {
+  "name": "limit-chosen-twice",
+  "file": "ostd/src/task/scheduler/local_rq.rs",
+  "module": "task::scheduler::local_rq",
+  "why": "known limit: the axiom `chosen`, used twice for one pick, proves false",
+  "old": "            self.permits.borrow_mut().cur = Some(chosen(&*old(self).inner, *r));\n",
+  "new": "            let tracked mut a = chosen(&*old(self).inner, *r);\n            let tracked b = chosen(&*old(self).inner, *r);\n            a.differ(&b);\n            assert(false);\n            self.permits.borrow_mut().cur = Some(chosen(&*old(self).inner, *r));\n",
+  "accepted": true
+ },
+ {
+  "name": "limit-fifo-loses-task",
+  "file": "ostd/src/task/scheduler/fifo_rq.rs",
+  "module": "task::scheduler::fifo_rq",
+  "why": "known limit: a runqueue that forgets the old current task meets the contract",
+  "old": "        if let Some(prev_task) = prev {\n",
+  "new": "        if let Some(prev_task) = prev {\n            return self.current.as_ref();\n",
+  "accepted": true
  }
 ]

@@ -221,7 +221,7 @@ RVWMO 还需要额外的论证。
 
 ## 5. 写规约时看出的问题
 
-这些都是读代码得出的，没有构造反例运行。
+这些都是读代码得出的。只有第 1 条后来构造了反例运行。
 
 1. **调度器交回已退出的任务会导致 panic。** `exit_current` 调用
    `context_switch` 时同样会保存上下文；下一个任务在 `after_switching_to` 中照常把
@@ -230,8 +230,9 @@ RVWMO 还需要额外的论证。
    （`ostd/src/task/scheduler/mod.rs:545`）。`Task::start` 里的 `started` 标志只
    挡住了重复启动（[asterinas#4296](https://github.com/asterinas/asterinas/issues/4296)
    修的就是这个），挡不住调度器自己持有已退出任务的 `Arc` 再交回来。在模型里，
-   这一点表现为必须由调度器保证的前提 `!has_exited(next)`。是否存在 safe 的 kernel
-   代码路径能触发，我们没有核对。
+   这一点表现为必须由调度器保证的前提 `!has_exited(next)`。后来用只含 safe 代码的客户内核
+   在 QEMU 中复现了这个 panic：泄漏 `Waiter`，任务退出后再唤醒它，见
+   [`exited-wake/`](../routes/exited-wake/README.md)。内核自身没有找到触发路径。
 2. **调度器在让出时交回当前任务本身，会在关中断状态下永远自旋。** 当前任务的
    `switched_to_cpu` 是 `true`，CAS 永远失败。`park_current` 检查了这种情况
    （`mod.rs:477`），`yield_now` 没有检查。在模型里，`Running` 与 `Suspended`
@@ -263,8 +264,8 @@ OSTD 内置的 FIFO（只在没有注入时用）和 kernel 的 `ClassScheduler`
 | --- | --- |
 | `update_current` 返回 `true` 时队列非空 | 默认 `pick_next` 中 `unwrap` panic（`mod.rs:385`） |
 | `update_current(Wait)` 为真时 `dequeue_current` 返回 `Some` | `unwrap` panic（`mod.rs:477`） |
-| 不交回已退出的任务 | `unreachable!()` panic（`mod.rs:545`） |
-| 让出或抢占时不交回当前任务 | 关中断下永远自旋 |
+| 不交回已退出的任务 | `unreachable!()` panic（`mod.rs:545`）；调度器守约也不够，safe 代码泄漏 `Waiter` 就能触发，见 [`exited-wake/`](../routes/exited-wake/README.md) |
+| 让出或抢占时不交回当前任务 | 关中断下永远自旋（源码先关中断，再等 `switched_to_cpu`） |
 | `mut_local_rq_with` 恰好调用一次闭包，前后抢占计数和中断状态不变 | panic、死锁，或 `exit_current` 走到 `unreachable!()` |
 
 公平性和唤醒不丢失只影响活性，可以不写进规约。
@@ -280,8 +281,8 @@ OSTD 内置的 FIFO（只在没有注入时用）和 kernel 的 `ClassScheduler`
 | --- | --- | --- |
 | L0 | `switch.S` 的机器码规约（第 4 节） | 没有 |
 | L1 | 任务上下文的所有权协议加 `processor.rs`（第 2 节） | 本文的 Verus 模型 |
-| L2 | `scheduler/mod.rs`，以调度器契约为前提 | 没有 |
-| L3 | 每个调度器实现证明自己满足契约（FIFO 可以证，kernel 的可选） | 没有 |
+| L2 | `scheduler/mod.rs`，以调度器契约为前提 | 已在 vostd 的副本里验证，见 [`asm-vostd/switch/`](../routes/asm-vostd/switch/README.md) |
+| L3 | 每个调度器实现证明自己满足契约（FIFO 可以证，kernel 的可选） | 只证了 FIFO 的运行队列（`FifoRunQueue`） |
 
 规模：`ostd/src/task` 共 1,735 行（含文档注释），子代理估计核心可执行代码不到
 600 行；直接依赖（wait、RCU、IRQ guard、timer、smp、cpu-local）约 2,800 行；
@@ -292,10 +293,10 @@ CPU”的纯 ghost 模型，但没有接到可执行代码上。
 ## 7. 下一步
 
 1. 把模型接到 vostd 的真实 `processor.rs` 上。用 `PointsTo<TaskContext>` 实现令牌、去掉互斥引理这条假设，先在
-   [`asm-rust/`](../routes/asm-rust/README.md) 的模型里做到，又在 vostd 的副本里接到了真实代码上（x86，整个 crate 2,430 项通过），
-   见 [`asm-vostd/switch/`](../routes/asm-vostd/switch/README.md)。调度器一侧还没有做。
-2. 用 Verus trait 规约写出第 6 节的调度器契约，证明 FIFO 调度器满足它，并证明
-   `scheduler/mod.rs` 在此前提下不 panic。
+   [`asm-rust/`](../routes/asm-rust/README.md) 的模型里做到，又在 vostd 的副本里接到了真实代码上（x86），
+   见 [`asm-vostd/switch/`](../routes/asm-vostd/switch/README.md)。
+2. 第 6 节的调度器契约已写成 `LocalRunQueue` 的 Verus 规约，`scheduler/mod.rs` 在此前提下得到验证，见同一目录。
+   还没有做的：`Scheduler::enqueue` 和 `mut_local_rq_with` 的契约仍是信任的；kernel 的 `ClassScheduler` 没有验证。
 3. 在 MachCSL 里证明第 4 节的机器码规约，连接定理先作为假设。
 4. 核对第 5 节第 1、2 条是否有 kernel 代码路径能触发，再决定是否报告上游。
 
