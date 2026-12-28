@@ -1,0 +1,627 @@
+[
+ {
+  "name": "gap-memory",
+  "deps": [
+   "common",
+   "riscv",
+   "glue"
+  ],
+  "expect": "ok",
+  "note": "旧的桩: Rust 把 sstatus 改成 SPP = 1 之后仍能调用 run_user",
+  "code": [
+   "use vstd::raw_ptr::*;",
+   "pub unsafe fn enter_as_kernel(ctx: *mut RawUserContext, v: RawUserContext, Tracked(pt): Tracked<&mut PointsTo<RawUserContext>>, Tracked(h): Tracked<&mut HartTok>)",
+   "    requires old(pt).ptr() == ctx, run_user_req(old(h)@, ctx as usize as u64),",
+   "    ensures old(h)@.mem.dom() == final(h)@.mem.dom()",
+   "{",
+   "    let mut v = v;",
+   "    v.sstatus = 0x100;",
+   "    ptr_mut_write(ctx, Tracked(pt), v);",
+   "    assert(pt.value().sstatus as u64 & SPP != 0) by { assert(0x100u64 & 0x100 != 0) by (bit_vector); }",
+   "    run_user(ctx as *mut u8, Tracked(h));",
+   "}"
+  ]
+ },
+ {
+  "name": "gap-sp",
+  "deps": [
+   "common",
+   "riscv",
+   "glue"
+  ],
+  "expect": "ok",
+  "note": "旧的令牌: 进入有 4 KiB 局部变量的函数之后, sp 仍被认为没有变",
+  "code": [
+   "pub fn callee(Tracked(h): Tracked<&mut HartTok>) -> (r: u8)",
+   "    ensures final(h)@.x[SP] == old(h)@.x[SP], final(h)@.x[T0] == old(h)@.x[T0]",
+   "{ let a = [7u8; 4096]; a[5] }"
+  ]
+ },
+ {
+  "name": "new-big-frame",
+  "deps": [
+   "common",
+   "riscv",
+   "glue"
+  ],
+  "expect": "ok",
+  "note": "新的桩: 有大栈帧的函数里照样能调用",
+  "code": [
+   "pub fn callee(ctx: &mut RawUserContext, Tracked(h): Tracked<&mut KTok>) -> (r: u8)",
+   "    requires rust_req(old(h)@, *old(ctx)),",
+   "    ensures rust_req(final(h)@, *final(ctx))",
+   "{ let a = [7u8; 4096]; ctx.run(Tracked(h)); a[5] }"
+  ]
+ },
+ {
+  "name": "new-spp",
+  "deps": [
+   "common",
+   "riscv",
+   "glue"
+  ],
+  "expect": "fail",
+  "note": "新的桩: Rust 把 sstatus 改成 SPP = 1 之后再运行",
+  "code": [
+   "pub fn f(ctx: &mut RawUserContext, Tracked(h): Tracked<&mut KTok>)",
+   "    requires rust_req(old(h)@, *old(ctx)),",
+   "{ ctx.run(Tracked(h)); ctx.sstatus = 0x100;",
+   "  ctx.run(Tracked(h)); //~",
+   "}"
+  ]
+ },
+ {
+  "name": "new-irq-on",
+  "deps": [
+   "common",
+   "riscv",
+   "glue"
+  ],
+  "expect": "fail",
+  "note": "中断打开之后再运行",
+  "code": [
+   "#[verifier::external_body]",
+   "pub fn enable_irq(Tracked(h): Tracked<&mut KTok>)",
+   "    ensures final(h)@ == (KHart { csr: old(h)@.csr.insert(SSTATUS, old(h)@.csr[SSTATUS] | SIE), ..old(h)@ })",
+   "{ unimplemented!() }",
+   "pub fn f(ctx: &mut RawUserContext, Tracked(h): Tracked<&mut KTok>)",
+   "    requires rust_req(old(h)@, *old(ctx)),",
+   "{ ctx.run(Tracked(h)); enable_irq(Tracked(h));",
+   "  ctx.run(Tracked(h)); //~",
+   "}"
+  ]
+ },
+ {
+  "name": "new-stale-a0",
+  "deps": [
+   "common",
+   "riscv",
+   "glue"
+  ],
+  "expect": "fail",
+  "note": "以为运行之后 a0 不变",
+  "code": [
+   "pub fn f(ctx: &mut RawUserContext, Tracked(h): Tracked<&mut KTok>)",
+   "    requires rust_req(old(h)@, *old(ctx)),",
+   "{ ctx.general.a0 = 1; ctx.run(Tracked(h));",
+   "  assert(ctx.general.a0 == 1); //~",
+   "}"
+  ]
+ },
+ {
+  "name": "new-zero",
+  "deps": [
+   "common",
+   "riscv",
+   "glue"
+  ],
+  "expect": "fail",
+  "note": "以为运行之后 zero 槽是 0 (实际存着内核 sp)",
+  "code": [
+   "pub fn f(ctx: &mut RawUserContext, Tracked(h): Tracked<&mut KTok>)",
+   "    requires rust_req(old(h)@, *old(ctx)),",
+   "{ ctx.general.zero = 0; ctx.run(Tracked(h));",
+   "  assert(ctx.general.zero == 0); //~",
+   "}"
+  ]
+ },
+ {
+  "name": "sepc-overflow",
+  "deps": [
+   "common",
+   "riscv",
+   "glue"
+  ],
+  "expect": "fail",
+  "note": "照源码写 sepc += 4 (context.rs:214)",
+  "code": [
+   "pub fn f(ctx: &mut RawUserContext, Tracked(h): Tracked<&mut KTok>)",
+   "    requires rust_req(old(h)@, *old(ctx)),",
+   "{ ctx.run(Tracked(h));",
+   "  ctx.sepc += 4; //~",
+   "}"
+  ]
+ },
+ {
+  "name": "mut-no-irq",
+  "deps": [
+   "common",
+   "riscv"
+  ],
+  "module": "glue",
+  "expect": "fail",
+  "in": "run_user_sound",
+  "note": "从 rust_req 去掉中断已关",
+  "replace": [
+   "    &&& irq_off(up(c))\n",
+   ""
+  ]
+ },
+ {
+  "name": "mut-no-spp",
+  "deps": [
+   "common",
+   "riscv"
+  ],
+  "module": "glue",
+  "expect": "fail",
+  "in": "run_user_sound",
+  "note": "从 rust_req 去掉 SPP = 0",
+  "replace": [
+   "    &&& v.sstatus as u64 & SPP == 0\n    &&& v.sstatus as u64 & SIE == 0\n}\n\n/// `v2`",
+   "    &&& v.sstatus as u64 & SIE == 0\n}\n\n/// `v2`"
+  ]
+ },
+ {
+  "name": "mut-overlap",
+  "deps": [
+   "common",
+   "riscv"
+  ],
+  "module": "glue",
+  "expect": "fail",
+  "in": "run_user_sound",
+  "note": "从 call_site 去掉上下文与栈不重叠",
+  "replace": [
+   "    &&& p + FRAME_SIZE <= sp - KSAVE || sp <= p\n",
+   ""
+  ]
+ },
+ {
+  "name": "mut-zero",
+  "deps": [
+   "common",
+   "riscv"
+  ],
+  "module": "glue",
+  "expect": "fail",
+  "in": "run_user_sound",
+  "note": "在 rust_ens 里保证 zero = 0",
+  "replace": [
+   "    &&& c2.csr[SEPC] == v2.sepc as u64\n",
+   "    &&& c2.csr[SEPC] == v2.sepc as u64\n    &&& v2.general.zero == 0\n"
+  ]
+ },
+ {
+  "name": "mut-layout",
+  "deps": [
+   "common",
+   "riscv"
+  ],
+  "module": "glue",
+  "expect": "fail",
+  "in": "run_user_sound",
+  "note": "words 里颠倒 sstatus 和 sepc",
+  "replace": [
+   "        v.sstatus, v.sepc,\n",
+   "        v.sepc, v.sstatus,\n"
+  ]
+ },
+ {
+  "name": "tlb-no-refill-inv",
+  "deps": [
+   "common",
+   "arm_state",
+   "arm"
+  ],
+  "module": "tlb",
+  "expect": "fail",
+  "in": "flush_ok",
+  "note": "TLB 证明: 去掉 dsb nshst 后同一条定理",
+  "replace": [
+   "seq![Op::Store(v), Op::DsbSt, Op::Tlbi,",
+   "seq![Op::Store(v), Op::Isb, Op::Tlbi,"
+  ]
+ },
+ {
+  "name": "sw-user-loop",
+  "deps": [
+   "common",
+   "riscv",
+   "glue",
+   "switch"
+  ],
+  "expect": "ok",
+  "note": "运行用户程序, 切走, 回来 (可能在别的 CPU 上) 再运行",
+  "code": [
+   "use std::sync::Arc;",
+   "use vstd::raw_ptr::*;",
+   "use crate::glue::*;",
+   "use crate::switch::*;",
+   "pub fn f(ctx: &mut RawUserContext, next: Arc<Task>, Tracked(cpu): Tracked<Cpu>, Tracked(me): Tracked<Running>)",
+   "    requires next.wf(), !has_exited(next.ctx), me.is(me.ctx.ptr()), runs(cpu, me.ctx.ptr()), cpu.slots@.prev is None, (*old(ctx)).sstatus as u64 & SPP == 0, (*old(ctx)).sstatus as u64 & SIE == 0,",
+   "{",
+   "  let tracked mut cpu = cpu;",
+   "  disable_irq(Tracked(&mut cpu.hart));",
+   "  ctx.run(Tracked(&mut cpu.hart));",
+   "  enable_irq(Tracked(&mut cpu.hart));",
+   "  let (Tracked(cpu2), Tracked(me2)) = switch_to_task(next, Tracked(cpu), Tracked(Some(me)), Ghost(Cont::InSwitch));",
+   "  let tracked mut cpu2 = cpu2;",
+   "  disable_irq(Tracked(&mut cpu2.hart));",
+   "  ctx.run(Tracked(&mut cpu2.hart));",
+   "}"
+  ]
+ },
+ {
+  "name": "sw-cached-gp",
+  "deps": [
+   "common",
+   "riscv",
+   "glue",
+   "switch"
+  ],
+  "expect": "fail",
+  "note": "切换之后沿用先前的 CPU-local 基址",
+  "code": [
+   "use std::sync::Arc;",
+   "use vstd::raw_ptr::*;",
+   "use crate::glue::*;",
+   "use crate::switch::*;",
+   "pub fn f(next: Arc<Task>, Tracked(cpu): Tracked<Cpu>, Tracked(me): Tracked<Running>)",
+   "    requires next.wf(), !has_exited(next.ctx), me.is(me.ctx.ptr()), runs(cpu, me.ctx.ptr()), cpu.slots@.prev is None,",
+   "{",
+   "  let ghost g = cpu.hart@.gp;",
+   "  let (Tracked(cpu2), Tracked(me2)) = switch_to_task(next, Tracked(cpu), Tracked(Some(me)), Ghost(Cont::InSwitch));",
+   "  assert(cpu2.hart@.gp == g); //~",
+   "}"
+  ]
+ },
+ {
+  "name": "sw-fp",
+  "deps": [
+   "common",
+   "riscv",
+   "glue",
+   "switch"
+  ],
+  "expect": "fail",
+  "note": "以为切换会保留浮点寄存器",
+  "code": [
+   "use std::sync::Arc;",
+   "use vstd::raw_ptr::*;",
+   "use crate::glue::*;",
+   "use crate::switch::*;",
+   "pub fn f(next: Arc<Task>, Tracked(cpu): Tracked<Cpu>, Tracked(me): Tracked<Running>)",
+   "    requires next.wf(), !has_exited(next.ctx), me.is(me.ctx.ptr()), runs(cpu, me.ctx.ptr()), cpu.slots@.prev is None,",
+   "{",
+   "  let ghost f = cpu.hart@.f;",
+   "  let (Tracked(cpu2), Tracked(me2)) = switch_to_task(next, Tracked(cpu), Tracked(Some(me)), Ghost(Cont::InSwitch));",
+   "  assert(cpu2.hart@.f == f); //~",
+   "}"
+  ]
+ },
+ {
+  "name": "sw-stale-csr",
+  "deps": [
+   "common",
+   "riscv",
+   "glue",
+   "switch"
+  ],
+  "expect": "fail",
+  "note": "关中断之前中断是打开的，却以为页表寄存器不变",
+  "code": [
+   "use crate::common::*;",
+   "use crate::riscv::*;",
+   "use crate::glue::*;",
+   "use crate::switch::*;",
+   "pub fn f(Tracked(cpu0): Tracked<Cpu>)",
+   "    requires kernel_ok(cpu0.hart@), !irq_off(up(cpu0.hart@)),",
+   "{",
+   "  let ghost satp = cpu0.hart@.csr[SATP]; let tracked mut cpu = cpu0;",
+   "  disable_irq(Tracked(&mut cpu.hart));",
+   "  assert(cpu.hart@.csr[SATP] == satp); //~",
+   "}"
+  ]
+ },
+ {
+  "name": "sw-raw",
+  "deps": [
+   "common",
+   "riscv",
+   "glue",
+   "switch"
+  ],
+  "expect": "ok",
+  "note": "直接调用桩 (下面几个例子的对照)",
+  "code": [
+   "use std::sync::Arc;",
+   "use vstd::raw_ptr::*;",
+   "use crate::glue::*;",
+   "use crate::switch::*;",
+   "pub unsafe fn f(nxt: *mut TaskContext, cur: *mut TaskContext, Tracked(next): Tracked<Suspended>, Tracked(me): Tracked<Running>, Tracked(cpu): Tracked<Cpu>)",
+   "    requires next.wf(), next.ctx.ptr() == nxt, !(next.frames.cont() is Exited), me.is(cur), leaving(cpu, nxt, Some(cur)),",
+   "{ let _ = context_switch_rs(nxt as *const TaskContext, cur, Tracked(next), Tracked(me), Tracked(cpu), Ghost(Cont::InSwitch)); }"
+  ]
+ },
+ {
+  "name": "sw-corrupt",
+  "deps": [
+   "common",
+   "riscv",
+   "glue",
+   "switch"
+  ],
+  "expect": "fail",
+  "note": "Rust 改了被切走任务的上下文, 再切换过去",
+  "code": [
+   "use std::sync::Arc;",
+   "use vstd::raw_ptr::*;",
+   "use crate::glue::*;",
+   "use crate::switch::*;",
+   "pub unsafe fn f(nxt: *mut TaskContext, cur: *mut TaskContext, Tracked(next): Tracked<Suspended>, Tracked(me): Tracked<Running>, Tracked(cpu): Tracked<Cpu>, v: TaskContext)",
+   "    requires next.wf(), next.ctx.ptr() == nxt, !(next.frames.cont() is Exited), me.is(cur), leaving(cpu, nxt, Some(cur)),",
+   "{",
+   "  let tracked mut next = next;",
+   "  ptr_mut_write(nxt, Tracked(&mut next.ctx), v);",
+   "  let _ = context_switch_rs(nxt as *const TaskContext, cur, Tracked(next), Tracked(me), Tracked(cpu), Ghost(Cont::InSwitch)); //~",
+   "}"
+  ]
+ },
+ {
+  "name": "sw-irq-on",
+  "deps": [
+   "common",
+   "riscv",
+   "glue",
+   "switch"
+  ],
+  "expect": "fail",
+  "note": "中断打开时切换",
+  "code": [
+   "use std::sync::Arc;",
+   "use vstd::raw_ptr::*;",
+   "use crate::glue::*;",
+   "use crate::switch::*;",
+   "pub unsafe fn f(nxt: *mut TaskContext, cur: *mut TaskContext, Tracked(next): Tracked<Suspended>, Tracked(me): Tracked<Running>, Tracked(cpu): Tracked<Cpu>)",
+   "    requires next.wf(), next.ctx.ptr() == nxt, !(next.frames.cont() is Exited), me.is(cur), leaving(cpu, nxt, Some(cur)),",
+   "{",
+   "  let tracked mut cpu = cpu;",
+   "  enable_irq(Tracked(&mut cpu.hart));",
+   "  let _ = context_switch_rs(nxt as *const TaskContext, cur, Tracked(next), Tracked(me), Tracked(cpu), Ghost(Cont::InSwitch)); //~",
+   "}"
+  ]
+ },
+ {
+  "name": "sw-prev-always",
+  "deps": [
+   "common",
+   "riscv",
+   "glue",
+   "switch"
+  ],
+  "expect": "fail",
+  "note": "以为回来时总有前一个任务 (旧模型 switch.rs 的写法)",
+  "code": [
+   "use std::sync::Arc;",
+   "use vstd::raw_ptr::*;",
+   "use crate::glue::*;",
+   "use crate::switch::*;",
+   "pub unsafe fn f(nxt: *mut TaskContext, cur: *mut TaskContext, Tracked(next): Tracked<Suspended>, Tracked(me): Tracked<Running>, Tracked(cpu): Tracked<Cpu>)",
+   "    requires next.wf(), next.ctx.ptr() == nxt, !(next.frames.cont() is Exited), me.is(cur), leaving(cpu, nxt, Some(cur)),",
+   "{",
+   "  let Tracked(a) = context_switch_rs(nxt as *const TaskContext, cur, Tracked(next), Tracked(me), Tracked(cpu), Ghost(Cont::InSwitch));",
+   "  assert(a.prev is Some); //~",
+   "}"
+  ]
+ },
+ {
+  "name": "sw-twice",
+  "deps": [
+   "common",
+   "riscv",
+   "glue",
+   "switch"
+  ],
+  "expect": "rejected-before-verification",
+  "note": "同一个被切走的任务恢复两次",
+  "code": [
+   "use std::sync::Arc;",
+   "use vstd::raw_ptr::*;",
+   "use crate::glue::*;",
+   "use crate::switch::*;",
+   "pub unsafe fn f(nxt: *mut TaskContext, cur: *mut TaskContext, Tracked(next): Tracked<Suspended>, Tracked(me): Tracked<Running>, Tracked(cpu): Tracked<Cpu>, Tracked(me2): Tracked<Running>, Tracked(cpu2): Tracked<Cpu>)",
+   "    requires next.wf(), next.ctx.ptr() == nxt, !(next.frames.cont() is Exited), me.is(cur), leaving(cpu, nxt, Some(cur)),",
+   "    me2.is(cur), leaving(cpu2, nxt, Some(cur)),",
+   "{",
+   "  let _ = context_switch_rs(nxt as *const TaskContext, cur, Tracked(next), Tracked(me), Tracked(cpu), Ghost(Cont::InSwitch));",
+   "  let _ = context_switch_rs(nxt as *const TaskContext, cur, Tracked(next), Tracked(me2), Tracked(cpu2), Ghost(Cont::InSwitch));",
+   "}"
+  ],
+  "code_is": "E0382"
+ },
+ {
+  "name": "sw-old-cpu",
+  "deps": [
+   "common",
+   "riscv",
+   "glue",
+   "switch"
+  ],
+  "expect": "rejected-before-verification",
+  "note": "切换之后继续用原来 CPU 的令牌",
+  "code": [
+   "use std::sync::Arc;",
+   "use vstd::raw_ptr::*;",
+   "use crate::glue::*;",
+   "use crate::switch::*;",
+   "pub fn f(next: Arc<Task>, Tracked(cpu): Tracked<Cpu>, Tracked(me): Tracked<Running>)",
+   "    requires next.wf(), !has_exited(next.ctx), me.is(me.ctx.ptr()), runs(cpu, me.ctx.ptr()), cpu.slots@.prev is None,",
+   "{",
+   "  let (Tracked(cpu2), Tracked(me2)) = switch_to_task(next, Tracked(cpu), Tracked(Some(me)), Ghost(Cont::InSwitch));",
+   "  let tracked mut old = cpu;",
+   "}"
+  ],
+  "code_is": "E0382"
+ },
+ {
+  "name": "sw-exited",
+  "deps": [
+   "common",
+   "riscv",
+   "glue",
+   "switch"
+  ],
+  "expect": "fail",
+  "note": "切换到已退出的任务",
+  "code": [
+   "use std::sync::Arc;",
+   "use vstd::raw_ptr::*;",
+   "use crate::glue::*;",
+   "use crate::switch::*;",
+   "pub fn f(next: Arc<Task>, Tracked(cpu): Tracked<Cpu>, Tracked(me): Tracked<Running>)",
+   "    requires next.wf(), me.is(me.ctx.ptr()), runs(cpu, me.ctx.ptr()), cpu.slots@.prev is None,",
+   "{",
+   "  let _ = switch_to_task(next, Tracked(cpu), Tracked(Some(me)), Ghost(Cont::InSwitch)); //~",
+   "}"
+  ]
+ },
+ {
+  "name": "mut-no-park",
+  "deps": [
+   "common",
+   "riscv",
+   "glue"
+  ],
+  "module": "switch",
+  "expect": "fail",
+  "note": "after_switching_to 不停放前一个任务的令牌",
+  "replace": [
+   "ghost g => { g = Some(s); }",
+   "ghost g => { }"
+  ],
+  "in": "after_switching_to"
+ },
+ {
+  "name": "mut-no-prev",
+  "deps": [
+   "common",
+   "riscv",
+   "glue"
+  ],
+  "module": "switch",
+  "expect": "fail",
+  "note": "不设 PREVIOUS_TASK_PTR",
+  "replace": [
+   "    set_prev(current, Tracked(&mut cpu));\n",
+   ""
+  ],
+  "in": "switch_to_task"
+ },
+ {
+  "name": "mut-no-disable",
+  "deps": [
+   "common",
+   "riscv",
+   "glue"
+  ],
+  "module": "switch",
+  "expect": "fail",
+  "note": "switch_to_task 不关中断",
+  "replace": [
+   "    let tracked mut cpu = cpu;\n    disable_irq(Tracked(&mut cpu.hart));\n    let Tracked(susp)",
+   "    let tracked mut cpu = cpu;\n    let Tracked(susp)"
+  ],
+  "in": "switch_to_task"
+ },
+ {
+  "name": "mut-fresh-sp",
+  "deps": [
+   "common",
+   "riscv",
+   "glue"
+  ],
+  "module": "switch",
+  "expect": "fail",
+  "note": "新任务的 sp 少减 16",
+  "replace": [
+   "sp: (end - 16) as u64, s0: 0",
+   "sp: end as u64, s0: 0"
+  ],
+  "in": "build_ctx"
+ },
+ {
+  "name": "mut-ctx-changed",
+  "deps": [
+   "common",
+   "riscv",
+   "glue"
+  ],
+  "module": "switch",
+  "expect": "fail",
+  "note": "去掉上下文在等待期间不变",
+  "replace": [
+   "        holds_tc(a2.mem, cur as int, tc_of(a.x)) ==> holds_tc(b.mem, cur as int, tc_of(a.x)),\n        // the other",
+   "        // the other"
+  ],
+  "in": "return_sound"
+ },
+ {
+  "name": "mut-gp-same",
+  "deps": [
+   "common",
+   "riscv",
+   "glue"
+  ],
+  "module": "switch",
+  "expect": "fail",
+  "note": "保证 gp 与切走前相同",
+  "replace": [
+   "b2.x[GP] == b.k.base,",
+   "b2.x[GP] == a.k.base,"
+  ],
+  "in": "return_sound"
+ },
+ {
+  "name": "mut-other-irq",
+  "deps": [
+   "common",
+   "riscv",
+   "glue"
+  ],
+  "module": "switch",
+  "expect": "fail",
+  "note": "不要求另一侧遵守 handoff",
+  "replace": [
+   "        handoff(view_of(b)),\n        match from",
+   "        match from"
+  ],
+  "in": "return_sound"
+ },
+ {
+  "name": "mut-word-order",
+  "deps": [
+   "common",
+   "riscv",
+   "glue"
+  ],
+  "module": "switch",
+  "expect": "fail",
+  "note": "tc_words 里颠倒 s0 和 s1",
+  "replace": [
+   "seq![r.sp, r.s0, r.s1,",
+   "seq![r.sp, r.s1, r.s0,"
+  ],
+  "in": "leave_sound"
+ }
+]

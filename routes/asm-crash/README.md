@@ -3,7 +3,7 @@
 写汇编规约时发现的两个缺陷，在没有改动的发布版内核上复现。普通用户（`setuid(1000)` 之后）就能触发，
 内核报 #GP 后 panic，整机停止。只记录在这里，没有报告上游。
 
-RISC-V、Arm 和 LoongArch 上的六个缺陷复现在 [`xarch/`](xarch/README.md)。
+RISC-V、Arm 和 LoongArch 上的五个缺陷复现在 [`xarch/`](xarch/README.md)。
 
 | 场景 | 触发方式 | 出错的指令 | 结果 |
 | --- | --- | --- | --- |

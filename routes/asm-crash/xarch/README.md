@@ -1,7 +1,7 @@
 # 非 x86 架构上的汇编缺陷复现
 
 写汇编规约时在 RISC-V、Arm 和 LoongArch 的汇编和启动代码里发现了几个缺陷（见
-[三层规约](../../../docs/asm-spec-catalog.md#缺陷)）。这里在未改动的发布版内核上把其中六个跑了出来。
+[三层规约](../../../docs/asm-spec-catalog.md#缺陷)）。这里在未改动的发布版内核上把其中五个跑了出来。
 与 x86 的两个崩溃（见[上一层](../README.md)）不同，这几个并非都是普通用户从外面就能打进来的：
 三个是无特权用户可触发的（futex 挂死、别名读已释放页、信号上下文泄露内核指针），两个要特定硬件或
 CPU 特性才出现（只支持 Sv39 的 CPU、支持 PAN 的 CPU）。
@@ -79,4 +79,4 @@ ONLY=arm-alias  bash run.sh /path/to/kernels out   # munmap 后别名仍读出 0
 ONLY=la-sigctx  bash run.sh /path/to/kernels out   # 零寄存器槽含内核指针
 ```
 
-六个缺陷均未报告上游。
+五个缺陷均未报告上游。

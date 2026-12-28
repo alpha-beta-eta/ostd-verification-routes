@@ -1,0 +1,16 @@
+vostd d31b644c7 + routes/asm-vostd/irq.patch + routes/asm-vostd/switch/graft.py
+verus 3b87d58d261be02dd7c759428988c989febdafca
+cargo dv verify --package ostd
+verification results:: 2430 verified, 0 errors
+  Verified ostd 0.19.0 in 57.02s
+
+baseline: the same without graft.py
+verification results:: 2123 verified, 0 errors
+verification results:: 173 verified, 0 errors
+verification results:: 793 verified, 0 errors
+verification results:: 1 verified, 0 errors
+verification results:: 5 verified, 0 errors
+verification results:: 14 verified, 0 errors
+verification results:: 26 verified, 0 errors
+verification results:: 2406 verified, 0 errors
+  Verified ostd 0.19.0 in 82.49s

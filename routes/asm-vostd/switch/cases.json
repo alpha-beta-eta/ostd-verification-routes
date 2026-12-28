@@ -1,0 +1,236 @@
+[
+ {
+  "name": "no-cli",
+  "file": "ostd/src/task/processor.rs",
+  "module": "task::processor",
+  "why": "interrupts are not disabled before the switch",
+  "old": "    let irq_guard = guard::disable_local();",
+  "new": "    let irq_guard = fake_guard();",
+  "append": "verus! {\n#[verifier::external_body]\n#[verus_spec(\n    with Tracked(cpu): Tracked<Option<&mut CpuTok>>,\n    ensures cpu matches Some(c) ==> final(c)@ == c@,\n)]\nfn fake_guard() -> DisabledLocalIrqGuard { unimplemented!() }\n}\n",
+  "fails_in": [
+   "switch_to_task"
+  ]
+ },
+ {
+  "name": "no-set-previous",
+  "file": "ostd/src/task/processor.rs",
+  "module": "task::processor",
+  "why": "PREVIOUS_TASK_PTR is not set, the old task would never be released",
+  "old": "    store_previous(current_task_ptr, Tracked(&mut locals.previous), Tracked(&locals.hart));\n",
+  "new": "",
+  "fails_in": [
+   "switch_to_task"
+  ]
+ },
+ {
+  "name": "no-set-current",
+  "file": "ostd/src/task/processor.rs",
+  "module": "task::processor",
+  "why": "CURRENT_TASK_PTR is not set",
+  "old": "    store_current(next_task_ptr, Tracked(&mut locals.current), Tracked(&locals.hart));\n",
+  "new": "",
+  "fails_in": [
+   "switch_to_task"
+  ]
+ },
+ {
+  "name": "swapped-pointers",
+  "file": "ostd/src/task/processor.rs",
+  "module": "task::processor",
+  "why": "PREVIOUS_TASK_PTR gets the next task",
+  "old": "    store_previous(current_task_ptr,",
+  "new": "    store_previous(next_task_ptr,",
+  "fails_in": [
+   "switch_to_task"
+  ]
+ },
+ {
+  "name": "switch-to-self-context",
+  "file": "ostd/src/task/processor.rs",
+  "module": "task::processor",
+  "why": "the next context is passed as the one to save to",
+  "old": "            current_task_ctx_ptr,\n",
+  "new": "            next_task_ctx_ptr as *mut _,\n",
+  "fails_in": [
+   "switch_to_task"
+  ]
+ },
+ {
+  "name": "no-wait",
+  "file": "ostd/src/task/processor.rs",
+  "module": "task::processor",
+  "why": "the CAS loop gives up: the next task may still run elsewhere",
+  "old": "        warn_already_running();\n",
+  "new": "        break;\n",
+  "fails_in": [
+   "before_switching_to"
+  ]
+ },
+ {
+  "name": "no-null-previous",
+  "file": "ostd/src/task/processor.rs",
+  "module": "task::processor",
+  "why": "PREVIOUS_TASK_PTR is not cleared: a second from_raw is possible",
+  "old": "        store_previous(core::ptr::null(), Tracked(&mut locals.previous), Tracked(&locals.hart));\n",
+  "new": "",
+  "fails_in": [
+   "after_switching_to"
+  ]
+ },
+ {
+  "name": "park-twice",
+  "file": "ostd/src/task/processor.rs",
+  "module": "task::processor",
+  "why": "the previous task is made switchable without giving back its context",
+  "old": "ghost g => { g = Some(prev_susp.tracked_unwrap()); });",
+  "new": "ghost g => { });",
+  "fails_in": [
+   "after_switching_to"
+  ]
+ },
+ {
+  "name": "sti-early",
+  "file": "ostd/src/task/processor.rs",
+  "module": "task::processor",
+  "why": "interrupts are enabled before the cleanup",
+  "old": "    // Release the previous task.\n",
+  "new": "    #[verus_spec(with Tracked(&mut locals.hart))]\n    irq_guard.release();\n    let irq_guard = irq_guard_again();\n",
+  "append": "verus! {\n#[verifier::external_body]\nfn irq_guard_again() -> (r: DisabledLocalIrqGuard) ensures r.was_enabled_spec() { unimplemented!() }\n}\n",
+  "fails_in": [
+   "after_switching_to"
+  ]
+ },
+ {
+  "name": "stale-cpu",
+  "file": "ostd/src/task/processor.rs",
+  "module": "task::processor",
+  "why": "the CPU's resources are used again after they were given to the next task",
+  "rustc": "E0382",
+  "old": "    let ghost t = arrived.me.ctx.id();",
+  "new": "    let tracked again = cpu;\n    let ghost t = arrived.me.ctx.id();"
+ },
+ {
+  "name": "no-regroup",
+  "file": "ostd/src/task/processor.rs",
+  "module": "task::processor",
+  "why": "the task assumes that it is still on the CPU it was on before cli",
+  "old": "    let tracked cpu = ThisCpu::regroup(handle, locals, old_ref);",
+  "new": "    let tracked cpu = ThisCpu { core: handle.tracked_restore(locals), current: old_ref, previous: None };",
+  "fails_in": [
+   "switch_to_task"
+  ]
+ },
+ {
+  "name": "exited-task",
+  "file": "ostd/src/task/processor.rs",
+  "module": "task::processor",
+  "why": "a task that has exited is switched to",
+  "old": "        a.wf() && !has_exited(a.id()),",
+  "new": "        a.wf(),",
+  "fails_in": [
+   "yield_twice"
+  ]
+ },
+ {
+  "name": "bad-stack-pointer",
+  "file": "ostd/src/task/mod.rs",
+  "module": "task",
+  "why": "no room for the return address: first_context_switch writes past the stack",
+  "old": "ctx.set_stack_pointer(end - 16);",
+  "new": "ctx.set_stack_pointer(end);",
+  "fails_in": [
+   "build_ctx"
+  ]
+ },
+ {
+  "name": "asm-swapped-offsets",
+  "file": "ostd/specs/arch/x86/asm/machine.rs",
+  "module": "specs::arch::x86::asm::switch",
+  "why": "switch.S saves r14 and r15 in each other's slot",
+  "old": "(14, 40), (15, 48)]",
+  "new": "(15, 40), (14, 48)]",
+  "fails_in": [
+   "slots_named",
+   "leave_sound",
+   "first_sound",
+   "return_sound"
+  ]
+ },
+ {
+  "name": "probe-before-switch",
+  "file": "ostd/src/task/processor.rs",
+  "module": "task::processor",
+  "why": "assert(false): the assumptions up to the switch are consistent",
+  "old": "    let current_task_ctx_ptr = if",
+  "new": "    proof { assert(false); }\n    let current_task_ctx_ptr = if",
+  "fails_in": [
+   "switch_to_task"
+  ]
+ },
+ {
+  "name": "probe-after-switch",
+  "file": "ostd/src/task/processor.rs",
+  "module": "task::processor",
+  "why": "assert(false) after the switch",
+  "old": "    let ghost t = arrived.me.ctx.id();",
+  "new": "    let ghost t = arrived.me.ctx.id();\n    proof { if cont is InSwitch { assert(false); } }",
+  "fails_in": [
+   "switch_to_task"
+  ]
+ },
+ {
+  "name": "probe-after-cleanup",
+  "file": "ostd/src/task/processor.rs",
+  "module": "task::processor",
+  "why": "assert(false) after the cleanup",
+  "old": "    drop(prev);\n",
+  "new": "    drop(prev);\n    proof { assert(false); }\n",
+  "fails_in": [
+   "after_switching_to"
+  ]
+ },
+ {
+  "name": "probe-build",
+  "file": "ostd/src/task/mod.rs",
+  "module": "task",
+  "why": "assert(false) after the axiom about new stacks",
+  "old": "    let tracked susp = Suspended { ctx: perm, frames };",
+  "new": "    let tracked susp = Suspended { ctx: perm, frames };\n    assert(false);",
+  "fails_in": [
+   "build_ctx"
+  ]
+ },
+ {
+  "name": "guard-no-cli",
+  "file": "ostd/src/irq/guard.rs",
+  "module": "irq::guard",
+  "why": "the guard does not disable interrupts",
+  "old": "            #[verus_spec(with Tracked(reborrow(&mut cpu)))]\n            arch_irq::disable_local();\n",
+  "new": "",
+  "fails_in": [
+   "new"
+  ]
+ },
+ {
+  "name": "guard-wrong-flag",
+  "file": "ostd/src/irq/guard.rs",
+  "module": "irq::guard",
+  "why": "the guard remembers that interrupts were on when they were not",
+  "old": "        Self { was_enabled }\n    }\n\n    /// The body of `drop`",
+  "new": "        Self { was_enabled: true }\n    }\n\n    /// The body of `drop`",
+  "fails_in": [
+   "new"
+  ]
+ },
+ {
+  "name": "guard-always-sti",
+  "file": "ostd/src/irq/guard.rs",
+  "module": "irq::guard",
+  "why": "the guard enables interrupts even if they were off before",
+  "old": "        if self.was_enabled {",
+  "new": "        if true {",
+  "fails_in": [
+   "restore"
+  ]
+ }
+]

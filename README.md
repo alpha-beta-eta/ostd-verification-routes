@@ -57,7 +57,7 @@ verusLens 没有公开资料，没有评估。
 
 | 目录 | 内容 |
 | --- | --- |
-| `routes/` | Verus、Kani、Aeneas、MachCSL、Flux、unsafe-Verus、汇编盘点和任务切换模型的实验文件；内核的盘点（`kernel-inv/`）、issue 分类（`issues.py`）、Kani 扫描（`kani/sweep/`）、三个样本（`range-lock/`、`exfat-bitmap/`、`exfat-fat/`）、exFAT 缺陷在 QEMU 中的复现（`exfat-qemu/`）、应用层定理（`exfat-app/`，带缓存的读写在其中的 `buffered/`）、vostd 内外对照（`heap-slab/`）、Verus 的特性支持（`verus-features/`）、调度器的拆分（`sched-split/`）、逐处汇编的 Verus 规约（`asm-verus/`）和 Anneal 捕获探测（`anneal-kernel/`） |
+| `routes/` | Verus、Kani、Aeneas、MachCSL、Flux、unsafe-Verus、汇编盘点和任务切换模型的实验文件；内核的盘点（`kernel-inv/`）、issue 分类（`issues.py`）、Kani 扫描（`kani/sweep/`）、三个样本（`range-lock/`、`exfat-bitmap/`、`exfat-fat/`）、exFAT 缺陷在 QEMU 中的复现（`exfat-qemu/`）、应用层定理（`exfat-app/`，带缓存的读写在其中的 `buffered/`）、vostd 内外对照（`heap-slab/`）、Verus 的特性支持（`verus-features/`）、调度器的拆分（`sched-split/`）、逐处汇编的 Verus 规约（`asm-verus/`）、规约与 Rust 状态的衔接、任务切换的令牌和 TLB 小模型（`asm-rust/`）和 Anneal 捕获探测（`anneal-kernel/`） |
 | `probes/`、`proofs/` | Anneal 的捕获探针和五个证明 |
 | `asm/` | 内联汇编实验 |
 | `theorem/`、`patches/`、`vostd/` | 附录 B 的顶层定理、vostd 补丁和假设盘点 |
@@ -71,13 +71,14 @@ verusLens 没有公开资料，没有评估。
 | Verus | 用在哪里 |
 | --- | --- |
 | `0.2026.12.20.7c69201`（发布版） | 绝大多数实验：内核样本、exFAT、slab 分配器（之外）、Verus 特性、逐处汇编规约、unsafe-Verus 试用 |
-| `0.2026.12.26.3b87d58`（vostd 自带） | 汇编规约接进 vostd（[`asm-vostd/`](routes/asm-vostd/README.md)） |
+| `0.2026.12.26.3b87d58`（vostd 自带） | 汇编规约接进 vostd（[`asm-vostd/`](routes/asm-vostd/README.md)），任务切换接到真实的 `processor.rs`（[`asm-vostd/switch/`](routes/asm-vostd/switch/README.md)） |
 | `7398a6c`（vostd 的 fork，主线日期 12.24） | Anneal 报告中的补证明、任务切换的规约 |
 | 未记录 | slab 分配器在 vostd 之内的证明（基线 vostd `d31b644c7`，报告没有写 Verus 版本），所以“之内 32 分钟、之外 16 分钟”可能不是在同一个验证器上比的 |
 | `0.2026.12.20.966418d` 和 KVerus `6f3257f` | 只是 unsafe-Verus 技能调试时用的版本，我们没有用它们跑实验 |
 
 逐处汇编规约和 vostd 试接的验证输出见 [`results/asm-verus-verify.log`](results/asm-verus-verify.log) 和
-[`results/asm-vostd-verify.log`](results/asm-vostd-verify.log)。
+[`results/asm-vostd-verify.log`](results/asm-vostd-verify.log)，任务切换的见
+[`results/asm-vostd-switch-verify.log`](results/asm-vostd-switch-verify.log)。
 
 ## 许可证
 

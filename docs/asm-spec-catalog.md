@@ -291,7 +291,8 @@ AMD 手册对 `sysenter` 的规定、各平台固件是否清零 Arm 的 `TCR2_E
 
 已完成的：外部 crate 中的汇编封装已补规约（121 种操作，97 种有转写证明，见
 [每处汇编的规约](asm-verus.md)）；x86 开关中断一类已接到 vostd 的关中断守卫上（见
-[`asm-vostd/`](../routes/asm-vostd/README.md)），其余值和设备两类还没有接。
+[`asm-vostd/`](../routes/asm-vostd/README.md)），x86 的任务切换已接到真实的 `processor.rs` 上（见
+[`asm-vostd/switch/`](../routes/asm-vostd/switch/README.md)），其余值和设备两类还没有接。
 
 ## 版本与复现
 

@@ -291,8 +291,9 @@ CPU”的纯 ghost 模型，但没有接到可执行代码上。
 
 ## 7. 下一步
 
-1. 把模型接到 vostd 的真实 `processor.rs` 上：用 `PointsTo<TaskContext>` 实现
-   令牌，去掉互斥引理这条假设。
+1. 把模型接到 vostd 的真实 `processor.rs` 上。用 `PointsTo<TaskContext>` 实现令牌、去掉互斥引理这条假设，先在
+   [`asm-rust/`](../routes/asm-rust/README.md) 的模型里做到，又在 vostd 的副本里接到了真实代码上（x86，整个 crate 2,430 项通过），
+   见 [`asm-vostd/switch/`](../routes/asm-vostd/switch/README.md)。调度器一侧还没有做。
 2. 用 Verus trait 规约写出第 6 节的调度器契约，证明 FIFO 调度器满足它，并证明
    `scheduler/mod.rs` 在此前提下不 panic。
 3. 在 MachCSL 里证明第 4 节的机器码规约，连接定理先作为假设。
@@ -300,6 +301,8 @@ CPU”的纯 ghost 模型，但没有接到可执行代码上。
 
 ## 局限
 
+- 第 2 节的规约写强了一处：它保证返回时总有前一个任务的令牌。任务若由另一个 CPU 的 `first_context_switch` 恢复，就没有前一个任务。
+  现有的调度器不会触发，源码也处理了空指针。修正后的写法见 [`asm-rust/`](../routes/asm-rust/README.md)。
 - Verus 模型是按源码手写的，不是从 OSTD 抽取的；它和真实代码之间的对应靠人工
   核对。
 - 第 4 节的机器码规约只写在纸上，没有机器检查。
